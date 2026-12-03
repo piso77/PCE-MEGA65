@@ -122,4 +122,34 @@ BUILD_SECTION
 
 ## Hardware test list (P1, build BUILD_NAME)
 
-HW_SECTION
+Setup (the SD card in before loading the core; `sd/pce` holds the settings file
+pcemega65-P1.cfg, 103 bytes of FFh, and test/testcard.pce, testcard_hdr.pce, testcard.sgx):
+
+```
+scp -r 'nasone:builds/pce/BUILD_NAME/sd/pce' /tmp/ && mkdir -p /media/flag/MEGA65FDISK/pce && cp -r /tmp/pce/* /media/flag/MEGA65FDISK/pce/
+scp 'nasone:builds/pce/BUILD_NAME/pce-BUILD_NAME-r6.bit' /tmp/ && m65 -q /tmp/pce-BUILD_NAME-r6.bit
+```
+
+1. **Start:** the core starts without a HuCard (an empty screen, no hang). Help opens the menu
+   (21 lines); About & Help shows two help pages.
+2. **Test HuCard:** "HuCard" -> `test/testcard.pce`. The core restarts and shows "MEGA65 PCE TEST
+   HUCARD" with green blocks on CPU, BLOCK MOVES, CPU SPEED, WORK RAM, ROM BANKS 1-63, VRAM DMA,
+   VBL + RASTER IRQ, TIMER IRQ and VCE PALETTE, no block on SUPERGRAFX, a yellow block on PAD,
+   "ALL TESTS PASS", a magenta square at the bottom right and a 440 Hz tone.
+3. **Pad:** cursor keys, X (I), Z (II), Space (Select), Return (Run): PAD turns green once all 8
+   were pressed. A joystick in port 1 moves and fires the same way (one button: I).
+4. **Header:** "HuCard" -> `test/testcard_hdr.pce` (512 KB + a 512 byte header): the same
+   screen as in 2.
+5. **SuperGrafx:** "SuperGrafx" -> `test/testcard.sgx`: as in 2, and SUPERGRAFX green.
+6. **Eject:** Space on the HuCard line: only the background color is left; loading again works.
+7. **Size check:** a file over 512 KB (any file renamed to .pce) gives "The file is too big"
+   and an empty .sgx file an error, both without a hang.
+8. **Options:** Overscan visible (more lines), Border: Black, Sprites: No limit, Colors: Raw
+   RGB, Audio Boost 2x / 4x (louder), Flip joystick ports (the joystick in port 2 drives the
+   pad). ROM Data Swap on, then load the test HuCard again: it must not start; off and load
+   again: all green.
+9. **Video and audio:** Volume, Stereo Mix, every HDMI mode and filter, the VGA modes incl.
+   15 kHz; Pause when menu open: the tone stops while the menu is open, and the picture stays.
+10. **Settings:** change some settings and reload the core: they are kept.
+11. **Your own HuCards** (.pce/.bin up to 512 KB, Japanese and US cards; a US card in the
+    bit-swapped format needs ROM Data Swap) and a SuperGrafx game (.sgx) play with sound.

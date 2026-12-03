@@ -16,3 +16,5 @@ source "$VIVADO_SETTINGS" > /dev/null
 cd "$CORE"
 vivado -mode batch -nojournal -nolog -notrace -source "$X/update_xpr.tcl" \
     -tclargs CORE-R6.xpr "$TMP/sv.txt" "$TMP/v.txt" "$TMP/vhdl.txt" "$TMP/vhdl93.txt"
+# a second design unit of the same name replaces the first one in Vivado (black box)
+python3 "$X/check_units.py" "$CORE/CORE-R6.xpr"
