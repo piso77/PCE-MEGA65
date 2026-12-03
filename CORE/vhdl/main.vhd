@@ -26,6 +26,9 @@ entity main is
    port (
       clk_main_i             : in    std_logic;    -- 42.954545 MHz
       rst_main_i             : in    std_logic;    -- MMCM not locked, synchronized to clk_main_i
+      clk_sdram_i            : in    std_logic;    -- 85.90909 MHz = 2 x clk_main_i (P2: the SDRAM controller)
+      clk_sdram_dq_i         : in    std_logic;    -- clk_sdram_i 270 degrees later: SDRAM read data
+      rst_sdram_i            : in    std_logic;    -- MMCM not locked, synchronized to clk_sdram_i
 
       -- A pulse of reset_soft_i needs to be 32 clock cycles long at a minimum
       reset_soft_i           : in    std_logic;
@@ -100,7 +103,20 @@ entity main is
       ioctl_addr_i           : in    std_logic_vector(24 downto 0);
       ioctl_dout_i           : in    std_logic_vector(7 downto 0);
       ioctl_wait_o           : out   std_logic;
-      eject_i                : in    std_logic
+      eject_i                : in    std_logic;
+
+      -- P2: the SDRAM (R6: IS42S16320F, 32M x 16) with the HuCard ROM; the chip clock comes from
+      -- the wrapper (mega65.vhd)
+      sdram_cke_o            : out   std_logic;
+      sdram_cs_n_o           : out   std_logic;
+      sdram_ras_n_o          : out   std_logic;
+      sdram_cas_n_o          : out   std_logic;
+      sdram_we_n_o           : out   std_logic;
+      sdram_ba_o             : out   std_logic_vector(1 downto 0);
+      sdram_a_o              : out   std_logic_vector(12 downto 0);
+      sdram_dqml_o           : out   std_logic;
+      sdram_dqmh_o           : out   std_logic;
+      sdram_dq_io            : inout std_logic_vector(15 downto 0)
    );
 end entity main;
 
@@ -146,6 +162,9 @@ architecture synthesis of main is
    component pce_core is
       port (
          clk_sys        : in  std_logic;
+         clk_ram        : in  std_logic;
+         clk_ram_dq     : in  std_logic;
+         sdram_init     : in  std_logic;
          reset          : in  std_logic;
          pause          : in  std_logic;
          overscan       : in  std_logic;
@@ -172,7 +191,17 @@ architecture synthesis of main is
          vid_vblank     : out std_logic;
          audio_l        : out std_logic_vector(15 downto 0);
          audio_r        : out std_logic_vector(15 downto 0);
-         card_loaded    : out std_logic
+         card_loaded    : out std_logic;
+         SDRAM_A        : out std_logic_vector(12 downto 0);
+         SDRAM_BA       : out std_logic_vector(1 downto 0);
+         SDRAM_DQ       : inout std_logic_vector(15 downto 0);
+         SDRAM_DQML     : out std_logic;
+         SDRAM_DQMH     : out std_logic;
+         SDRAM_nCS      : out std_logic;
+         SDRAM_nWE      : out std_logic;
+         SDRAM_nRAS     : out std_logic;
+         SDRAM_nCAS     : out std_logic;
+         SDRAM_CKE      : out std_logic
       );
    end component pce_core;
 
@@ -238,6 +267,9 @@ begin
    i_pce_core : pce_core
       port map (
          clk_sys        => clk_main_i,
+         clk_ram        => clk_sdram_i,
+         clk_ram_dq     => clk_sdram_dq_i,
+         sdram_init     => rst_sdram_i,
          reset          => core_reset,
          pause          => pause_i,
          overscan       => overscan_i,
@@ -264,7 +296,17 @@ begin
          vid_vblank     => vid_vblank,
          audio_l        => audio_l,
          audio_r        => audio_r,
-         card_loaded    => open
+         card_loaded    => open,
+         SDRAM_A        => sdram_a_o,
+         SDRAM_BA       => sdram_ba_o,
+         SDRAM_DQ       => sdram_dq_io,
+         SDRAM_DQML     => sdram_dqml_o,
+         SDRAM_DQMH     => sdram_dqmh_o,
+         SDRAM_nCS      => sdram_cs_n_o,
+         SDRAM_nWE      => sdram_we_n_o,
+         SDRAM_nRAS     => sdram_ras_n_o,
+         SDRAM_nCAS     => sdram_cas_n_o,
+         SDRAM_CKE      => sdram_cke_o
       ); -- i_pce_core
 
    --------------------------------------------------------------------------------------------------

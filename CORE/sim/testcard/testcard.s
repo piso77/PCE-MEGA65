@@ -1,6 +1,10 @@
-; testcard.s: test HuCard of the xsim bench (PC Engine for MEGA65, P1)
+; testcard.s: test HuCard of the xsim bench (PC Engine for MEGA65, P1, P2)
 ;
 ; Bank 0 (8 KB, E000-FFFF after reset); make_card.py adds the banks 1-63 (512 KB in all).
+; Assembled with -D BIGCARD=1 (P2): the 2.5 MB HuCard of Street Fighter II (make_card.py adds the
+; banks 1-319): the ROM BANKS row checks 7 bytes of each bank 1-63, row 17 the banks 64-319
+; through the SF2 mapper (see test_sf2), and the result goes into a record in the backup RAM
+; (write_rec) that the bench reads.
 ; The tests run once after reset; each one shows a status block on its row (green pass, red
 ; fail, yellow waiting), the bench (tb_core.sv) checks the pixels:
 ;
@@ -18,7 +22,9 @@
 ;   row 14  SUPERGRAFX     second VDC (0010-0013) with its own VRAM: green, else no block
 ;   row 15  PAD            yellow until all 8 inputs were seen, then green
 ;   row 16  PSG            channel 0 plays a 440 Hz square wave from the start (no block)
-;   row 18  verdict        "ALL TESTS PASS" (rows 5-13 green) or "TEST FAILED"
+;   row 17  SF2 BANKS      BIGCARD only: banks 64-319, 7 bytes each, through MPR2 and the SF2
+;                          bank register (a write to 1FF0-1FF3 of a ROM bank: page 0-3)
+;   row 18  verdict        "ALL TESTS PASS" (rows 5-13, BIGCARD 17 too, green) or "TEST FAILED"
 ;
 ; Also on the screen: a white marker block at BG (8,16) (the bench finds the picture by it) and a
 ; magenta 16x16 sprite at (224,176).
@@ -56,6 +62,7 @@ ROW_VCE         = 13
 ROW_SGX         = 14
 ROW_PAD         = 15
 ROW_PSG         = 16
+ROW_SF2         = 17
 ROW_VERDICT     = 18
 STATUS_COL      = 24
 
@@ -80,6 +87,12 @@ fails:          .res 1
 seen:           .res 1
 pad_done:       .res 1
 row:            .res 1
+.ifdef BIGCARD
+chk_n:          .res 2              ; banks checked
+bad_n:          .res 1              ; bad banks (at most 255)
+bad_first:      .res 2              ; the first bad bank (FFFF: none)
+page:           .res 1              ; SF2 page 0-3
+.endif
 
 .segment "CODE"
 
@@ -250,6 +263,17 @@ reset:          sei
                 lda     #ROW_PAD
                 ldx     #R_WAIT
                 jsr     set_status
+.ifdef BIGCARD
+                lda     #ROW_SF2
+                ldx     #R_WAIT
+                jsr     set_status
+                stz     chk_n
+                stz     chk_n+1
+                stz     bad_n
+                lda     #$FF
+                sta     bad_first
+                sta     bad_first+1
+.endif
 
                 jsr     psg_init
 
@@ -275,7 +299,11 @@ reset:          sei
                 jsr     test_ram
                 ldy     #ROW_RAM
                 jsr     report
+.ifdef BIGCARD
+                jsr     test_rom_big
+.else
                 jsr     test_rom
+.endif
                 ldy     #ROW_ROM
                 jsr     report
                 jsr     test_dma
@@ -285,6 +313,11 @@ reset:          sei
                 jsr     test_vce
                 ldy     #ROW_VCE
                 jsr     report
+.ifdef BIGCARD
+                jsr     test_sf2
+                ldy     #ROW_SF2
+                jsr     report
+.endif
                 jsr     test_sgx
                 tax
                 lda     #ROW_SGX
@@ -310,6 +343,9 @@ reset:          sei
                 plx
                 lda     #ROW_VERDICT
                 jsr     set_status
+.ifdef BIGCARD
+                jsr     write_rec
+.endif
 
 ; ------------------------------------------------------------------------------- main loop: pad
 main:           jsr     read_pad
@@ -744,6 +780,165 @@ test_rom:       lda     #1
 @fail:          lda     #R_FAIL
                 rts
 
+.ifdef BIGCARD
+; banks 1-63 through MPR2, 7 bytes each (check_bank)
+test_rom_big:   lda     #1
+                sta     v0
+                stz     v0+1
+@l:             lda     v0
+                jsr     check_bank
+                jsr     count_bank
+                inc     v0
+                lda     v0
+                cmp     #64
+                bne     @l
+                lda     bad_n
+                bne     @fail
+                lda     #R_PASS
+                rts
+@fail:          lda     #R_FAIL
+                rts
+
+; banks 64-319 through the SF2 mapper: a write to 1FF0 + p of a ROM bank (here FFF0 + p, bank 0
+; at E000) maps the 512 KB page p (file offset 80000h + p * 80000h) at the banks 40-7F, so
+; bank b of page p is file bank b + 64 * p. Back to page 0 at the end.
+test_sf2:       lda     bad_n
+                pha
+                stz     page
+@pg:            ldx     page
+                sta     $FFF0,x                 ; the SF2 bank register: page X
+                lda     #$40
+                sta     tmp
+@b:             lda     page                    ; v0 = tmp + 64 * page
+                asl     a
+                asl     a
+                asl     a
+                asl     a
+                asl     a
+                asl     a
+                clc
+                adc     tmp
+                sta     v0
+                cla
+                adc     #0
+                sta     v0+1
+                lda     tmp
+                jsr     check_bank
+                jsr     count_bank
+                inc     tmp
+                lda     tmp
+                cmp     #$80
+                bne     @b
+                inc     page
+                lda     page
+                cmp     #4
+                bne     @pg
+                sta     $FFF0                   ; page 0 again
+                pla
+                cmp     bad_n                   ; a new bad bank in 64-319?
+                bne     @fail
+                lda     #R_PASS
+                rts
+@fail:          lda     #R_FAIL
+                rts
+
+; A: the bank for MPR2 (4000-5FFF), v0: the file bank n it must hold: n lo at 0000, n lo xor FF
+; at 0001, n hi at 0002, n hi xor C3 at 0003, n lo xor 5A at 0800, n lo xor n hi xor 3C at 1000,
+; n lo xor A5 at 1FFF (make_card.py). Carry set: a byte is wrong.
+check_bank:     tam     #$04
+                lda     v0
+                cmp     $4000
+                bne     @bad
+                eor     #$FF
+                cmp     $4001
+                bne     @bad
+                lda     v0+1
+                cmp     $4002
+                bne     @bad
+                eor     #$C3
+                cmp     $4003
+                bne     @bad
+                lda     v0
+                eor     #$5A
+                cmp     $4800
+                bne     @bad
+                lda     v0
+                eor     v0+1
+                eor     #$3C
+                cmp     $5000
+                bne     @bad
+                lda     v0
+                eor     #$A5
+                cmp     $5FFF
+                bne     @bad
+                clc
+                rts
+@bad:           sec
+                rts
+
+; carry: the bank v0 is bad: counts it (chk_n, bad_n up to 255, bad_first)
+count_bank:     inc     chk_n                   ; inc keeps the carry
+                bne     @c
+                inc     chk_n+1
+@c:             bcc     @ok
+                lda     bad_n
+                cmp     #$FF
+                beq     @first
+                inc     bad_n
+@first:         lda     bad_first+1
+                cmp     #$FF
+                bne     @ok
+                lda     v0
+                sta     bad_first
+                lda     v0+1
+                sta     bad_first+1
+@ok:            rts
+
+; the result record at the start of the backup RAM (bank F7 through MPR3, 6000), read by the
+; bench: "M65SF2", banks checked (2 bytes), bad banks, first bad bank (2 bytes, FFFF: none), the
+; ROM BANKS and SF2 BANKS results (1 pass, 2 fail), failed tests, then A5h: complete
+write_rec:      tma     #$08
+                pha
+                lda     #$F7
+                tam     #$08
+                tii     rec_magic, $6000, 6
+                lda     chk_n
+                sta     $6006
+                lda     chk_n+1
+                sta     $6007
+                lda     bad_n
+                sta     $6008
+                lda     bad_first
+                sta     $6009
+                lda     bad_first+1
+                sta     $600A
+                lda     #ROW_ROM
+                jsr     row_result
+                sta     $600B
+                lda     #ROW_SF2
+                jsr     row_result
+                sta     $600C
+                lda     fails
+                sta     $600D
+                stz     $600E
+                lda     #$A5
+                sta     $600F
+                pla
+                tam     #$08
+                rts
+
+; A: row -> A: the result shown on its status block (read back from the BAT: 1 pass, 2 fail)
+row_result:     ldx     #STATUS_COL
+                jsr     bat_addr                ; X, Y: the address of the block (MAWR)
+                jsr     vram_rd
+                lda     a:VDC_DH                ; VRR high: palette (1 pass, 2 fail) in bits 7-4
+                lsr     a
+                lsr     a
+                lsr     a
+                lsr     a
+                rts
+.endif
+
 test_dma:       stz     dma_done
                 lda     #$0F                    ; DCR: SATB DMA every frame, VRAM DMA end interrupt
                 ldx     #$12
@@ -1038,6 +1233,10 @@ txt_tab:        .byte   3
                 .word   s_pad
                 .byte   ROW_PSG
                 .word   s_psg
+.ifdef BIGCARD
+                .byte   ROW_SF2
+                .word   s_sf2
+.endif
                 .byte   $FF
 
 s_title:        .byte   "MEGA65 PCE TEST HUCARD", 0
@@ -1053,6 +1252,10 @@ s_vce:          .byte   "VCE PALETTE", 0
 s_sgx:          .byte   "SUPERGRAFX", 0
 s_pad:          .byte   "PAD", 0
 s_psg:          .byte   "PSG 440 HZ", 0
+.ifdef BIGCARD
+s_sf2:          .byte   "SF2 BANKS 64-319", 0
+rec_magic:      .byte   "M65SF2"
+.endif
 s_pass:         .byte   "ALL TESTS PASS", 0
 s_fail:         .byte   "TEST FAILED", 0
 

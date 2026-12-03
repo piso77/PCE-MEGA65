@@ -1,14 +1,20 @@
 #!/bin/bash
-# xsim bench of pce_core alone (tb_core.sv): ioctl download, then the screen, audio and pad
-# checks of the test HuCard (testcard/testcard.s, built into work/testcard by compile).
+# xsim bench of pce_core alone (tb_core.sv): ioctl download into the SDRAM (P2: the chip model
+# sdr_sdram_model.sv on a model of the R6 board), then the screen, audio and pad checks of the
+# test HuCard (testcard/testcard.s, built into work/testcard by compile).
 # Work directory CORE/sim/work (dpram_xil.vhd opens the .mif files two levels up from there).
 #
 #   ./run_core.sh [compile|run|all] [xsim plusargs ...]
 #   ./run_core.sh run +cart=testcard/testcard_hdr.pce +frames=hdr
 #   ./run_core.sh run +sgx=1 +frames=sgx              (loaded as SuperGrafx HuCard)
 #   ./run_core.sh run +cart=testcard/testcard_bad.pce +bad=1 +frames=bad   (mutant)
+#   ./run_core.sh run +cart=testcard/sf2card.pce +frames=sf2   (P2: 2.5 MB, SF2 mapper, record)
+#   ./run_core.sh run +sd_dq_stuck=5 / +sd_t_in=4.5    (P2: board mutants, must FAIL)
 #   FULLPATH=1 ./run_core.sh all +cart=../work/testcard/testcard.pce  (pce_load.vhd + main.vhd,
-#                 QNICE bus like the Shell; own work directory work_full)
+#                 QNICE bus like the Shell; own work directory work_full); +cart2=<file>: eject,
+#                 then load the second HuCard (reload)
+#   SUBST="<name>=<file> ..."  compile <file> instead of the source file <name> (mutants, see
+#                 mutate_core.sh)
 set -e
 SIM=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-$SIM/work${FULLPATH:+_full}}
@@ -21,10 +27,20 @@ mkdir -p "$WORK/rtl"; cd "$WORK"
 ulimit -v 8000000
 
 if [ "$MODE" = compile ] || [ "$MODE" = all ]; then
-    OUT="$SIM/work/testcard" "$SIM/testcard/build.sh" > testcard_build.log 2>&1 || { tail -20 testcard_build.log; exit 1; }
+    # NOCARDS=1: keep the test HuCards of work/testcard (other runs may be reading them)
+    if [ -z "${NOCARDS:-}" ]; then
+        OUT="$SIM/work/testcard" "$SIM/testcard/build.sh" > testcard_build.log 2>&1 || { tail -20 testcard_build.log; exit 1; }
+    fi
     "$SIM/core_files.sh" > core_files.txt
+    for s in ${SUBST:-}; do
+        n=${s%%=*}; p=${s#*=}
+        sed -i "s|^\([a-z0-9]*\) .*/$n\$|\1 $p|" core_files.txt
+        grep -q " $p\$" core_files.txt || { echo "SUBST: $n is not in the file list"; exit 1; }
+        echo "$n replaced by $p"
+    done
     awk '$1=="sv" {print $2}' core_files.txt > sv_files.txt
-    echo "$SIM/tb_core.sv" >> sv_files.txt
+    echo "$SIM/sdr_sdram_model.sv" >> sv_files.txt
+    echo "${TB:-$SIM/tb_core.sv}" >> sv_files.txt
     awk '$1=="v" {print $2}' core_files.txt > v_files.txt
     echo "$XILINX_VIVADO/data/verilog/src/glbl.v" >> v_files.txt
     awk '$1=="vhdl" {print $2}' core_files.txt > vhdl_files.txt
@@ -42,7 +58,7 @@ if [ "$MODE" = compile ] || [ "$MODE" = all ]; then
         DEF="-d FULLPATH"
     fi
     nice xvlog -sv --relax ${DEF:-} $(cat sv_files.txt) > xvlog_sv.log 2>&1 || { grep -E "ERROR" xvlog_sv.log | head -20; exit 1; }
-    nice xelab --relax -debug off -timescale 1ns/1ps -L unisims_ver -L xpm tb_core glbl -s tb_core \
+    nice xelab --relax -debug ${XELAB_DEBUG:-off} -timescale 1ns/1ps -L unisims_ver -L xpm tb_core glbl -s tb_core \
         > xelab_core.log 2>&1 || { grep -E "ERROR" xelab_core.log | head -20; exit 1; }
     echo "xelab warnings: $(grep -c WARNING xelab_core.log)"
 fi

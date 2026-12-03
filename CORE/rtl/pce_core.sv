@@ -3,22 +3,24 @@
 //
 //  Based on TurboGrafx16.sv of the MiSTer core (MiSTer-devel/TurboGrafx16_MiSTer 827d45f)
 //  and on pce_p0_top.sv of the P0 study. This file keeps the logic of TurboGrafx16.sv for
-//  what P1 supports and drops the rest:
+//  what P1 and P2 support and drops the rest:
 //
 //    kept     pce_top (CPU, VCE, VDC, SuperGrafx VDC + VPC, RAM, Populous RAM), the HuCard
 //             download (512-byte header, SuperGrafx by the file type, Populous detection,
 //             ROM Data Swap), the backup RAM (2 KB, open at page F7 as upstream does without
 //             the CD unit), the palette RAM, color_mix, the PSG low-pass filter, the audio
 //             mixer and the Master Audio Boost compressor, pad 1 (2 buttons)
-//    changed  the HuCard ROM is a 512 KB BRAM (rom_lo / rom_hi below) instead of the SDRAM:
-//             no ROM_RDY wait states; the download comes as bytes (pce_load.vhd) and is
-//             put together into the 16-bit words of hps_io WIDE here; with no HuCard loaded
+//    changed  P2: the HuCard ROM is in the SDRAM of the R6 board (rtl/sdram.v of the fork,
+//             MEGA65 version, on clk_ram as upstream), up to 2.5 MB plus a header (Street
+//             Fighter II); the download comes as bytes (pce_load.vhd) and is put together
+//             into the 16-bit words of hps_io WIDE here, ioctl_wait holds the loader until a
+//             word is in the SDRAM; with no HuCard loaded
 //             the ROM reads FFh (the CPU then only reads, the VCE keeps the video timing);
 //             the video runs on clk_sys (upstream: CLK_VIDEO = 2 x clk_sys), the pixel
 //             enable is VIDEO_CE_FS itself; pause holds the CPU (CPU_PAUSE_EN) and mutes the
 //             audio
 //    dropped  CD-ROM unit, Arcade Card, cheats, MB128, backup RAM saving, Turbo Tap, 6-button
-//             pads, turbo buttons, mouse, pachinko, XE-1AP, SNAC, SDRAM / DDR3, OSD button
+//             pads, turbo buttons, mouse, pachinko, XE-1AP, SNAC, DDR3, OSD button
 //
 //  Every name is declared before its first use (Vivado Synth 8-3848, xsim implicit nets).
 //
@@ -29,6 +31,9 @@
 module pce_core
 (
 	input         clk_sys,          // 42.954545 MHz
+	input         clk_ram,          // 85.909091 MHz = 2 x clk_sys, rising edges aligned (SDRAM controller)
+	input         clk_ram_dq,       // clk_ram 270 degrees later: the SDRAM read data pad registers
+	input         sdram_init,       // MMCM not locked (clk_ram domain): SDRAM power-up sequence
 	input         reset,            // any reset of the framework (synchronous)
 	input         pause,            // hold the CPU and mute the audio (menu open)
 
@@ -49,7 +54,7 @@ module pce_core
 	input         ioctl_wr,
 	input  [24:0] ioctl_addr,
 	input   [7:0] ioctl_dout,
-	output        ioctl_wait,
+	output reg    ioctl_wait = 1'b0,
 	input         eject,            // one clock: forget the HuCard
 
 	// video: 24-bit color, active high syncs and blanks
@@ -66,7 +71,19 @@ module pce_core
 	output [15:0] audio_l,
 	output [15:0] audio_r,
 
-	output reg    card_loaded = 1'b0
+	output reg    card_loaded = 1'b0,
+
+	// SDRAM (R6: IS42S16320F-6) with the HuCard ROM; the chip clock comes from the wrapper
+	output [12:0] SDRAM_A,
+	output  [1:0] SDRAM_BA,
+	inout  [15:0] SDRAM_DQ,
+	output        SDRAM_DQML,
+	output        SDRAM_DQMH,
+	output        SDRAM_nCS,
+	output        SDRAM_nWE,
+	output        SDRAM_nRAS,
+	output        SDRAM_nCAS,
+	output        SDRAM_CKE
 );
 
 //////////////////////////////////////////////////////////////////////////////
@@ -81,7 +98,8 @@ wire        core_reset;
 // HuCard download and ROM
 reg   [7:0] lo_byte = 8'd0;
 reg  [15:0] word_in = 16'd0;
-reg         word_wr = 1'b0;
+reg         rom_wr = 1'b0;          // toggles: a word for the SDRAM (we_req)
+wire        rom_wrack;              // the SDRAM controller's we_ack (clk_ram)
 wire [15:0] romwr_d;
 reg  [23:0] romwr_a = 24'd0;
 reg   [1:0] populous = 2'b00;
@@ -89,13 +107,12 @@ reg         sgx = 1'b0;
 wire [21:0] rom_rdaddr;
 wire        rom_rd;
 wire        ce_rom;
-wire [18:0] rom_ba;
-reg   [7:0] rom_q_lo = 8'hFF;
-reg   [7:0] rom_q_hi = 8'hFF;
-reg         rom_q_sel = 1'b0;
+wire        rom_rdy;                // the SDRAM controller's rd_rdy (clk_ram)
+wire  [7:0] rom_dout;               // the SDRAM controller's dout (clk_ram)
 wire  [7:0] rom_data;
 
 // backup RAM
+integer     i;
 wire [10:0] bram_addr;
 wire  [7:0] bram_data;
 reg   [7:0] bram_q = 8'h00;
@@ -160,7 +177,7 @@ pce_top #(.LITE(0), .CD_UNIT(0), .CHEATS(0)) pce_top
 	.CLK(clk_sys),
 
 	.ROM_RD(rom_rd),
-	.ROM_RDY(1'b1),
+	.ROM_RDY(rom_rdy),
 	.ROM_A(rom_rdaddr),
 	.ROM_DO(rom_data),
 	.ROM_SZ(romwr_a[23:12]),
@@ -239,12 +256,21 @@ pce_top #(.LITE(0), .CD_UNIT(0), .CHEATS(0)) pce_top
 );
 
 //////////////////////////////////////////////////////////////////////////////
-// HuCard ROM: 512 KB of BRAM, written as 16-bit words, read as bytes
+// HuCard ROM in the SDRAM (P2): up to 2.5 MB plus a 512-byte header
 //
-// The file goes in as it is, header included, at byte offset romwr_a; reads add 200h when
-// the file has a 512-byte header (romwr_a bit 9), as upstream does. Both addresses wrap at
-// 512 KB, so a 512 KB HuCard with header (524800 bytes) also fits: its last 512 bytes land
-// on the header. The Shell refuses bigger files.
+// rtl/sdram.v of the fork (MEGA65 version) on clk_ram = 2 x clk_sys, as upstream: a ROM read
+// starts with the CPU's clkref (ce_rom) and is in rom_dout, with rom_rdy, on the clk_ram edge
+// before the clk_sys edge where the CPU looks at ROM_RDY (no wait states). On that same clk_sys
+// edge HUC6280.vhd takes the data bus into its CPU_DI register, which the CPU core uses one
+// clock later: rom_dout must go to ROM_DO directly, as upstream does (a clk_sys register in
+// between makes the CPU take the data of the read before in the 7.16 MHz mode). The download
+// writes 16-bit words with the we_req / we_ack toggle (rom_wr); ioctl_wait holds pce_load.vhd
+// from the second byte of a word until the word is in the SDRAM, as upstream does with the
+// ioctl_wait of hps_io.
+//
+// The file goes in as it is, header included, at byte offset romwr_a; reads add 200h when the
+// file has a 512-byte header (romwr_a bit 9), as upstream does. The Shell refuses files above
+// 2.5 MB plus 512 bytes (Street Fighter II with a header).
 //////////////////////////////////////////////////////////////////////////////
 
 assign romwr_d = rom_swap ?
@@ -252,16 +278,14 @@ assign romwr_d = rom_swap ?
 		  word_in[0], word_in[1], word_in[2],  word_in[3],  word_in[4],  word_in[5],  word_in[6],  word_in[7] }
 		: word_in;
 
-assign ioctl_wait = 1'b0;
-
 always @(posedge clk_sys) begin
-	word_wr <= 1'b0;
 	if (ioctl_wr & cart_download) begin
 		if (~ioctl_addr[0])
 			lo_byte <= ioctl_dout;
 		else begin
-			word_in <= {ioctl_dout, lo_byte};
-			word_wr <= 1'b1;
+			word_in    <= {ioctl_dout, lo_byte};
+			rom_wr     <= ~rom_wr;
+			ioctl_wait <= 1'b1;
 		end
 	end
 
@@ -269,7 +293,8 @@ always @(posedge clk_sys) begin
 		romwr_a  <= 24'd0;
 		populous <= 2'b11;
 		sgx      <= ioctl_index[0];
-	end else if (word_wr & cart_download) begin
+	end else if (ioctl_wait && rom_wr == rom_wrack) begin
+		ioctl_wait <= 1'b0;
 		if ((romwr_a[23:4] == 'h212) || (romwr_a[23:4] == 'h1f2)) begin
 			case (romwr_a[3:0])
 				 6: if (romwr_d != 'h4F50) populous[romwr_a[13]] <= 1'b0;
@@ -283,33 +308,38 @@ always @(posedge clk_sys) begin
 	end
 end
 
-(* ram_style = "block" *) reg [7:0] rom_lo [0:262143];
-(* ram_style = "block" *) reg [7:0] rom_hi [0:262143];
+sdram #(.CLK_DDIO(0), .DQ_CLK(1)) rom_sdram
+(
+	.SDRAM_DQ(SDRAM_DQ),
+	.SDRAM_A(SDRAM_A),
+	.SDRAM_DQML(SDRAM_DQML),
+	.SDRAM_DQMH(SDRAM_DQMH),
+	.SDRAM_BA(SDRAM_BA),
+	.SDRAM_nCS(SDRAM_nCS),
+	.SDRAM_nWE(SDRAM_nWE),
+	.SDRAM_nRAS(SDRAM_nRAS),
+	.SDRAM_nCAS(SDRAM_nCAS),
+	.SDRAM_CLK(),
+	.SDRAM_CKE(SDRAM_CKE),
 
-integer i;
-initial begin
-	for (i = 0; i < 262144; i = i + 1) begin
-		rom_lo[i] = 8'hFF;
-		rom_hi[i] = 8'hFF;
-	end
-end
+	.init(sdram_init),
+	.clk(clk_ram),
+	.clk_dq(clk_ram_dq),
+	.clkref(ce_rom),
 
-assign rom_ba = rom_rdaddr[18:0] + (romwr_a[9] ? 19'h200 : 19'h0);
+	.raddr({3'b000, rom_rdaddr + (romwr_a[9] ? 22'h200 : 22'h0)}),
+	.rd(rom_rd & ce_rom),
+	.rd_rdy(rom_rdy),
+	.dout(rom_dout),
 
-always @(posedge clk_sys) begin
-	if (word_wr & cart_download) begin
-		rom_lo[romwr_a[18:1]] <= romwr_d[7:0];
-		rom_hi[romwr_a[18:1]] <= romwr_d[15:8];
-	end
-end
+	.waddr({1'b0, romwr_a}),
+	.din(romwr_d),
+	.we(1'b0),
+	.we_req(rom_wr),
+	.we_ack(rom_wrack)
+);
 
-always @(posedge clk_sys) begin
-	rom_q_lo  <= rom_lo[rom_ba[18:1]];
-	rom_q_hi  <= rom_hi[rom_ba[18:1]];
-	rom_q_sel <= rom_ba[0];
-end
-
-assign rom_data = ~card_loaded ? 8'hFF : rom_q_sel ? rom_q_hi : rom_q_lo;
+assign rom_data = ~card_loaded ? 8'hFF : rom_dout;
 
 //////////////////////////////////////////////////////////////////////////////
 // Backup RAM: 2 KB at page F7 (not saved in P1)

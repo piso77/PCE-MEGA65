@@ -20,6 +20,9 @@ library work;
 library xpm;
    use xpm.vcomponents.all;
 
+library unisim;
+   use unisim.vcomponents.all;
+
 entity mega65_core is
    generic (
       G_BOARD : string -- Which platform are we running on.
@@ -216,7 +219,21 @@ entity mega65_core is
       cart_a_o                : out   unsigned(15 downto 0);
       cart_data_oe_o          : out   std_logic;             -- 0 : tristate (i.e. input), 1 : output
       cart_d_i                : in    unsigned( 7 downto 0);
-      cart_d_o                : out   unsigned( 7 downto 0)
+      cart_d_o                : out   unsigned( 7 downto 0);
+
+      -- P2: the R6 SDRAM (IS42S16320F, 32M x 16; routed here by M2M/vhdl/top_mega65-r6.vhd):
+      -- the HuCard ROM
+      sdram_clk_o             : out   std_logic;
+      sdram_cke_o             : out   std_logic;
+      sdram_ras_n_o           : out   std_logic;
+      sdram_cas_n_o           : out   std_logic;
+      sdram_we_n_o            : out   std_logic;
+      sdram_cs_n_o            : out   std_logic;
+      sdram_ba_o              : out   std_logic_vector(1 downto 0);
+      sdram_a_o               : out   std_logic_vector(12 downto 0);
+      sdram_dqml_o            : out   std_logic;
+      sdram_dqmh_o            : out   std_logic;
+      sdram_dq_io             : inout std_logic_vector(15 downto 0)
    );
 end entity mega65_core;
 
@@ -229,6 +246,13 @@ architecture synthesis of mega65_core is
 
    signal   sys_clk  : std_logic;
    signal   sys_rst  : std_logic;
+
+   -- P2: the SDRAM controller clock (2 x sys_clk, rising edges aligned) and its reset, the chip
+   -- clock (to the pin through i_sdram_clk) and the read data clock (clk.vhd)
+   signal   sdram_clk      : std_logic;
+   signal   sdram_rst      : std_logic;
+   signal   sdram_chip_clk : std_logic;
+   signal   sdram_dq_clk   : std_logic;
 
    ---------------------------------------------------------------------------------------------
    -- qnice_clk
@@ -298,10 +322,33 @@ begin
 
    clk_inst : entity work.clk
       port map (
-         sys_clk_i  => clk_i,
-         sys_clk_o  => sys_clk,
-         sys_rst_o  => sys_rst
+         sys_clk_i        => clk_i,
+         sys_clk_o        => sys_clk,
+         sys_rst_o        => sys_rst,
+         sdram_clk_o      => sdram_clk,
+         sdram_rst_o      => sdram_rst,
+         sdram_chip_clk_o => sdram_chip_clk,
+         sdram_dq_clk_o   => sdram_dq_clk
       ); -- clk_inst
+
+   -- The SDRAM chip clock leaves through an ODDR in the IOB, as a copy of sdram_chip_clk
+   -- (200.455 degrees after sdram_clk), as in MSX-MEGA65. CORE/CORE.xdc defines the clock on the
+   -- pin (sdram_clk_pin) and the timing of the other SDRAM pins against it.
+   i_sdram_clk : ODDR
+      generic map (
+         DDR_CLK_EDGE => "SAME_EDGE",
+         INIT         => '0',
+         SRTYPE       => "SYNC"
+      )
+      port map (
+         Q  => sdram_clk_o,
+         C  => sdram_chip_clk,
+         CE => '1',
+         D1 => '1',
+         D2 => '0',
+         R  => '0',
+         S  => '0'
+      ); -- i_sdram_clk
 
    main_clk_o           <= sys_clk;
    main_rst_o           <= sys_rst;
@@ -363,6 +410,9 @@ begin
       port map (
          clk_main_i             => sys_clk,
          rst_main_i             => sys_rst,
+         clk_sdram_i            => sdram_clk,
+         clk_sdram_dq_i         => sdram_dq_clk,
+         rst_sdram_i            => sdram_rst,
          reset_soft_i           => main_reset_core_i,
          reset_hard_i           => main_reset_m2m_i,
          -- the menu pauses the core only if "Pause when menu open" is on
@@ -415,7 +465,18 @@ begin
          ioctl_addr_i           => main_addr,
          ioctl_dout_i           => main_dout,
          ioctl_wait_o           => main_wait,
-         eject_i                => main_eject
+         eject_i                => main_eject,
+         -- P2: the SDRAM pins (the chip clock is i_sdram_clk above)
+         sdram_cke_o            => sdram_cke_o,
+         sdram_cs_n_o           => sdram_cs_n_o,
+         sdram_ras_n_o          => sdram_ras_n_o,
+         sdram_cas_n_o          => sdram_cas_n_o,
+         sdram_we_n_o           => sdram_we_n_o,
+         sdram_ba_o             => sdram_ba_o,
+         sdram_a_o              => sdram_a_o,
+         sdram_dqml_o           => sdram_dqml_o,
+         sdram_dqmh_o           => sdram_dqmh_o,
+         sdram_dq_io            => sdram_dq_io
       ); -- main_inst
 
    -- HuCard loader: one CRT/ROM device per menu line (C_DEV_PCE_* in globals.vhd)

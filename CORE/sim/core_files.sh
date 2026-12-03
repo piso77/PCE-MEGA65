@@ -7,12 +7,13 @@
 # Not used from upstream: TurboGrafx16.sv (replaced by rtl/pce_core.sv), sys/iir_filter.v (the
 # framework has the same module, M2M/vhdl/controllers/MiSTer/iir_filter.v, with its declarations
 # in order), rtl/dpram.vhd (xilinx/dpram_xil.vhd), cd/*, arcade.sv, cheatcodes.sv (CD_UNIT = 0,
-# CHEATS = 0: components that are not elaborated), sdram.v, ddram.sv, cache_2way.sv, mb128.sv,
-# xe1ap.v, hps_ext.v, pll*.
+# CHEATS = 0: components that are not elaborated), ddram.sv, cache_2way.sv, mb128.sv, xe1ap.v,
+# hps_ext.v, pll*. rtl/sdram.v is the MEGA65 version of the fork (P2: the HuCard ROM).
 CORE=$(cd "$(dirname "$0")/.." && pwd)
 UP=$CORE/TurboGrafx16_MiSTer/rtl
 echo "sv $UP/color_mix.sv"
 echo "sv $CORE/../M2M/vhdl/controllers/MiSTer/iir_filter.v"
+echo "v $UP/sdram.v"
 echo "sv $CORE/rtl/pce_core.sv"
 echo "vhdl93 $CORE/xilinx/dpram_xil.vhd"
 for f in HUC6280_PKG.vhd HUC6280_MC.vhd AddSubBCD.vhd HUC6280_ALU.vhd HUC6280_AG.vhd HUC6280_CPU.vhd \

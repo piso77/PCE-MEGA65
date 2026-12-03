@@ -554,17 +554,20 @@ begin
    pmod2_en_o            <= '0';
    qspidb_io             <= (others => 'Z');
    qspicsn_o             <= '1';
-   sdram_clk_o           <= '0';
-   sdram_cke_o           <= '0';
-   sdram_ras_n_o         <= '1';
-   sdram_cas_n_o         <= '1';
-   sdram_we_n_o          <= '1';
-   sdram_cs_n_o          <= '1';
-   sdram_ba_o            <= (others => '0');
-   sdram_a_o             <= (others => '0');
-   sdram_dqml_o          <= '0';
-   sdram_dqmh_o          <= '0';
-   sdram_dq_io           <= (others => 'Z');
+   -- M2M-UPSTREAM sdram-pins (PCE-MEGA65 P2, 2026-12-03, as in MSX-MEGA65 / Megamiga / AExp):
+   -- the SDRAM pins are routed into MEGA65_Core (the HuCard ROM, CORE/vhdl/mega65.vhd), the
+   -- framework tie-offs are kept here as comments:
+   -- sdram_clk_o           <= '0';
+   -- sdram_cke_o           <= '0';
+   -- sdram_ras_n_o         <= '1';
+   -- sdram_cas_n_o         <= '1';
+   -- sdram_we_n_o          <= '1';
+   -- sdram_cs_n_o          <= '1';
+   -- sdram_ba_o            <= (others => '0');
+   -- sdram_a_o             <= (others => '0');
+   -- sdram_dqml_o          <= '0';
+   -- sdram_dqmh_o          <= '0';
+   -- sdram_dq_io           <= (others => 'Z');
 
 
    -----------------------------------------------------------------------------------------
@@ -961,7 +964,20 @@ begin
          --
          cart_addr_oe_o          => cart_addr_oe, -- 0 : tristate (i.e. input), 1 : output
          cart_a_i                => cart_a_in,
-         cart_a_o                => cart_a_out
+         cart_a_o                => cart_a_out,
+
+         -- M2M-UPSTREAM sdram-pins (PCE-MEGA65 P2): the board SDRAM for the core
+         sdram_clk_o             => sdram_clk_o,
+         sdram_cke_o             => sdram_cke_o,
+         sdram_ras_n_o           => sdram_ras_n_o,
+         sdram_cas_n_o           => sdram_cas_n_o,
+         sdram_we_n_o            => sdram_we_n_o,
+         sdram_cs_n_o            => sdram_cs_n_o,
+         sdram_ba_o              => sdram_ba_o,
+         sdram_a_o               => sdram_a_o,
+         sdram_dqml_o            => sdram_dqml_o,
+         sdram_dqmh_o            => sdram_dqmh_o,
+         sdram_dq_io             => sdram_dq_io
       ); -- CORE
 
 end architecture synthesis;

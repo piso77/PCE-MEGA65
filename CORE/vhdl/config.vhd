@@ -80,7 +80,7 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- HELP_2, CORENAME and CFG_FILE below. Development stages are named P<n> until
 -- the first release; the settings file carries the stage, so a new menu layout
 -- never meets the file of an older stage.
-constant CORE_VERSION : string := "P1";
+constant CORE_VERSION : string := "P2";
 
 -- The OSM of this core is 32 x 28 characters (VGA_DX x VGA_DY in globals.vhd): a help page has at most
 -- 26 lines of 30 characters inside the frame.
@@ -101,7 +101,7 @@ constant HELP_1 : string :=
 
    " Load a HuCard with the menu:\n" &
    " .pce .bin, SuperGrafx .sgx,\n" &
-   " up to 512 KB. Space on a\n" &
+   " up to 2.5 MB. Space on a\n" &
    " loaded HuCard ejects it.\n\n" &
 
    " Keys of pad 1:\n" &

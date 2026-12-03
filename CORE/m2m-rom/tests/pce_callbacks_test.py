@@ -35,10 +35,14 @@ ERRORS = []
 QUIET = False
 GROUPS = {"HUCARD": [".PCE", ".BIN"], "SGX": [".SGX"]}   # menu group -> extensions
 EXTS = [".PCE", ".BIN", ".SGX"]
-# HuCard sizes: up to 512 KB, or exactly 512 KB + the 512 byte header of a copier
-SIZES = [(0x80000, True), (0x80200, True), (0x7FFFF, True), (1, True), (0x10000, True), (0x40200, True),
-         (0x60000, True), (0, False), (0x80001, False), (0x80100, False), (0x801FF, False), (0x80201, False),
-         (0x88000, False), (0x8FFFF, False), (0x90200, False), (0x100000, False), (0x100200, False),
+# HuCard sizes (P2): up to 2.5 MB (Street Fighter II), or exactly 2.5 MB + the 512 byte header of
+# a copier; every smaller size (with or without a header) too
+SIZES = [(0x280000, True), (0x280200, True), (0x27FFFF, True), (1, True), (0x10000, True), (0x40200, True),
+         (0x60000, True), (0x80000, True), (0x80200, True), (0x100000, True), (0x100200, True),
+         (0x27FE00, True), (0x27FFFE, True),
+         (0, False), (0x280001, False), (0x280100, False), (0x2801FF, False), (0x280201, False),
+         (0x288000, False), (0x28FFFF, False), (0x290200, False), (0x300000, False), (0x300200, False),
+         (0x400000, False), (0x800000, False),
          (0x80000000, False), (0xFFFFFFFF, False)]   # 2 GB and 4 GB - 1 (FAT32): the high word is unsigned
 
 
@@ -216,11 +220,13 @@ def filter_case(group, name, is_dir=0, ctx="CTX_LOAD_ROM"):
 
 MUTANTS = [
     ("no_hdmi_filter_at_start", "                RSUB    LOAD_HDMI_FILTER, 1\n                XOR     R8, R8\n", "                XOR     R8, R8\n"),
-    ("limit_hi_wrong", "PCE_MAX_HI      .EQU    0x0008", "PCE_MAX_HI      .EQU    0x0010"),
+    ("limit_hi_wrong", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0030"),
+    ("limit_hi_p1", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0008"),
+    ("limit_hi_one_less", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0027"),
     ("header_size_wrong", "PCE_HDR_LO      .EQU    0x0200", "PCE_HDR_LO      .EQU    0x0201"),
-    ("no_header_case", "                CMP     PCE_HDR_LO, R0          ; exactly 512 KB + header\n                RBRA    _PLI_OK, Z\n", ""),
-    ("no_exact_512k", "                CMP     0, R0                   ; exactly 512 KB\n                RBRA    _PLI_OK, Z\n", ""),
-    ("any_low_word", "                CMP     0, R0                   ; exactly 512 KB\n", "                RBRA    _PLI_OK, 1\n"),
+    ("no_header_case", "                CMP     PCE_HDR_LO, R0          ; exactly 2.5 MB + header\n                RBRA    _PLI_OK, Z\n", ""),
+    ("no_exact_limit", "                CMP     0, R0                   ; exactly 2.5 MB\n                RBRA    _PLI_OK, Z\n", ""),
+    ("any_low_word", "                CMP     0, R0                   ; exactly 2.5 MB\n", "                RBRA    _PLI_OK, 1\n"),
     ("hi_signed", "                RBRA    _PLI_OK, N              ; high word below the limit\n",
      "                RBRA    _PLI_OK, V              ; high word below the limit\n"),
     ("empty_accepted", "                RBRA    _PLI_EMPTY, Z\n", "                NOP\n"),
@@ -251,7 +257,7 @@ def run_all(mutant=None):
             r8, r9, c, log, addr = r
             good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["empty" if size == 0 else "big"])
             check(good, f"PREP_LOAD_IMAGE {g:6s} {size:#8x} bytes: {'accepted' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X})")
-    r = run_case(*size_case("HUCARD", 0x200000, "CTX_MOUNT_DISKIMG"), mutant)
+    r = run_case(*size_case("HUCARD", 0x400000, "CTX_MOUNT_DISKIMG"), mutant)   # 4 MB: above the limit
     check(r is not None and r[0] == 0, "PREP_LOAD_IMAGE: other contexts are not checked")
     # FILTER_FILES: the extensions of the line, folders, other contexts
     for g, exts in GROUPS.items():
@@ -281,7 +287,10 @@ def instruction_counts():
         ("PREP_START (LOAD_HDMI_FILTER stubbed)", ("                RSUB    PREP_START, 1", "")),
         ("PREP_LOAD_IMAGE HuCard 512 KB: accepted", size_case("HUCARD", 0x80000)),
         ("PREP_LOAD_IMAGE HuCard 512 KB + header: accepted", size_case("HUCARD", 0x80200)),
-        ("PREP_LOAD_IMAGE HuCard 1 MB: too big", size_case("HUCARD", 0x100000)),
+        ("PREP_LOAD_IMAGE HuCard 2.5 MB: accepted", size_case("HUCARD", 0x280000)),
+        ("PREP_LOAD_IMAGE HuCard 2.5 MB + header: accepted", size_case("HUCARD", 0x280200)),
+        ("PREP_LOAD_IMAGE HuCard 2.5 MB + header + 1: too big", size_case("HUCARD", 0x280201)),
+        ("PREP_LOAD_IMAGE HuCard 3 MB: too big", size_case("HUCARD", 0x300000)),
         ("PREP_LOAD_IMAGE SGX 0 bytes: empty", size_case("SGX", 0)),
         ("FILTER_FILES HuCard GAME.PCE: shown", filter_case("HUCARD", "GAME.PCE")),
         ("FILTER_FILES HuCard GAME.BIN: shown", filter_case("HUCARD", "GAME.BIN")),

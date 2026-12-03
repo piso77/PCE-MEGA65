@@ -130,11 +130,12 @@ _FF_RET         MOVE    R0, R9
 ; Output:
 ;   R8: 0=OK, error code otherwise
 ;   R9: image type if R8=0, otherwise 0 or optional ptr to error msg string
-; PCE: a HuCard fits the 512 KB of HuCard memory of the core; a file with
-; the 512 byte header of a copier (that the core skips, as the MiSTer core)
-; may be 512 bytes longer: 512 KB + 512 bytes exactly, because the core
-; finds the header by the odd 512 bytes of the size, and the memory wraps
-; around at 512 KB. Empty files are rejected.
+; PCE: a HuCard fits the 2.5 MB of HuCard memory of the core in the SDRAM
+; (P2: Street Fighter II has 2.5 MB, the largest HuCard); a file with the
+; 512 byte header of a copier (that the core skips, as the MiSTer core)
+; may be 512 bytes longer: up to 2.5 MB + 512 bytes exactly, because the
+; core finds the header by the odd 512 bytes of the size and the SF2 mapper
+; by the size of 2.5 MB. Empty files are rejected.
 PREP_LOAD_IMAGE INCRB
 
                 CMP     CTX_LOAD_ROM, R9
@@ -150,12 +151,12 @@ PREP_LOAD_IMAGE INCRB
                 RBRA    _PLI_LIMIT, !Z
                 CMP     0, R0
                 RBRA    _PLI_EMPTY, Z
-_PLI_LIMIT      CMP     PCE_MAX_HI, R1          ; size <= 512 KB?
+_PLI_LIMIT      CMP     PCE_MAX_HI, R1          ; size <= 2.5 MB?
                 RBRA    _PLI_OK, N              ; high word below the limit
                 RBRA    _PLI_BIG, !Z            ; high word above the limit
-                CMP     0, R0                   ; exactly 512 KB
+                CMP     0, R0                   ; exactly 2.5 MB
                 RBRA    _PLI_OK, Z
-                CMP     PCE_HDR_LO, R0          ; exactly 512 KB + header
+                CMP     PCE_HDR_LO, R0          ; exactly 2.5 MB + header
                 RBRA    _PLI_OK, Z
 
 _PLI_BIG        MOVE    1, R8
@@ -492,16 +493,16 @@ VFILTERS_DEV        .EQU 0x010B     ; C_DEV_VFILTERS in ../vhdl/globals.vhd
 PCE_CR_HUCARD   .EQU    0
 PCE_CR_SGX      .EQU    1
 
-; the largest HuCard file: 512 KB (high word 8, low word 0), or 512 KB + the
-; 512 byte header of a copier
-PCE_MAX_HI      .EQU    0x0008
+; the largest HuCard file: 2.5 MB (high word 0x28, low word 0), or 2.5 MB +
+; the 512 byte header of a copier
+PCE_MAX_HI      .EQU    0x0028
 PCE_HDR_LO      .EQU    0x0200
 
 PCE_EXT_PCE     .ASCII_W ".PCE"
 PCE_EXT_BIN     .ASCII_W ".BIN"
 PCE_EXT_SGX     .ASCII_W ".SGX"
 
-PCE_S_TOO_BIG   .ASCII_W "\n\nThe file is too big: a\nHuCard has up to 512 KB.\n"
+PCE_S_TOO_BIG   .ASCII_W "\n\nThe file is too big: a\nHuCard has up to 2.5 MB.\n"
 PCE_S_EMPTY     .ASCII_W "\n\nThe file is empty.\n"
 
 ; This needs to be the last thing before the "Variables" sections starts
