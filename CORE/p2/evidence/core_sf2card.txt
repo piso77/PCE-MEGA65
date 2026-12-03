@@ -1,0 +1,62 @@
+
+****** xsim v2025.2 (64-bit)
+  **** SW Build 6299465 on Fri Nov 14 12:34:56 MST 2025
+  **** IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+  **** SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+  **** Start of session at: Thu Dec  3 21:47:31 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source xsim.dir/tb_core/xsim_script.tcl
+# xsim {tb_core} -testplusarg cart=testcard/sf2card.pce -testplusarg frames=finsf2 -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+tb_core: SDRAM model, chip clock 200.455 deg + 3.50 ns, pins 3.50 ns, back 1.00 ns
+HuCard testcard/sf2card.pce: 2621440 bytes, PC Engine, 2.5 MB: SF2 mapper
+  512 KB at 73375312000
+  1024 KB at 146607860000
+  1536 KB at 219840408000
+  2048 KB at 293072956000
+  2560 KB at 366305504000
+ioctl: 2621440 bytes, ioctl_wait high 10491677 clk_sys (4.00 per byte after the first word), 139.7 ns per byte
+download done at 366305876000
+  ok: the SDRAM holds the 2621440 bytes of the file
+  frame 5 (270 x 231), origin (8,-4), verdict block blue
+  frame 10 (270 x 231), origin (8,-4), verdict block blue
+check A (frame 14, 270 x 231, BG origin at (8,-4)):
+  ok: CPU at BG (196,44): green
+  ok: BLOCK MOVES at BG (196,52): green
+  ok: CPU SPEED at BG (196,60): green
+  ok: WORK RAM at BG (196,68): green
+  ok: ROM BANKS at BG (196,76): green
+  ok: VRAM DMA at BG (196,84): green
+  ok: VBL + RASTER IRQ at BG (196,92): green
+  ok: TIMER IRQ at BG (196,100): green
+  ok: VCE PALETTE at BG (196,108): green
+  ok: SUPERGRAFX (none) at BG (196,116): blue
+  ok: PAD (no input yet) at BG (196,124): yellow
+  ok: SF2 BANKS 64-319 at BG (196,140): green
+  ok: verdict at BG (196,148): green
+  ok: title text (M) at BG (27,26): white
+  ok: title text (gap) at BG (31,26): blue
+  ok: background at BG (224,4): blue
+  ok: sprite at BG (232,184): magenta
+  ok: right of the sprite at BG (244,184): blue
+record in the backup RAM: "M65SF2", 319 banks checked, 0 bad, first bad -1, ROM 1, SF2 1, fails 0, end a5
+  ok: the record of the SF2 card: all 319 banks right
+audio: min -1621 max 1620, 31 crossings in 2 frames (440 Hz: about 29), 0 unknown samples
+  PSG out (left) -5462 .. 5461, filter out -5187 .. 5186
+check B (frame 24):
+  ok: PAD (all 8 inputs seen) at BG (196,124): green
+  ok: CPU (still) at BG (196,44): green
+sdram: 2852177 ACTIVE, 1541457 READ, 1310720 WRITE, 2852178 PRECHARGE, 130179 AUTO REFRESH (CL2, BL1), 1310720 words used
+sdram: refresh: longest gap 7.14 us, average 5.880 us (at most 7.8125)
+sdram: 0 protocol / timing errors
+tb_core: SDRAM: 1310720 writes, 1541457 reads, 130179 refreshes (longest gap 7135.3 ns), 1541457 reads captured, 0 bench errors, 0 chip model errors, 0 contentions
+tb_core: controller: 0 clkref edges lost; CPU: 1541457 ROM read cycles (1507912 at 7.16 MHz, 33545 at 1.79 MHz), 0 of them waited for the SDRAM (0 clk_sys in all, longest 0)
+RESULT: 28 checks, 0 errors: PASS
+$finish called at time : 765492064720 ps : File "/home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/tb_core.sv" Line 825
+run: Time (s): cpu = 00:00:00.09 ; elapsed = 00:10:47 . Memory (MB): peak = 1587.738 ; gain = 0.000 ; free physical = 42871 ; free virtual = 213487
+exit
+INFO: xsimkernel Simulation Memory Usage: 581924 KB (Peak: 581924 KB), Simulation CPU Usage: 646230 ms
+INFO: [Common 17-206] Exiting xsim at Thu Dec  3 21:58:21 2026...

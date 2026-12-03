@@ -1,0 +1,49 @@
+    0.0 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM hold: change 0.000 ns after the clock edge (tCMH 0.8)
+    7.5 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM setup: last change 0.243 ns before the edge (tCMS 1.5
+   15.0 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM setup: last change 0.485 ns before the edge (tCMS 1.5
+   22.5 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM setup: last change 0.728 ns before the edge (tCMS 1.5
+   30.0 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM setup: last change 0.970 ns before the edge (tCMS 1.5
+   37.5 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM setup: last change 1.213 ns before the edge (tCMS 1.5
+   45.0 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM setup: last change 1.455 ns before the edge (tCMS 1.5
+   52.5 deg: FAIL            2590 errors, 0 chip model errors              tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061214.11
+   60.0 deg: FAIL            1295 errors, 0 chip model errors              tb_sdram: ERROR read data at the FPGA changed 0.210 ns after the capture edge (hold 0.3)
+   67.5 deg: PASS            0 errors, 0 chip model errors                 
+   75.0 deg: PASS            0 errors, 0 chip model errors                 
+   82.5 deg: PASS            0 errors, 0 chip model errors                 
+   90.0 deg: PASS            0 errors, 0 chip model errors                 
+   97.5 deg: PASS            0 errors, 0 chip model errors                 
+  105.0 deg: PASS            0 errors, 0 chip model errors                 
+  112.5 deg: PASS            0 errors, 0 chip model errors                 
+  120.0 deg: PASS            0 errors, 0 chip model errors                 
+  127.5 deg: PASS            0 errors, 0 chip model errors                 
+  135.0 deg: PASS            0 errors, 0 chip model errors                 
+  142.5 deg: PASS            0 errors, 0 chip model errors                 
+  150.0 deg: PASS            0 errors, 0 chip model errors                 
+  157.5 deg: PASS            0 errors, 0 chip model errors                 
+  165.0 deg: PASS            0 errors, 0 chip model errors                 
+  172.5 deg: PASS            0 errors, 0 chip model errors                 
+  180.0 deg: PASS            0 errors, 0 chip model errors                 
+  187.5 deg: PASS            0 errors, 0 chip model errors                 
+  195.0 deg: PASS            0 errors, 0 chip model errors                 
+  202.5 deg: PASS            0 errors, 0 chip model errors                 
+  210.0 deg: PASS            0 errors, 0 chip model errors                 
+  217.5 deg: PASS            0 errors, 0 chip model errors                 
+  225.0 deg: PASS            0 errors, 0 chip model errors                 
+  232.5 deg: PASS            0 errors, 0 chip model errors                 
+  240.0 deg: PASS            0 errors, 0 chip model errors                 
+  247.5 deg: PASS            0 errors, 0 chip model errors                 
+  255.0 deg: PASS            0 errors, 0 chip model errors                 
+  262.5 deg: PASS            0 errors, 0 chip model errors                 
+  270.0 deg: PASS            0 errors, 0 chip model errors                 
+  277.5 deg: PASS            0 errors, 0 chip model errors                 
+  285.0 deg: PASS            0 errors, 0 chip model errors                 
+  292.5 deg: PASS            0 errors, 0 chip model errors                 
+  300.0 deg: FAIL            1295 errors, 0 chip model errors              tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061214.11
+  307.5 deg: FAIL            3885 errors, 0 chip model errors              tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061214.11
+  315.0 deg: FAIL            2590 errors, 0 chip model errors              tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061214.11
+  322.5 deg: FAIL            2590 errors, 0 chip model errors              tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061214.11
+  330.0 deg: FAIL            2590 errors, 0 chip model errors              tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061214.11
+  337.5 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM hold: change 0.727 ns after the clock edge (tCMH 0.8)
+  345.0 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM hold: change 0.485 ns after the clock edge (tCMH 0.8)
+  352.5 deg: FAIL            2590 errors, 154478 chip model errors         sdram: ERROR command / address / DQM hold: change 0.242 ns after the clock edge (tCMH 0.8)
+200.455 deg: PASS            0 errors, 0 chip model errors                 

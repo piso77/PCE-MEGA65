@@ -1,0 +1,54 @@
+mutate_core.sh, run in two groups (at most 2 xsim at a time on nasone):
+  ./mutate_core.sh '^(control|rom_byte|dq_stuck|read_late)'   (HuCard and board mutants, one snapshot)
+  ./mutate_core.sh '^(sf2_bank|header|rom_data_reg|no_back)'   (HDL mutants, a snapshot each)
+Each runs check A and the SDRAM checks, verdict within 30 frames (+only_a +verdict_frames=30).
+The first group printed no count line: the script was edited while it ran (bash reads a script
+as it goes); its verdicts are complete: 2 controls ok, 4 of 4 caught.
+
+== group 1
+control ok: control_512k: no fault (must PASS with the same options) (351 s): RESULT: 23 checks, 0 errors: PASS
+control ok: control_hdr: no fault, the card with a header (must PASS) (275 s): RESULT: 23 checks, 0 errors: PASS
+caught: rom_byte_512k: one byte of bank 37 of the 512 KB card changed (273 s): RESULT: 23 checks, 2 errors: FAIL
+    ERROR: ROM BANKS at BG (196,76): red, expected green
+    ERROR: verdict at BG (196,148): red, expected green
+caught: rom_byte_sf2: one byte of bank 291 (SF2 page 3) of the 2.5 MB card changed (565 s): RESULT: 24 checks, 3 errors: FAIL
+    ERROR: SF2 BANKS 64-319 at BG (196,140): red, expected green
+    ERROR: verdict at BG (196,148): red, expected green
+    ERROR: the record of the SF2 card shows a failure
+    record in the backup RAM: "M65SF2", 319 banks checked, 1 bad, first bad 291, ROM 1, SF2 2, fails 1, end a5
+caught: dq_stuck: the read data: DQ5 stuck at 0 on the board (589 s): RESULT: 23 checks, 19 errors: FAIL
+    ERROR: no marker block: no picture
+    ERROR: CPU at BG (196,44): outside, expected green
+    ERROR: BLOCK MOVES at BG (196,52): outside, expected green
+caught: read_late: the read data 4.5 ns late at the FPGA (board timing) (477 s): RESULT: 23 checks, 20 errors: FAIL
+    73376380000 ns: tb_core: ERROR SDRAM read data not stable 0.3 ns before the capture edge 73376380.410 (xxxx, last change 73376374.521)
+    73376381000 ns: tb_core: ERROR SDRAM read data changed 0.111 ns after the capture edge (hold 0.3)
+    73377498000 ns: tb_core: ERROR SDRAM read data not stable 0.3 ns before the capture edge 73377497.850 (xxxx, last change 73377491.961)
+4 of 4 mutants caught (counted by hand, see above)
+
+== group 2
+caught: sf2_bank_not_written: the SF2 bank register is never written (539 s): RESULT: 24 checks, 3 errors: FAIL
+    ERROR: SF2 BANKS 64-319 at BG (196,140): red, expected green
+    ERROR: verdict at BG (196,148): red, expected green
+    ERROR: the record of the SF2 card shows a failure
+    record in the backup RAM: "M65SF2", 319 banks checked, 192 bad, first bad 128, ROM 1, SF2 2, fails 1, end a5
+caught: sf2_bank_bits_swapped: the SF2 bank register takes A1 and A0 swapped (473 s): RESULT: 24 checks, 3 errors: FAIL
+    ERROR: SF2 BANKS 64-319 at BG (196,140): red, expected green
+    ERROR: verdict at BG (196,148): red, expected green
+    ERROR: the record of the SF2 card shows a failure
+    record in the backup RAM: "M65SF2", 319 banks checked, 128 bad, first bad 128, ROM 1, SF2 2, fails 1, end a5
+caught: header_not_skipped: the 512-byte header is not skipped (457 s): RESULT: 23 checks, 19 errors: FAIL
+    ERROR: no marker block: no picture
+    ERROR: CPU at BG (196,44): outside, expected green
+    ERROR: BLOCK MOVES at BG (196,52): outside, expected green
+caught: rom_data_registered: a clk_sys register between the controller and the CPU (the integration bug found in P2) (515 s): RESULT: 23 checks, 19 errors: FAIL
+    ERROR: no marker block: no picture
+    ERROR: CPU at BG (196,44): outside, expected green
+    ERROR: BLOCK MOVES at BG (196,52): outside, expected green
+caught: no_back_pressure: ioctl_wait never holds the loader (392 s): RESULT: 23 checks, 20 errors: FAIL
+    ERROR: SDRAM image: 524288 of 524288 bytes differ from the file, the first at 000000
+    ERROR: no marker block: no picture
+    ERROR: CPU at BG (196,44): outside, expected green
+5 of 5 mutants caught
+
+Total: 9 of 9 mutants caught, 2 of 2 controls PASS

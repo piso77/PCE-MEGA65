@@ -1,0 +1,118 @@
+== SDRAM pins: the cells at each pin (timing start / end points) and their sites
+sdram_a_o[0]      OUT   FDRE@OLOGICY123
+sdram_a_o[1]      OUT   FDRE@OLOGICY143
+sdram_a_o[2]      OUT   FDRE@OLOGICY144
+sdram_a_o[3]      OUT   FDRE@OLOGICY149
+sdram_a_o[4]      OUT   FDRE@OLOGICY128
+sdram_a_o[5]      OUT   FDSE@OLOGICY120
+sdram_a_o[6]      OUT   FDRE@OLOGICY125
+sdram_a_o[7]      OUT   FDRE@OLOGICY100
+sdram_a_o[8]      OUT   FDRE@OLOGICY106
+sdram_a_o[9]      OUT   FDSE@OLOGICY141
+sdram_a_o[10]     OUT   FDRE@OLOGICY116
+sdram_a_o[11]     OUT   FDRE@OLOGICY103
+sdram_a_o[12]     OUT   FDRE@OLOGICY101
+sdram_ba_o[0]     OUT   FDRE@OLOGICY138
+sdram_ba_o[1]     OUT   no register (constant or unconnected)
+sdram_cas_n_o     OUT   FDRE@OLOGICY137
+sdram_cke_o       OUT   no register (constant or unconnected)
+sdram_clk_o       OUT   ODDR@OLOGICY107
+sdram_cs_n_o      OUT   FDSE@OLOGICY177
+sdram_dq_io[0]    INOUT NOT IN IOB: FDSE@SLICE_X163Y117 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[0]), FDRE@OLOGICY117, FDRE@ILOGICY117
+sdram_dq_io[1]    INOUT NOT IN IOB: FDSE@SLICE_X163Y146 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[1]), FDRE@OLOGICY148, FDRE@ILOGICY148
+sdram_dq_io[2]    INOUT NOT IN IOB: FDSE@SLICE_X163Y126 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[2]), FDRE@OLOGICY126, FDRE@ILOGICY126
+sdram_dq_io[3]    INOUT NOT IN IOB: FDSE@SLICE_X163Y146 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[3]), FDRE@OLOGICY146, FDRE@ILOGICY146
+sdram_dq_io[4]    INOUT NOT IN IOB: FDSE@SLICE_X163Y145 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[4]), FDRE@OLOGICY145, FDRE@ILOGICY145
+sdram_dq_io[5]    INOUT NOT IN IOB: FDSE@SLICE_X163Y146 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[5]), FDRE@OLOGICY147, FDRE@ILOGICY147
+sdram_dq_io[6]    INOUT NOT IN IOB: FDSE@SLICE_X163Y118 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[6]), FDRE@OLOGICY118, FDRE@ILOGICY118
+sdram_dq_io[7]    INOUT NOT IN IOB: FDSE@SLICE_X163Y115 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[7]), FDRE@OLOGICY115, FDRE@ILOGICY115
+sdram_dq_io[8]    INOUT NOT IN IOB: FDSE@SLICE_X163Y112 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[8]), FDRE@OLOGICY111, FDRE@ILOGICY111
+sdram_dq_io[9]    INOUT NOT IN IOB: FDSE@SLICE_X163Y131 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[9]), FDRE@OLOGICY131, FDRE@ILOGICY131
+sdram_dq_io[10]   INOUT NOT IN IOB: FDSE@SLICE_X163Y127 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[10]), FDRE@OLOGICY127, FDRE@ILOGICY127
+sdram_dq_io[11]   INOUT NOT IN IOB: FDSE@SLICE_X163Y112 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[11]), FDRE@OLOGICY112, FDRE@ILOGICY112
+sdram_dq_io[12]   INOUT NOT IN IOB: FDSE@SLICE_X163Y113 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[12]), FDRE@OLOGICY113, FDRE@ILOGICY113
+sdram_dq_io[13]   INOUT NOT IN IOB: FDSE@SLICE_X163Y119 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[13]), FDRE@OLOGICY119, FDRE@ILOGICY119
+sdram_dq_io[14]   INOUT NOT IN IOB: FDSE@SLICE_X163Y112 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[14]), FDRE@OLOGICY109, FDRE@ILOGICY109
+sdram_dq_io[15]   INOUT NOT IN IOB: FDSE@SLICE_X163Y132 (CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[15]), FDRE@OLOGICY132, FDRE@ILOGICY132
+sdram_dqmh_o      OUT   no register (constant or unconnected)
+sdram_dqml_o      OUT   no register (constant or unconnected)
+sdram_ras_n_o     OUT   FDRE@OLOGICY122
+sdram_we_n_o      OUT   FDRE@OLOGICY190
+-> 16 register(s) at the SDRAM pins outside the I/O cells
+
+== MMCM of clk.vhd
+CORE/clk_inst/i_clk_main: CLKOUT2_DIVIDE 11 CLKOUT2_PHASE 200.455 CLKOUT2_USE_FINE_PS 1 CLKOUT0_DIVIDE_F 11.000 CLKFBOUT_MULT_F 47.250 DIVCLK_DIVIDE 5
+  CLKOUT3_DIVIDE 11 CLKOUT3_PHASE 270.000 CLKOUT3_USE_FINE_PS 0, CLKOUT3 net CORE/clk_inst/dq_clk_mmcm
+  PSCLK: CORE/clk_inst/sdram_clk_o
+  PSEN: CORE/clk_inst/<const0>
+  PSINCDEC: CORE/clk_inst/<const0>
+  PSDONE: 
+clock sdram_clk       period 11.640 waveform 0.000 5.820 source CORE/clk_inst/i_clk_main/CLKOUT0
+clock sdram_chip_clk  period 11.640 waveform 6.481 12.302 source CORE/clk_inst/i_clk_main/CLKOUT2
+clock sdram_clk_pin   period 11.640 waveform 6.481 12.302 source sdram_clk_o
+clock sdram_dq_clk    period 11.640 waveform 8.730 14.550 source CORE/clk_inst/i_clk_main/CLKOUT3
+clock main_clk        period 23.280 waveform 0.000 11.640 source CORE/clk_inst/i_clk_main/CLKOUT1
+
+== Cells of the rq_* multicycle (CORE.xdc) and the read data registers
+rq_* capture cells: 42: rq_a rq_bank rq_data rq_req rq_wr
+data_reg cells: 16 (sites: SLICE_XY)
+dq_pad cells: 16 (sites: ILOGIC_XY, clocks: sdram_dq_clk)
+dq_pad -> data_reg setup: slack 1.173, requirement 2.910, CORE/main_inst/i_pce_core/rom_sdram/g_dq_clk.dq_pad_reg[11]/C -> CORE/main_inst/i_pce_core/rom_sdram/data_reg_reg[11]/D, clocks sdram_dq_clk -> sdram_clk 
+dq_pad -> data_reg hold: slack 8.535, requirement -8.730, CORE/main_inst/i_pce_core/rom_sdram/g_dq_clk.dq_pad_reg[0]/C -> CORE/main_inst/i_pce_core/rom_sdram/data_reg_reg[0]/D, clocks sdram_dq_clk -> sdram_clk 
+report_exceptions -coverage: 
+report_exceptions -ignored: 
+
+== Timing at the SDRAM pins (worst setup and hold)
+out  setup: slack 2.271, requirement 6.481, CORE/main_inst/i_pce_core/rom_sdram/dq_oe_reg[14]/C -> sdram_dq_io[14], clocks sdram_clk -> sdram_clk_pin 
+      Path Type:              Max at Slow Process Corner
+      Requirement:            6.481ns  (sdram_clk_pin rise@6.481ns - sdram_clk rise@0.000ns)
+      Data Path Delay:        4.708ns  (logic 3.193ns (67.812%)  route 1.516ns (32.188%))
+      Clock Path Skew:        2.752ns (DCD - SCD + CPR)
+      (clock sdram_clk rise edge)
+      (clock sdram_clk_pin rise edge)
+out  hold: slack 3.629, requirement -5.159, CORE/main_inst/i_pce_core/rom_sdram/chip_reg/C -> sdram_cs_n_o, clocks sdram_clk -> sdram_clk_pin 
+      Path Type:              Min at Fast Process Corner
+      Requirement:            -5.159ns  (sdram_clk_pin rise@6.481ns - sdram_clk rise@11.640ns)
+      Data Path Delay:        1.295ns  (logic 1.294ns (99.923%)  route 0.001ns (0.077%))
+      Clock Path Skew:        1.870ns (DCD - SCD - CPR)
+      (clock sdram_clk rise edge)
+      (clock sdram_clk_pin rise edge)
+in   setup: slack 1.751, requirement 13.889, sdram_dq_io[9] -> CORE/main_inst/i_pce_core/rom_sdram/g_dq_clk.dq_pad_reg[9]/D, clocks sdram_clk_pin -> sdram_dq_clk MultiCycle Path   Setup -end   2
+      Path Type:              Setup (Max at Slow Process Corner)
+      Requirement:            13.889ns  (sdram_dq_clk rise@20.370ns - sdram_clk_pin rise@6.481ns)
+      Data Path Delay:        1.456ns  (logic 1.456ns (100.000%)  route 0.000ns (0.000%))
+      Clock Path Skew:        -3.417ns (DCD - SCD + CPR)
+      (clock sdram_clk_pin rise edge)
+      (clock sdram_dq_clk rise edge)
+in   hold: slack 1.382, requirement 2.249, sdram_dq_io[7] -> CORE/main_inst/i_pce_core/rom_sdram/g_dq_clk.dq_pad_reg[7]/D, clocks sdram_clk_pin -> sdram_dq_clk MultiCycle Path   Setup -end   2
+      Path Type:              Hold (Min at Fast Process Corner)
+      Requirement:            2.249ns  (sdram_dq_clk rise@20.370ns - sdram_clk_pin rise@18.122ns)
+      Data Path Delay:        0.253ns  (logic 0.253ns (100.000%)  route 0.000ns (0.000%))
+      Clock Path Skew:        -1.000ns (DCD - SCD - CPR)
+      (clock sdram_clk_pin rise edge)
+      (clock sdram_dq_clk rise edge)
+
+== clk_sys (main_clk) <-> clk_ram (sdram_clk) paths of the controller (worst setup and hold)
+main_clk -> rq_* (multicycle) setup: slack 13.852, requirement 23.280, CORE/main_inst/i_pce_core/pce_top/CPU/CORE/MCODE/MI_reg[ADDR_BUS][0]/C -> CORE/main_inst/i_pce_core/rom_sdram/rq_a_reg[5]/CE, clocks main_clk -> sdram_clk MultiCycle Path   Setup -end   2
+main_clk -> rq_* (multicycle) hold : slack 0.093, requirement 0.000, CORE/main_inst/i_pce_core/word_in_reg[9]/C -> CORE/main_inst/i_pce_core/rom_sdram/rq_data_reg[9]/D, clocks main_clk -> sdram_clk MultiCycle Path   Setup -end   2    Hold  -end   1
+main_clk -> controller, other cells setup: slack 7.752, requirement 11.640, CORE/main_inst/i_pce_core/pce_top/CPU_CLKEN_reg/C -> CORE/main_inst/i_pce_core/rom_sdram/q_reg[1]/D, clocks main_clk -> sdram_clk 
+main_clk -> controller, other cells hold : slack 0.177, requirement 0.000, CORE/main_inst/i_pce_core/pce_top/CPU_CLKEN_reg/C -> CORE/main_inst/i_pce_core/rom_sdram/cpu_slot_reg/D, clocks main_clk -> sdram_clk 
+controller -> main_clk setup: slack 5.281, requirement 11.640, CORE/main_inst/i_pce_core/rom_sdram/we_ack_reg/C -> CORE/main_inst/i_pce_core/populous_reg[0]/D, clocks sdram_clk -> main_clk 
+controller -> main_clk hold : slack 0.871, requirement 0.000, CORE/main_inst/i_pce_core/rom_sdram/rd_rdy_reg/C -> CORE/main_inst/i_pce_core/pce_top/CPU/CPU_CE_reg/D, clocks sdram_clk -> main_clk 
+sdram_clk -> main_clk (all) setup: slack 5.281, requirement 11.640, CORE/main_inst/i_pce_core/rom_sdram/we_ack_reg/C -> CORE/main_inst/i_pce_core/populous_reg[0]/D, clocks sdram_clk -> main_clk 
+sdram_clk -> main_clk (all) hold : slack 0.871, requirement 0.000, CORE/main_inst/i_pce_core/rom_sdram/rd_rdy_reg/C -> CORE/main_inst/i_pce_core/pce_top/CPU/CPU_CE_reg/D, clocks sdram_clk -> main_clk 
+main_clk -> sdram_clk (all) setup: slack 7.752, requirement 11.640, CORE/main_inst/i_pce_core/pce_top/CPU_CLKEN_reg/C -> CORE/main_inst/i_pce_core/rom_sdram/q_reg[1]/D, clocks main_clk -> sdram_clk 
+main_clk -> sdram_clk (all) hold : slack 0.093, requirement 0.000, CORE/main_inst/i_pce_core/word_in_reg[9]/C -> CORE/main_inst/i_pce_core/rom_sdram/rq_data_reg[9]/D, clocks main_clk -> sdram_clk MultiCycle Path   Setup -end   2    Hold  -end   1
+sdram_clk (intra) setup: slack 5.203, requirement 11.640, CORE/main_inst/i_pce_core/rom_sdram/q_reg[1]/C -> CORE/main_inst/i_pce_core/rom_sdram/SDRAM_A_reg[7]/D, clocks sdram_clk -> sdram_clk 
+sdram_clk (intra) hold : slack 0.130, requirement 0.000, CORE/clk_inst/i_xpm_cdc_async_rst_sdram/arststages_ff_reg[0]/C -> CORE/clk_inst/i_xpm_cdc_async_rst_sdram/arststages_ff_reg[1]/D, clocks sdram_clk -> sdram_clk 
+
+== Clock buffers
+BUFGCTRL     1
+BUFG         13
+BUFR         0
+BUFIO        0
+BUFHCE       0
+MMCME2_ADV   3
+PLLE2_ADV    1
+ODDR         11
+IDDR         8

@@ -1,0 +1,90 @@
+#-----------------------------------------------------------
+# xsim v2025.2 (64-bit)
+# SW Build 6299465 on Fri Nov 14 12:34:56 MST 2025
+# IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+# SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+# Start of session at: Thu Dec  3 21:32:37 2026
+# Process ID         : 2697927
+# Current directory  : /home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/work/sdram
+# Command line       : xsim -mode tcl -source {xsim.dir/tb_sdram/xsim_script.tcl}
+# Log file           : /home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/work/sdram/xsim.log
+# Journal file       : /home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/work/sdram/xsim.jou
+# Running On         : nasone
+# Platform           : Gentoo
+# Operating System   : Gentoo Linux
+# Processor Detail   : AMD Ryzen 7 255 w/ Radeon 780M Graphics
+# CPU Frequency      : 4438.257 MHz
+# CPU Physical cores : 8
+# CPU Logical cores  : 16
+# Host memory        : 98878 MB
+# Swap memory        : 137438 MB
+# Total Virtual      : 236317 MB
+# Available Virtual  : 223929 MB
+#-----------------------------------------------------------
+source xsim.dir/tb_sdram/xsim_script.tcl
+# xsim {tb_sdram} -testplusarg seed=5 -testplusarg phase=300 -autoloadwcfg -runall -sv_seed 5
+Time resolution is 1 ps
+run -all
+tb_sdram: clock phase 300.0 deg, t_out 3.50, t_clk_out 3.50, t_in 1.00 ns, seed 5
+tb_sdram: controller ready after 141.8 us
+tb_sdram: download back to back: 20.00 clk per word (8.6 MB/s)
+2061214.110 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061214.110 (a55a, last change 2061213.940)
+2061353.790 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061353.790 (a55a, last change 2061353.620)
+2061493.470 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061493.470 (5aa5, last change 2061493.300)
+2061633.150 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061633.150 (5aa5, last change 2061632.980)
+2061772.830 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061772.830 (41c1, last change 2061772.660)
+2061912.510 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2061912.510 (8111, last change 2061912.340)
+2062052.190 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2062052.190 (41c1, last change 2062052.020)
+2062191.870 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2062191.870 (8111, last change 2062191.700)
+2062331.550 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2062331.550 (42c2, last change 2062331.380)
+2062471.230 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2062471.230 (8212, last change 2062471.060)
+2062610.910 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2062610.910 (42c2, last change 2062610.740)
+2062750.590 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2062750.590 (8212, last change 2062750.420)
+2062890.270 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2062890.270 (43c3, last change 2062890.100)
+2063029.950 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2063029.950 (8313, last change 2063029.780)
+2063169.630 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2063169.630 (43c3, last change 2063169.460)
+2063309.310 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2063309.310 (8313, last change 2063309.140)
+2063448.990 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2063448.990 (44c4, last change 2063448.820)
+2063588.670 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2063588.670 (8414, last change 2063588.500)
+2063728.350 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2063728.350 (44c4, last change 2063728.180)
+2063868.030 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2063868.030 (8414, last change 2063867.860)
+2064007.710 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2064007.710 (45c5, last change 2064007.540)
+2064147.390 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2064147.390 (8515, last change 2064147.220)
+2064287.070 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2064287.070 (45c5, last change 2064286.900)
+2064426.750 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2064426.750 (8515, last change 2064426.580)
+2064566.430 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2064566.430 (46c6, last change 2064566.260)
+2064706.110 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2064706.110 (8616, last change 2064705.940)
+2064845.790 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2064845.790 (46c6, last change 2064845.620)
+2064985.470 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2064985.470 (8616, last change 2064985.300)
+2065125.150 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2065125.150 (47c7, last change 2065124.980)
+2065264.830 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2065264.830 (8717, last change 2065264.660)
+2065404.510 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2065404.510 (47c7, last change 2065404.340)
+2065544.190 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2065544.190 (8717, last change 2065544.020)
+2065683.870 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2065683.870 (48c8, last change 2065683.700)
+2065823.550 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2065823.550 (8818, last change 2065823.380)
+2065963.230 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2065963.230 (48c8, last change 2065963.060)
+2066102.910 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2066102.910 (8818, last change 2066102.740)
+2066242.590 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2066242.590 (49c9, last change 2066242.420)
+2066382.270 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2066382.270 (8919, last change 2066382.100)
+2066521.950 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2066521.950 (49c9, last change 2066521.780)
+2066661.630 ns: tb_sdram: ERROR read data at the FPGA not stable 0.3 ns before the capture edge 2066661.630 (8919, last change 2066661.460)
+tb_sdram: (further errors are only counted)
+tb_sdram: address lines (walking 1 / walking 0, 100 bytes): 100 errors
+tb_sdram: round 0 done: 4809 CPU cycles so far (rst_n 1 pause 0 cs 1 cnt 3 cpu_rdy 1 stall_left 0 rd_rdy 1)
+tb_sdram: round 1 done: 8680 CPU cycles so far (rst_n 1 pause 0 cs 1 cnt 2 cpu_rdy 1 stall_left 0 rd_rdy 1)
+tb_sdram: round 2 done: 12307 CPU cycles so far (rst_n 1 pause 0 cs 1 cnt 5 cpu_rdy 1 stall_left 0 rd_rdy 1)
+tb_sdram: CPU 12574 cycles, 8744 reads (8744 checked), 909 byte writes, 142 directed; 51 speed changes
+tb_sdram: CPU 350 VDC stalls (88 of 9 cycles and more), 12 pauses; waits: 26784 clk_sys paused, 148 clk_sys for rd_rdy (longest 6)
+tb_sdram: downloads: 20530 words, ack latency average 9.1 clk_sys, longest 10
+tb_sdram: 20667 own slots; holds ended by a CPU cycle: 19 (at t0+1: 6, +2: 6, +3: 7, +4: 0); clkref edges lost: 0
+tb_sdram: race test runs per offset -4 .. +2: 6 6 6 6 6 6 6
+tb_sdram: 1429 refreshes, longest gap 7135.3 ns; 8744 reads captured, 0 DQ contentions
+sdram: 30183 ACTIVE, 8744 READ, 21439 WRITE, 30184 PRECHARGE, 1429 AUTO REFRESH (CL2, BL1), 20747 words used
+sdram: refresh: longest gap 7.14 us, average 6.125 us (at most 7.8125)
+sdram: 0 protocol / timing errors
+tb_sdram: 8744 errors, 0 chip model errors
+tb_sdram: FAIL
+$finish called at time : 8848314780 ps : File "/home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/tb_sdram.sv" Line 603
+exit
+INFO: xsimkernel Simulation Memory Usage: 506856 KB (Peak: 559320 KB), Simulation CPU Usage: 1910 ms
+INFO: [Common 17-206] Exiting xsim at Thu Dec  3 21:32:41 2026...

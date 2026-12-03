@@ -1,0 +1,114 @@
+  ok    PREP_START: LOAD_HDMI_FILTER once, R8 = R9 = 0
+  ok    PREP_LOAD_IMAGE HUCARD 0x280000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x280200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x27ffff bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD      0x1 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x10000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x40200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x60000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x80000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x80200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x100000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x100200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x27fe00 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x27fffe bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD      0x0 bytes: rejected (R8 1, R9 8169)
+  ok    PREP_LOAD_IMAGE HUCARD 0x280001 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x280100 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x2801ff bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x280201 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x288000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x28ffff bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x290200 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x300000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x300200 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x400000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x800000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0x80000000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE HUCARD 0xffffffff bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x280000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x280200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x27ffff bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX         0x1 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x10000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x40200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x60000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x80000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x80200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x100000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x100200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x27fe00 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x27fffe bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX         0x0 bytes: rejected (R8 1, R9 8169)
+  ok    PREP_LOAD_IMAGE SGX    0x280001 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x280100 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x2801ff bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x280201 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x288000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x28ffff bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x290200 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x300000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x300200 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x400000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x800000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0x80000000 bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE SGX    0xffffffff bytes: rejected (R8 1, R9 8132)
+  ok    PREP_LOAD_IMAGE: other contexts are not checked
+  ok    FILTER_FILES HUCARD GAME.PCE : shown
+  ok    FILTER_FILES HUCARD GAME.BIN : shown
+  ok    FILTER_FILES HUCARD GAME.SGX : hidden
+  ok    FILTER_FILES HUCARD GAME.TXT : hidden
+  ok    FILTER_FILES HUCARD GAMEPCE  : hidden
+  ok    FILTER_FILES HUCARD GAME.PC  : hidden
+  ok    FILTER_FILES HUCARD: folders are shown
+  ok    FILTER_FILES HUCARD: other contexts are not filtered
+  ok    FILTER_FILES SGX    GAME.PCE : hidden
+  ok    FILTER_FILES SGX    GAME.BIN : hidden
+  ok    FILTER_FILES SGX    GAME.SGX : shown
+  ok    FILTER_FILES SGX    GAME.TXT : hidden
+  ok    FILTER_FILES SGX    GAMEPCE  : hidden
+  ok    FILTER_FILES SGX    GAME.PC  : hidden
+  ok    FILTER_FILES SGX   : folders are shown
+  ok    FILTER_FILES SGX   : other contexts are not filtered
+  ok    FILTER_FILES other line GAME.TXT: shown
+  ok    UNLOAD_CRTROM id 0: ejects (Carry = 1, R8 and R9 kept)
+  ok    UNLOAD_CRTROM id 1: ejects (Carry = 1, R8 and R9 kept)
+QNICE instructions per callback (testbed overhead of 5 removed):
+     24  PREP_START (LOAD_HDMI_FILTER stubbed)
+     21  PREP_LOAD_IMAGE HuCard 512 KB: accepted
+     21  PREP_LOAD_IMAGE HuCard 512 KB + header: accepted
+     24  PREP_LOAD_IMAGE HuCard 2.5 MB: accepted
+     26  PREP_LOAD_IMAGE HuCard 2.5 MB + header: accepted
+     27  PREP_LOAD_IMAGE HuCard 2.5 MB + header + 1: too big
+     23  PREP_LOAD_IMAGE HuCard 3 MB: too big
+     22  PREP_LOAD_IMAGE SGX 0 bytes: empty
+    117  FILTER_FILES HuCard GAME.PCE: shown
+    203  FILTER_FILES HuCard GAME.BIN: shown
+    193  FILTER_FILES HuCard GAME.TXT: hidden
+    233  FILTER_FILES SGX LONGER_NAME_OF_A_GAME.SGX: shown
+     13  FILTER_FILES SGX folder: shown
+     22  UNLOAD_CRTROM (CRTROM_M_UNLD stubbed)
+mutants (each must make the test fail):
+  ok    no_hdmi_filter_at_start: caught by: PREP_START: LOAD_HDMI_FILTER once, R8 = R9 = 0
+  ok    limit_hi_wrong: caught by: PREP_LOAD_IMAGE HUCARD 0x280001 bytes: rejected (R8 0, R9 0000)
+  ok    limit_hi_p1: caught by: PREP_LOAD_IMAGE HUCARD 0x280000 bytes: accepted (R8 1, R9 8132)
+  ok    limit_hi_one_less: caught by: PREP_LOAD_IMAGE HUCARD 0x280000 bytes: accepted (R8 1, R9 8132)
+  ok    header_size_wrong: caught by: PREP_LOAD_IMAGE HUCARD 0x280200 bytes: accepted (R8 1, R9 8132)
+  ok    no_header_case: caught by: PREP_LOAD_IMAGE HUCARD 0x280200 bytes: accepted (R8 1, R9 812E)
+  ok    no_exact_limit: caught by: PREP_LOAD_IMAGE HUCARD 0x280000 bytes: accepted (R8 1, R9 812E)
+  ok    any_low_word: caught by: PREP_LOAD_IMAGE HUCARD 0x280001 bytes: rejected (R8 0, R9 0000)
+  ok    hi_signed: caught by: PREP_LOAD_IMAGE HUCARD 0x80000000 bytes: rejected (R8 0, R9 0000)
+  ok    empty_accepted: caught by: PREP_LOAD_IMAGE HUCARD      0x0 bytes: rejected (R8 0, R9 0000)
+  ok    other_context_checked: caught by: PREP_LOAD_IMAGE: other contexts are not checked
+  ok    filter_bin_missing: caught by: FILTER_FILES HUCARD GAME.BIN : shown
+  ok    filter_pce_missing: caught by: FILTER_FILES HUCARD GAME.PCE : shown
+  ok    filter_sgx_wrong_ext: caught by: FILTER_FILES SGX    GAME.PCE : hidden
+  ok    filter_hucard_not_checked: caught by: FILTER_FILES other line GAME.TXT: shown
+  ok    filter_folders: caught by: FILTER_FILES HUCARD: folders are shown
+  ok    eject_without_carry: caught by: UNLOAD_CRTROM id 0: ejects (Carry = 1, R8 and R9 kept)
+  ok    eject_missing: caught by: UNLOAD_CRTROM id 0: ejects (Carry = 1, R8 and R9 kept)
+RESULT: PASS
+
+real	0m42.767s
+user	0m29.489s
+sys	0m16.224s

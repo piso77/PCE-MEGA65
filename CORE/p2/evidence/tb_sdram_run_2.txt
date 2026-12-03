@@ -1,0 +1,49 @@
+#-----------------------------------------------------------
+# xsim v2025.2 (64-bit)
+# SW Build 6299465 on Fri Nov 14 12:34:56 MST 2025
+# IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+# SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+# Start of session at: Thu Dec  3 21:32:24 2026
+# Process ID         : 2697570
+# Current directory  : /home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/work/sdram
+# Command line       : xsim -mode tcl -source {xsim.dir/tb_sdram/xsim_script.tcl}
+# Log file           : /home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/work/sdram/xsim.log
+# Journal file       : /home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/work/sdram/xsim.jou
+# Running On         : nasone
+# Platform           : Gentoo
+# Operating System   : Gentoo Linux
+# Processor Detail   : AMD Ryzen 7 255 w/ Radeon 780M Graphics
+# CPU Frequency      : 4426.815 MHz
+# CPU Physical cores : 8
+# CPU Logical cores  : 16
+# Host memory        : 98878 MB
+# Swap memory        : 137438 MB
+# Total Virtual      : 236317 MB
+# Available Virtual  : 224020 MB
+#-----------------------------------------------------------
+source xsim.dir/tb_sdram/xsim_script.tcl
+# xsim {tb_sdram} -testplusarg seed=2 -autoloadwcfg -runall -sv_seed 2
+Time resolution is 1 ps
+run -all
+tb_sdram: clock phase 200.5 deg, t_out 3.50, t_clk_out 3.50, t_in 1.00 ns, seed 2
+tb_sdram: controller ready after 141.8 us
+tb_sdram: download back to back: 20.00 clk per word (8.6 MB/s)
+tb_sdram: address lines (walking 1 / walking 0, 100 bytes): 0 errors
+tb_sdram: round 0 done: 4098 CPU cycles so far (rst_n 1 pause 0 cs 1 cnt 5 cpu_rdy 1 stall_left 0 rd_rdy 1)
+tb_sdram: round 1 done: 8258 CPU cycles so far (rst_n 1 pause 0 cs 1 cnt 0 cpu_rdy 1 stall_left 0 rd_rdy 1)
+tb_sdram: round 2 done: 11762 CPU cycles so far (rst_n 1 pause 0 cs 0 cnt 4 cpu_rdy 1 stall_left 0 rd_rdy 1)
+tb_sdram: CPU 12026 cycles, 8439 reads (8439 checked), 879 byte writes, 142 directed; 39 speed changes
+tb_sdram: CPU 340 VDC stalls (81 of 9 cycles and more), 10 pauses; waits: 26564 clk_sys paused, 152 clk_sys for rd_rdy (longest 6)
+tb_sdram: downloads: 20530 words, ack latency average 9.1 clk_sys, longest 12
+tb_sdram: 20675 own slots; holds ended by a CPU cycle: 19 (at t0+1: 6, +2: 6, +3: 7, +4: 0); clkref edges lost: 0
+tb_sdram: race test runs per offset -4 .. +2: 6 6 6 6 6 6 6
+tb_sdram: 1426 refreshes, longest gap 7135.3 ns; 8439 reads captured, 0 DQ contentions
+sdram: 29848 ACTIVE, 8439 READ, 21409 WRITE, 29849 PRECHARGE, 1426 AUTO REFRESH (CL2, BL1), 20751 words used
+sdram: refresh: longest gap 7.14 us, average 6.133 us (at most 7.8125)
+sdram: 0 protocol / timing errors
+tb_sdram: 0 errors, 0 chip model errors
+tb_sdram: PASS
+$finish called at time : 8840795340 ps : File "/home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/tb_sdram.sv" Line 603
+exit
+INFO: xsimkernel Simulation Memory Usage: 506856 KB (Peak: 559320 KB), Simulation CPU Usage: 1840 ms
+INFO: [Common 17-206] Exiting xsim at Thu Dec  3 21:32:27 2026...

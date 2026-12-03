@@ -1,0 +1,64 @@
+  ok    OPTM_ITEMS: 103 lines, OPTM_SIZE 103
+  ok    OPTM_GROUPS: 103 entries, OPTM_SIZE 103
+  ok    exactly one OPTM_G_START
+  ok    every line fits OPTM_DX = 24
+  ok    radio group OPTM_G_BOOST: 3 items, one default
+  ok    radio group OPTM_G_HDMI_FILTER: 8 items, one default
+  ok    radio group OPTM_G_HDMI_MODES: 7 items, one default
+  ok    radio group OPTM_G_OSM_MODE: 9 items, one default
+  ok    radio group OPTM_G_STEREO_MIX: 4 items, one default
+  ok    radio group OPTM_G_VGA_MODES: 3 items, one default
+  ok    radio group OPTM_G_VOLUME: 11 items, one default
+  ok    main menu: 21 lines, OPTM_DY 21
+  ok    submenu 'Audio Boost: %s': 7 lines, OPTM_DY 21
+  ok    submenu 'Volume: %s': 17 lines, OPTM_DY 21
+  ok    submenu 'Stereo: %s': 8 lines, OPTM_DY 21
+  ok    submenu 'HDMI: %s': 15 lines, OPTM_DY 21
+  ok    submenu 'Filter: %s': 12 lines, OPTM_DY 21
+  ok    submenu 'VGA: %s': 10 lines, OPTM_DY 21
+  ok    submenu 'OSM: %s': 13 lines, OPTM_DY 21
+  ok    CRT/ROM lines in order: ['HuCard:%s', 'SuperGrafx:%s']
+  ok    C_CRTROMS_MAN: HuCard, SuperGrafx (the order of the menu lines)
+  ok    mega65.vhd: the expected C_MENU_* constants
+  ok    C_MENU_BOOST_2X = 13: '2x'
+  ok    C_MENU_BOOST_4X = 14: '4x'
+  ok    C_MENU_BOOST_NO = 12: 'No'
+  ok    C_MENU_BORDER_BLACK = 6: 'Border: Black'
+  ok    C_MENU_FLIP_JOYS = 18: 'Flip joystick ports'
+  ok    C_MENU_HDMI_16_9_50 = 50: '16:9 720p 50 Hz'
+  ok    C_MENU_HDMI_16_9_60 = 51: '16:9 720p 60 Hz'
+  ok    C_MENU_HDMI_4_3_50 = 52: '4:3  576p 50 Hz'
+  ok    C_MENU_HDMI_5_4_50 = 53: '5:4  576p 50 Hz'
+  ok    C_MENU_HDMI_640_60 = 54: '4:3  480p 60 Hz'
+  ok    C_MENU_HDMI_720_5994 = 55: '3:2  480p 59.94 Hz'
+  ok    C_MENU_HDMI_800_60 = 56: '4:3  600p 60 Hz'
+  ok    C_MENU_HDMI_DVI = 59: 'HDMI: DVI (no sound)'
+  ok    C_MENU_HDMI_FF = 58: 'HDMI: Flicker-free'
+  ok    C_MENU_HDMI_FLT_BICUBIC = 65: 'Bicubic'
+  ok    C_MENU_HDMI_FLT_CRT_COMPOSITE = 70: 'CRT (Composite)'
+  ok    C_MENU_HDMI_FLT_CRT_SVIDEO = 69: 'CRT (S-Video)'
+  ok    C_MENU_HDMI_FLT_LANCZOS = 67: 'Lanczos'
+  ok    C_MENU_HDMI_FLT_NO_FILTER = 63: 'No Filter'
+  ok    C_MENU_HDMI_FLT_SCANLINES = 68: 'Scanlines'
+  ok    C_MENU_HDMI_FLT_SHARP = 64: 'Sharp Bilinear'
+  ok    C_MENU_HDMI_FLT_SMOOTH = 66: 'Smooth'
+  ok    C_MENU_OVERSCAN = 5: 'Overscan visible'
+  ok    C_MENU_PAUSE = 19: 'Pause when menu open'
+  ok    C_MENU_RAW_RGB = 8: 'Colors: Raw RGB'
+  ok    C_MENU_ROM_SWAP = 17: 'ROM Data Swap'
+  ok    C_MENU_SPRITES = 7: 'Sprites: No limit'
+  ok    C_MENU_STEREO_MIX_FULL = 38: 'Full Stereo'
+  ok    C_MENU_STEREO_MIX_MONO = 41: 'Mono'
+  ok    C_MENU_STEREO_MIX_NARROW = 40: 'Narrow Stereo'
+  ok    C_MENU_STEREO_MIX_WIDE = 39: 'Wide Stereo'
+  ok    C_MENU_VGA_15KHZCS = 83: '15 kHz with CSYNC'
+  ok    C_MENU_VGA_15KHZHSVS = 82: '15 kHz with HS/VS'
+  ok    C_MENU_VGA_STD = 78: 'Standard'
+  ok    C_MENU_VOLUME_100 = 23: '100%'
+  ok    C_MENU_VOLUME: the 11 lines of OPTM_G_VOLUME, '100%' first
+  ok    c_menu_osm_scaling: the 9 lines of OPTM_G_OSM_MODE, '100%' first
+  ok    C_MENU_BOOST_*: the lines [12, 13, 14] of OPTM_G_BOOST
+  ok    OPTM_ITEMS: 1112 characters (below 4096)
+  ok    HELP_1: 22 lines (max 26), 29 columns (max 30), no < >
+  ok    HELP_2: 18 lines (max 26), 29 columns (max 30), no < >
+RESULT: PASS

@@ -1,0 +1,43 @@
+control: no fault, board default: tb_sdram: 0 errors, 0 chip model errors
+control: no fault, board t_clk_out=1.3 t_in=0.35: tb_sdram: 0 errors, 0 chip model errors
+caught: precharge one clk early (tRAS): tb_sdram: 0 errors, 52464 chip model errors
+    141942.321 ns: sdram: ERROR tRAS: PRECHARGE of bank 0 34.920 ns after ACTIVE (tRAS 42.0)
+caught: no precharge (bank left open): tb_sdram: 0 errors, 36588 chip model errors
+    142373.001 ns: sdram: ERROR ACTIVE to bank 0, which is active
+caught: auto precharge as on MiSTer (A10 = 1, no PRECHARGE): tb_sdram: 0 errors, 30894 chip model errors
+    141953.961 ns: sdram: ERROR tRAS: auto precharge of bank 0 starts 35.280 ns after ACTIVE (tRAS 42.0)
+caught: READ / WRITE one clk after ACTIVE (tRCD): tb_sdram: 9324 errors, 30894 chip model errors
+    141919.041 ns: sdram: ERROR tRCD: WRITE 11.640 ns after ACTIVE (tRCD 18.0)
+caught: read data taken one clk early: tb_sdram: 9324 errors, 0 chip model errors
+    2061263.580 ns: tb_sdram: ERROR CPU read 0000000: zz
+caught: read data taken one clk late: tb_sdram: 9324 errors, 0 chip model errors
+    2061263.580 ns: tb_sdram: ERROR CPU read 0000000: zz
+caught: read data pad register on the falling edge of clk_dq: tb_sdram: 9324 errors, 0 chip model errors
+    2061263.580 ns: tb_sdram: ERROR CPU read 0000000: xx
+caught: read data without the pad register (on clk, 2.91 ns later), fast board: tb_sdram: 9324 errors, 0 chip model errors
+    2061263.580 ns: tb_sdram: ERROR CPU read 0000000: xx
+caught: write byte masks swapped: tb_sdram: 993 errors, 0 chip model errors
+    2111734.620 ns: tb_sdram: ERROR CPU read 109ff49: 7f, expected e7
+caught: no write byte masks (DQM low): tb_sdram: 176 errors, 0 chip model errors
+    2291339.820 ns: tb_sdram: ERROR CPU read 1069d93: dd, expected bc
+caught: write data not driven: tb_sdram: 16656 errors, 21570 chip model errors
+    141930.681 ns: sdram: ERROR WRITE of X / Z data zzzz (DQM 00)
+caught: no refresh: tb_sdram: 2734 errors, 1 chip model errors
+    211968.561 ns: sdram: ERROR no AUTO REFRESH for 70.3 us (at most 9 x 7.8125 us)
+caught: refresh due after 700 clk (8.1 us): tb_sdram: 1606 errors, 0 chip model errors
+    149882.560 ns: tb_sdram: ERROR refresh gap 8241.1 ns (8192 in 64 ms: at most 7812.5)
+caught: slot end one clk early: refresh after the precharge (tRP), data early: tb_sdram: 9293 errors, 2332 chip model errors
+    147552.801 ns: sdram: ERROR tRP: AUTO REFRESH 11.640 ns after the precharge of bank 0
+caught: own slot without the hold: tb_sdram: 7 errors, 0 chip model errors
+    1983112.620 ns: tb_sdram: ERROR CPU read 1037b3c: f8, expected 4b
+caught: hold of 2 clk: tb_sdram: 9 errors, 0 chip model errors
+    7777341.660 ns: tb_sdram: ERROR CPU read 02e0c95: ea, expected e1
+caught: the CPU is not held (rd_rdy high in the hold): tb_sdram: 13 errors, 0 chip model errors
+    8774843.100 ns: tb_sdram: ERROR own slot while the CPU runs (its last cycle 0 clk ago)
+caught: q wraps around (as on MiSTer): tb_sdram: 294 errors, 37450 chip model errors
+    142058.721 ns: sdram: ERROR ACTIVE to bank 0, which is active
+caught: clkref after an own slot only at q = 15: tb_sdram: 14 errors, 0 chip model errors
+    4608677.580 ns: tb_sdram: ERROR CPU read 0032eba: 3e, expected fa
+caught: power-up without the 100 us wait (3 us, as on MiSTer): tb_sdram: 0 errors, 10 chip model errors
+    3088.761 ns: sdram: ERROR command 0010 3.1 us after power-up (100 us)
+20 of 20 mutants caught
