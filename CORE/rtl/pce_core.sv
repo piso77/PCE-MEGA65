@@ -1,0 +1,475 @@
+//============================================================================
+//  PC Engine for MEGA65: the MiSTer TurboGrafx16 core without the MiSTer framework
+//
+//  Based on TurboGrafx16.sv of the MiSTer core (MiSTer-devel/TurboGrafx16_MiSTer 827d45f)
+//  and on pce_p0_top.sv of the P0 study. This file keeps the logic of TurboGrafx16.sv for
+//  what P1 supports and drops the rest:
+//
+//    kept     pce_top (CPU, VCE, VDC, SuperGrafx VDC + VPC, RAM, Populous RAM), the HuCard
+//             download (512-byte header, SuperGrafx by the file type, Populous detection,
+//             ROM Data Swap), the backup RAM (2 KB, open at page F7 as upstream does without
+//             the CD unit), the palette RAM, color_mix, the PSG low-pass filter, the audio
+//             mixer and the Master Audio Boost compressor, pad 1 (2 buttons)
+//    changed  the HuCard ROM is a 512 KB BRAM (rom_lo / rom_hi below) instead of the SDRAM:
+//             no ROM_RDY wait states; the download comes as bytes (pce_load.vhd) and is
+//             put together into the 16-bit words of hps_io WIDE here; with no HuCard loaded
+//             the ROM reads FFh (the CPU then only reads, the VCE keeps the video timing);
+//             the video runs on clk_sys (upstream: CLK_VIDEO = 2 x clk_sys), the pixel
+//             enable is VIDEO_CE_FS itself; pause holds the CPU (CPU_PAUSE_EN) and mutes the
+//             audio
+//    dropped  CD-ROM unit, Arcade Card, cheats, MB128, backup RAM saving, Turbo Tap, 6-button
+//             pads, turbo buttons, mouse, pachinko, XE-1AP, SNAC, SDRAM / DDR3, OSD button
+//
+//  Every name is declared before its first use (Vivado Synth 8-3848, xsim implicit nets).
+//
+//  MEGA65 port done by Paolo Pisati <p.pisati@gmail.com> in 2026. The machine HDL of the
+//  MiSTer core carries no license (see CORE/p1/NOTES.md, open issues).
+//============================================================================
+
+module pce_core
+(
+	input         clk_sys,          // 42.954545 MHz
+	input         reset,            // any reset of the framework (synchronous)
+	input         pause,            // hold the CPU and mute the audio (menu open)
+
+	// options (MiSTer status bits of TurboGrafx16.sv in brackets)
+	input         overscan,         // Overscan: Visible (242 lines) [17]
+	input         border_black,     // Border Color: Black [15]
+	input         sprites_extra,    // Sprites per line: Extra [11]
+	input         raw_rgb,          // Colors: Raw RGB [28]
+	input   [1:0] audio_boost,      // Master Audio Boost: 0 no, 1 2x, 2 4x [19:18]
+	input         rom_swap,         // ROM Data Swap (bit-reversed dumps) [3]
+
+	// pad 1, active high, MiSTer order: 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run
+	input   [7:0] joy_0,
+
+	// HuCard download from pce_load.vhd: bytes in order from offset 0 (hps_io ioctl, 8 bit)
+	input         ioctl_download,
+	input   [7:0] ioctl_index,      // 0: PC Engine / TurboGrafx-16, 1: SuperGrafx
+	input         ioctl_wr,
+	input  [24:0] ioctl_addr,
+	input   [7:0] ioctl_dout,
+	output        ioctl_wait,
+	input         eject,            // one clock: forget the HuCard
+
+	// video: 24-bit color, active high syncs and blanks
+	output reg    ce_pix = 1'b0,
+	output  [7:0] vid_r,
+	output  [7:0] vid_g,
+	output  [7:0] vid_b,
+	output        vid_hs,
+	output        vid_vs,
+	output        vid_hblank,
+	output        vid_vblank,
+
+	// audio, signed
+	output [15:0] audio_l,
+	output [15:0] audio_r,
+
+	output reg    card_loaded = 1'b0
+);
+
+//////////////////////////////////////////////////////////////////////////////
+// Declarations (all of them first, see the header)
+//////////////////////////////////////////////////////////////////////////////
+
+wire        cart_download;
+reg         old_download = 1'b0;
+reg   [5:0] eject_cnt = 6'd0;
+wire        core_reset;
+
+// HuCard download and ROM
+reg   [7:0] lo_byte = 8'd0;
+reg  [15:0] word_in = 16'd0;
+reg         word_wr = 1'b0;
+wire [15:0] romwr_d;
+reg  [23:0] romwr_a = 24'd0;
+reg   [1:0] populous = 2'b00;
+reg         sgx = 1'b0;
+wire [21:0] rom_rdaddr;
+wire        rom_rd;
+wire        ce_rom;
+wire [18:0] rom_ba;
+reg   [7:0] rom_q_lo = 8'hFF;
+reg   [7:0] rom_q_hi = 8'hFF;
+reg         rom_q_sel = 1'b0;
+wire  [7:0] rom_data;
+
+// backup RAM
+wire [10:0] bram_addr;
+wire  [7:0] bram_data;
+reg   [7:0] bram_q = 8'h00;
+wire        bram_wr;
+
+// pad
+wire  [1:0] joy_out;
+wire  [3:0] joy_in;
+wire [15:0] joy_data;
+reg   [3:0] joy_latch = 4'h0;
+
+// video
+wire  [2:0] r, g, b;
+wire        hs, vs, hbl, vbl;
+wire        bw;
+wire        ce_vid;
+reg   [2:0] r_d = 3'd0, g_d = 3'd0, b_d = 3'd0;
+reg         hs_d = 1'b0, vs_d = 1'b0, hbl_d = 1'b1, vbl_d = 1'b1, bw_d = 1'b0;
+wire [23:0] pal_color;
+wire  [7:0] r1, g1, b1;
+
+// audio
+wire [15:0] cdda_sl, cdda_sr, adpcm_s, psg_sl, psg_sr;
+reg   [4:0] div_audio = 5'd0;
+reg         psg_ce = 1'b0;
+wire [15:0] psg_l_filt, psg_r_filt;
+reg  [17:0] pre_l = 18'd0, pre_r = 18'd0;
+reg  [17:0] audio_lr = 18'd0, audio_rr = 18'd0;
+reg  [15:0] cmp_l = 16'd0, cmp_r = 16'd0;
+wire [15:0] mix_l, mix_r;
+
+//////////////////////////////////////////////////////////////////////////////
+// Reset, download, eject
+//////////////////////////////////////////////////////////////////////////////
+
+assign cart_download = ioctl_download & (ioctl_index[5:0] <= 6'h01);
+
+always @(posedge clk_sys) begin
+	old_download <= cart_download;
+	if (eject) begin
+		card_loaded <= 1'b0;
+		eject_cnt   <= 6'd63;
+	end else if (eject_cnt != 6'd0)
+		eject_cnt <= eject_cnt - 6'd1;
+	if (cart_download)
+		card_loaded <= 1'b0;
+	else if (old_download)
+		card_loaded <= 1'b1;
+end
+
+assign core_reset = reset | (eject_cnt != 6'd0);
+
+//////////////////////////////////////////////////////////////////////////////
+// The machine
+//////////////////////////////////////////////////////////////////////////////
+
+pce_top #(.LITE(0), .CD_UNIT(0), .CHEATS(0)) pce_top
+(
+	.RESET(core_reset | cart_download),
+	.COLD_RESET(cart_download),
+
+	.CLK(clk_sys),
+
+	.ROM_RD(rom_rd),
+	.ROM_RDY(1'b1),
+	.ROM_A(rom_rdaddr),
+	.ROM_DO(rom_data),
+	.ROM_SZ(romwr_a[23:12]),
+	.ROM_POP(populous[romwr_a[9]]),
+	.ROM_CLKEN(ce_rom),
+
+	.BRM_A(bram_addr),
+	.BRM_DO(bram_q),
+	.BRM_DI(bram_data),
+	.BRM_WE(bram_wr),
+
+	.GG_EN(1'b0),
+	.GG_CODE(129'd0),
+	.GG_RESET(1'b0),
+	.GG_AVAIL(),
+
+	.SP64(sprites_extra),
+	.SGX(sgx),
+
+	.JOY_OUT(joy_out),
+	.JOY_IN(joy_in),
+
+	.CD_EN(1'b0),
+	.AC_EN(1'b0),
+
+	.CD_RAM_A(),
+	.CD_RAM_DO(),
+	.CD_RAM_DI(8'hFF),
+	.CD_RAM_RD(),
+	.CD_RAM_WR(),
+
+	.CD_STAT(8'd0),
+	.CD_MSG(8'd0),
+	.CD_STAT_GET(1'b0),
+
+	.CD_COMM(),
+	.CD_COMM_SEND(),
+
+	.CD_DOUT_REQ(1'b0),
+	.CD_DOUT(),
+	.CD_DOUT_SEND(),
+
+	.CD_REGION(1'b0),
+	.CD_RESET(),
+
+	.CD_DATA(8'd0),
+	.CD_DATA_WR(1'b0),
+	.CD_AUDIO_WR(1'b0),
+	.CD_SUBCD_WR(1'b0),
+	.CD_DATA_END(),
+	.CD_DM(1'b0),
+
+	.CDDA_SL(cdda_sl),
+	.CDDA_SR(cdda_sr),
+	.ADPCM_S(adpcm_s),
+	.PSG_SL(psg_sl),
+	.PSG_SR(psg_sr),
+
+	.BG_EN(1'b1),
+	.SPR_EN(1'b1),
+	.GRID_EN(2'd0),
+	.CPU_PAUSE_EN(pause),
+
+	.ReducedVBL(overscan),
+	.BORDER_EN(~border_black),
+	.VIDEO_R(r),
+	.VIDEO_G(g),
+	.VIDEO_B(b),
+	.VIDEO_BW(bw),
+	.VIDEO_CE(),
+	.VIDEO_CE_FS(ce_vid),
+	.VIDEO_VS(vs),
+	.VIDEO_HS(hs),
+	.VIDEO_HBL(hbl),
+	.VIDEO_VBL(vbl)
+);
+
+//////////////////////////////////////////////////////////////////////////////
+// HuCard ROM: 512 KB of BRAM, written as 16-bit words, read as bytes
+//
+// The file goes in as it is, header included, at byte offset romwr_a; reads add 200h when
+// the file has a 512-byte header (romwr_a bit 9), as upstream does. Both addresses wrap at
+// 512 KB, so a 512 KB HuCard with header (524800 bytes) also fits: its last 512 bytes land
+// on the header. The Shell refuses bigger files.
+//////////////////////////////////////////////////////////////////////////////
+
+assign romwr_d = rom_swap ?
+		{ word_in[8], word_in[9], word_in[10], word_in[11], word_in[12], word_in[13], word_in[14], word_in[15],
+		  word_in[0], word_in[1], word_in[2],  word_in[3],  word_in[4],  word_in[5],  word_in[6],  word_in[7] }
+		: word_in;
+
+assign ioctl_wait = 1'b0;
+
+always @(posedge clk_sys) begin
+	word_wr <= 1'b0;
+	if (ioctl_wr & cart_download) begin
+		if (~ioctl_addr[0])
+			lo_byte <= ioctl_dout;
+		else begin
+			word_in <= {ioctl_dout, lo_byte};
+			word_wr <= 1'b1;
+		end
+	end
+
+	if (~old_download && cart_download) begin
+		romwr_a  <= 24'd0;
+		populous <= 2'b11;
+		sgx      <= ioctl_index[0];
+	end else if (word_wr & cart_download) begin
+		if ((romwr_a[23:4] == 'h212) || (romwr_a[23:4] == 'h1f2)) begin
+			case (romwr_a[3:0])
+				 6: if (romwr_d != 'h4F50) populous[romwr_a[13]] <= 1'b0;
+				 8: if (romwr_d != 'h5550) populous[romwr_a[13]] <= 1'b0;
+				10: if (romwr_d != 'h4F4C) populous[romwr_a[13]] <= 1'b0;
+				12: if (romwr_d != 'h5355) populous[romwr_a[13]] <= 1'b0;
+				default: ;
+			endcase
+		end
+		romwr_a <= romwr_a + 24'd2;
+	end
+end
+
+(* ram_style = "block" *) reg [7:0] rom_lo [0:262143];
+(* ram_style = "block" *) reg [7:0] rom_hi [0:262143];
+
+integer i;
+initial begin
+	for (i = 0; i < 262144; i = i + 1) begin
+		rom_lo[i] = 8'hFF;
+		rom_hi[i] = 8'hFF;
+	end
+end
+
+assign rom_ba = rom_rdaddr[18:0] + (romwr_a[9] ? 19'h200 : 19'h0);
+
+always @(posedge clk_sys) begin
+	if (word_wr & cart_download) begin
+		rom_lo[romwr_a[18:1]] <= romwr_d[7:0];
+		rom_hi[romwr_a[18:1]] <= romwr_d[15:8];
+	end
+end
+
+always @(posedge clk_sys) begin
+	rom_q_lo  <= rom_lo[rom_ba[18:1]];
+	rom_q_hi  <= rom_hi[rom_ba[18:1]];
+	rom_q_sel <= rom_ba[0];
+end
+
+assign rom_data = ~card_loaded ? 8'hFF : rom_q_sel ? rom_q_hi : rom_q_lo;
+
+//////////////////////////////////////////////////////////////////////////////
+// Backup RAM: 2 KB at page F7 (not saved in P1)
+//////////////////////////////////////////////////////////////////////////////
+
+reg [7:0] bram [0:2047];
+
+initial begin
+	for (i = 0; i < 2048; i = i + 1)
+		bram[i] = 8'h00;
+end
+
+always @(posedge clk_sys) begin
+	if (bram_wr)
+		bram[bram_addr] <= bram_data;
+	bram_q <= bram[bram_addr];
+end
+
+//////////////////////////////////////////////////////////////////////////////
+// Pad 1 (TurboGrafx16.sv input logic for port 0, 2 buttons, no Turbo Tap)
+//////////////////////////////////////////////////////////////////////////////
+
+assign joy_data = ~{4'hF, 4'h0, joy_0[1], joy_0[2], joy_0[0], joy_0[3], joy_0[7:6], joy_0[5:4]};
+
+always @(posedge clk_sys) begin
+	joy_latch <= joy_data[{1'b0, joy_out[0], 2'b00} +: 4];
+	if (joy_out[1])
+		joy_latch <= 4'h0;
+end
+
+assign joy_in = joy_latch;
+
+//////////////////////////////////////////////////////////////////////////////
+// Video: palette and color_mix on clk_sys; the inputs are delayed by one clock so that
+// the palette RAM output and the syncs belong to the same pixel
+//////////////////////////////////////////////////////////////////////////////
+
+always @(posedge clk_sys) begin
+	ce_pix <= ce_vid;
+	r_d    <= r;
+	g_d    <= g;
+	b_d    <= b;
+	bw_d   <= bw;
+	hs_d   <= hs;
+	vs_d   <= vs;
+	hbl_d  <= hbl;
+	vbl_d  <= vbl;
+end
+
+dpram #(
+	.addr_width(9),
+	.data_width(24),
+	.mem_init_file("../palette.mif")
+) palette_ram (
+	.clock(clk_sys),
+	.address_a({g,r,b}),
+	.data_a(24'd0),
+	.enable_a(1'b1),
+	.wren_a(1'b0),
+	.q_a(pal_color),
+	.cs_a(1'b1),
+	.address_b(9'd0),
+	.data_b(24'd0),
+	.enable_b(1'b1),
+	.wren_b(1'b0),
+	.q_b(),
+	.cs_b(1'b1)
+);
+
+assign {r1, g1, b1} = raw_rgb ? {{r_d,r_d,r_d[2:1]}, {g_d,g_d,g_d[2:1]}, {b_d,b_d,b_d[2:1]}} : pal_color;
+
+color_mix color_mix
+(
+	.clk_vid(clk_sys),
+	.ce_pix(ce_pix),
+	.mix(bw_d ? 3'd5 : 3'd0),
+
+	.R_in(r1),
+	.G_in(g1),
+	.B_in(b1),
+	.HSync_in(hs_d),
+	.VSync_in(vs_d),
+	.HBlank_in(hbl_d),
+	.VBlank_in(vbl_d),
+
+	.R_out(vid_r),
+	.G_out(vid_g),
+	.B_out(vid_b),
+	.HSync_out(vid_hs),
+	.VSync_out(vid_vs),
+	.HBlank_out(vid_hblank),
+	.VBlank_out(vid_vblank)
+);
+
+//////////////////////////////////////////////////////////////////////////////
+// Audio (TurboGrafx16.sv: PSG low-pass, mixer, Master Audio Boost; no CD-DA, no ADPCM)
+//////////////////////////////////////////////////////////////////////////////
+
+localparam [3:0] comp_f1 = 4;
+localparam [3:0] comp_a1 = 2;
+localparam       comp_x1 = ((32767 * (comp_f1 - 1)) / ((comp_f1 * comp_a1) - 1)) + 1; // +1 to make sure it won't overflow
+localparam       comp_b1 = comp_x1 * comp_a1;
+
+localparam [3:0] comp_f2 = 8;
+localparam [3:0] comp_a2 = 4;
+localparam       comp_x2 = ((32767 * (comp_f2 - 1)) / ((comp_f2 * comp_a2) - 1)) + 1; // +1 to make sure it won't overflow
+localparam       comp_b2 = comp_x2 * comp_a2;
+
+function [15:0] compr;
+	input [15:0] inp;
+	input        strong;
+	reg   [15:0] v, v1, v2;
+	begin
+		v  = inp[15] ? (~inp) + 1'd1 : inp;
+		v1 = (v < comp_x1[15:0]) ? (v * comp_a1) : (((v - comp_x1[15:0])/comp_f1) + comp_b1[15:0]);
+		v2 = (v < comp_x2[15:0]) ? (v * comp_a2) : (((v - comp_x2[15:0])/comp_f2) + comp_b2[15:0]);
+		v  = strong ? v2 : v1;
+		compr = inp[15] ? ~(v-1'd1) : v;
+	end
+endfunction
+
+always @(posedge clk_sys) begin
+	div_audio <= div_audio + 1'd1;
+	psg_ce    <= &div_audio[3:0];
+end
+
+IIR_filter #(
+	.coeff_x   (0.00200339512841342642),
+	.coeff_x0  (2),
+	.coeff_x1  (1),
+	.coeff_x2  (0),
+	.coeff_y0  (-1.95511712863912712201),
+	.coeff_y1  (0.95667938324280066276),
+	.coeff_y2  (0),
+	.stereo    (1)
+) psg_filter (
+	.clk       (clk_sys),
+	.reset     (1'b0),
+	.ce        (psg_ce),
+	.sample_ce (1'b1),
+	.cx(40'd0), .cx0(8'd0), .cx1(8'd0), .cx2(8'd0), .cy0(24'd0), .cy1(24'd0), .cy2(24'd0),
+	.input_l   (psg_sl),
+	.input_r   (psg_sr),
+	.output_l  (psg_l_filt),
+	.output_r  (psg_r_filt)
+);
+
+always @(posedge clk_sys) begin
+	pre_l    <= {{2{psg_l_filt[15]}}, psg_l_filt};
+	pre_r    <= {{2{psg_r_filt[15]}}, psg_r_filt};
+	// "CD Audio Boost" off (TurboGrafx16.sv status[20] = 0): x 1.25
+	audio_lr <= $signed(pre_l) + ($signed(pre_l) >>> 2);
+	audio_rr <= $signed(pre_r) + ($signed(pre_r) >>> 2);
+	cmp_l    <= compr(audio_lr[17:2], audio_boost[1]);
+	cmp_r    <= compr(audio_rr[17:2], audio_boost[1]);
+end
+
+assign mix_l   = (audio_boost != 2'd0) ? cmp_l : audio_lr[17:2];
+assign mix_r   = (audio_boost != 2'd0) ? cmp_r : audio_rr[17:2];
+assign audio_l = pause ? 16'd0 : mix_l;
+assign audio_r = pause ? 16'd0 : mix_r;
+
+endmodule

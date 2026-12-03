@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""
+Headless test of the SMS callbacks of the Shell (../m2m-rom.asm): PREP_START,
+PREP_LOAD_IMAGE, FILTER_FILES and UNLOAD_CRTROM (from MSX-MEGA65
+msx_callbacks_test.py).
+
+The script cuts the callbacks out of m2m-rom.asm (START_FIRMWARE up to
+END_OF_ROM), links them against stubs and runs one testbed per case in the
+QNICE emulator: LOAD_HDMI_FILTER (tested in C16-MEGA65 V2.1) and
+CRTROM_M_UNLD only log their calls. The results are compared with what the
+callbacks have to do. Then mutants of the extracted code must make the
+comparison fail.
+
+Usage:  python3 sms_callbacks_test.py     (ends with "RESULT: PASS")
+Needs:  the QNICE assembler, emulator and monitor.out (M2M/rom/tests/README.md)
+        and ../osm_const.asm (../make_rom.sh)
+
+done by Paolo Pisati in 2026 and licensed under GPL v3
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROMDIR = os.path.abspath(os.path.join(HERE, ".."))
+REPO = os.path.abspath(os.path.join(ROMDIR, "..", ".."))
+QNICE = os.path.join(REPO, "M2M", "QNICE")
+ASM = os.path.join(QNICE, "assembler", "asm")
+EMU = os.path.join(QNICE, "emulator", "qnice")
+MONITOR = os.path.join(QNICE, "monitor", "monitor.out")
+
+ERRORS = []
+QUIET = False
+GROUPS = {"SMS": ".SMS", "GG": ".GG", "SG": ".SG"}   # menu group -> extension
+LIMIT = 0x80200                                      # 512 KB + a 512 byte copier header
+
+
+def check(ok, what):
+    if not QUIET:
+        print(("  ok    " if ok else "  FAIL  ") + what)
+    if not ok:
+        ERRORS.append(what)
+
+
+def extract(mutant=None):
+    src = open(os.path.join(ROMDIR, "m2m-rom.asm")).read()
+    s = src[src.index("START_FIRMWARE  RBRA"):src.index("END_OF_ROM      .DW 0")]
+    # the HDMI filter code has its own tests (C16-MEGA65 V2.1): a stub logs the call
+    f1 = s.rindex("; ----", 0, s.index("; HDMI Filter (from C64MEGA65)"))
+    f2 = s.index("\n", s.index("VFILTERS_DEV        .EQU")) + 1
+    s = s[:f1] + s[f2:]
+    s = s.replace('#include "shortcuts_sms.asm"', f'#include "{ROMDIR}/shortcuts_sms.asm"')
+    s = s.replace('#include "osm_const.asm"', f'#include "{ROMDIR}/osm_const.asm"')
+    if mutant:
+        if s.count(mutant[1]) != 1:
+            sys.exit(f"mutant {mutant[0]}: pattern found {s.count(mutant[1])} times")
+        s = s.replace(mutant[1], mutant[2])
+    return s
+
+
+def chk_ext():
+    t = open(os.path.join(REPO, "M2M", "rom", "tools.asm")).read()
+    a = t.index("M2M$CHK_EXT     INCRB")
+    return t[a:t.index("\n; ---", a)]
+
+
+def log_stub(label, tag):
+    return f'''{label} MOVE    R8, @--SP
+                MOVE    R9, @--SP
+                MOVE    R8, R9
+                MOVE    0x{ord(tag):04X}, R8
+                RSUB    TB_LOG, 1
+                MOVE    @SP++, R9
+                MOVE    @SP++, R8
+                RET'''
+
+
+def testbed(code, data, mutant=None):
+    return f'''#include "{QNICE}/dist_kit/sysdef.asm"
+#include "{QNICE}/dist_kit/monitor.def"
+#include "{REPO}/M2M/rom/sysdef.asm"
+
+                .ORG    0x8000
+                MOVE    0xFEE0, SP
+                MOVE    IO$CYC_STATE, R0        ; count the instructions of the case
+                MOVE    1, @R0
+{code}
+                MOVE    R8, R0
+                MOVE    R9, R1
+                MOVE    SR, R2
+                MOVE    IO$CYC_LO, R3           ; instructions so far (the emulator counts
+                MOVE    @R3, R3                 ; instructions in the cycle counter)
+                MOVE    TB_S_R, R8
+                SYSCALL(puts, 1)
+                MOVE    R0, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    R1, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    R2, R8
+                AND     0x0004, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+                MOVE    TB_S_I, R8
+                SYSCALL(puts, 1)
+                MOVE    R3, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+                MOVE    TB_S_A, R8              ; the addresses of the error strings
+                SYSCALL(puts, 1)
+                MOVE    SMS_S_TOO_BIG, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    SMS_S_EMPTY, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+                MOVE    TB_LOGBUF, R0
+_TB_DUMP        CMP     @R0, 0
+                RBRA    _TB_END, Z
+                MOVE    TB_S_L, R8
+                SYSCALL(puts, 1)
+                MOVE    @R0++, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    @R0++, R8
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+                RBRA    _TB_DUMP, 1
+_TB_END         MOVE    TB_S_END, R8
+                SYSCALL(puts, 1)
+                HALT
+; log: tag (R8) and value (R9)
+TB_LOG          INCRB
+                MOVE    TB_LOGPTR, R0
+                MOVE    @R0, R1
+                MOVE    R8, @R1++
+                MOVE    R9, @R1++
+                MOVE    0, @R1
+                MOVE    R1, @R0
+                DECRB
+                RET
+START_SHELL     HALT
+{log_stub("LOAD_HDMI_FILTER", "H")}
+{log_stub("CRTROM_M_UNLD  ", "U")}
+{chk_ext()}
+{extract(mutant)}
+{data}
+TB_S_R          .ASCII_W "R "
+TB_S_A          .ASCII_W "A "
+TB_S_I          .ASCII_W "I "
+TB_S_L          .ASCII_W "L "
+TB_S_SP         .ASCII_W " "
+TB_S_END        .ASCII_W "END\\n"
+TB_LOGPTR       .DW     TB_LOGBUF
+TB_LOGBUF       .DW     0
+'''
+
+
+def run_case(code, data="", mutant=None):
+    with tempfile.TemporaryDirectory() as d:
+        open(os.path.join(d, "tb.asm"), "w").write(testbed(code, data, mutant))
+        r = subprocess.run([ASM, "tb.asm"], cwd=d, capture_output=True, text=True)
+        out = os.path.join(d, "tb.out")
+        if r.returncode or not os.path.exists(out):
+            if mutant:
+                return None
+            print(r.stdout[-3000:], r.stderr[-2000:])
+            sys.exit("assembly failed")
+        try:
+            r = subprocess.run([EMU, "-b", "0x8000", MONITOR, out], capture_output=True, text=True,
+                               timeout=120, stdin=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            return None
+        lines = [l.strip().upper() for l in r.stdout.replace("\r", "").splitlines() if l.strip()]
+        if "END" not in lines:
+            return None
+        r8, r9, c = (int(x, 16) for x in next(l for l in lines if l.startswith("R ")).split()[1:])
+        big, empty = (int(x, 16) for x in next(l for l in lines if l.startswith("A ")).split()[1:])
+        log = [(chr(int(l.split()[1], 16)), int(l.split()[2], 16)) for l in lines if l.startswith("L ")]
+        ins = int(next(l for l in lines if l.startswith("I ")).split()[1], 16)
+        return r8, r9, c != 0, log, {"big": big, "empty": empty, "ins": ins}
+
+
+def size_case(group, size, ctx="CTX_LOAD_ROM"):
+    data = f'''TB_FDH          .BLOCK  5
+                .DW     0x{size & 0xFFFF:04X}, 0x{size >> 16:04X}
+                .BLOCK  10'''
+    code = f'''                MOVE    TB_FDH, R8
+                MOVE    {ctx}, R9
+                MOVE    SMS_OPTM_G_{group}, R10
+                RSUB    PREP_LOAD_IMAGE, 1'''
+    return code, data
+
+
+def filter_case(group, name, is_dir=0, ctx="CTX_LOAD_ROM"):
+    words = ", ".join(f"0x{ord(c):04X}" for c in name) + ", 0"
+    code = f'''                MOVE    TB_NAME, R8
+                MOVE    {is_dir}, R9
+                MOVE    {ctx}, R10
+                MOVE    SMS_OPTM_G_{group}, R11
+                RSUB    FILTER_FILES, 1'''
+    return code, f"TB_NAME         .DW     {words}"
+
+
+MUTANTS = [
+    ("no_hdmi_filter_at_start", "                RSUB    LOAD_HDMI_FILTER, 1\n                XOR     R8, R8\n", "                XOR     R8, R8\n"),
+    ("limit_lo_wrong", "SMS_MAX_LO      .EQU    0x0200", "SMS_MAX_LO      .EQU    0x0000"),
+    ("limit_hi_wrong", "SMS_MAX_HI      .EQU    0x0008", "SMS_MAX_HI      .EQU    0x0010"),
+    ("limit_exclusive", "                RBRA    _PLI_OK, N              ; the low word (unsigned)\n                RBRA    _PLI_OK, Z\n",
+     "                RBRA    _PLI_OK, N              ; the low word (unsigned)\n"),
+    ("low_word_signed", "                RBRA    _PLI_OK, N              ; the low word (unsigned)\n",
+     "                RBRA    _PLI_OK, V              ; the low word (unsigned)\n"),
+    ("empty_accepted", "                RBRA    _PLI_EMPTY, Z\n", "                NOP\n"),
+    ("other_context_checked", "                CMP     CTX_LOAD_ROM, R9\n                RBRA    _PLI_OK, !Z\n", ""),
+    ("filter_gg_wrong_ext", "                MOVE    SMS_EXT_GG, R9\n", "                MOVE    SMS_EXT_SMS, R9\n"),
+    ("filter_sg_not_checked", "                CMP     SMS_OPTM_G_SG, R11\n                RBRA    _FF_SHOW, !Z\n", "                RBRA    _FF_SHOW, 1\n"),
+    ("filter_folders", "                CMP     1, R9                   ; do not filter directories\n                RBRA    _FF_SHOW, Z\n", ""),
+    ("eject_without_carry", "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n                OR      0x0004, SR              ; Carry = 1\n",
+     "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n                AND     0xFFFB, SR\n"),
+    ("eject_missing", "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n", "UNLOAD_CRTROM   NOP\n"),
+]
+
+
+def run_all(mutant=None):
+    # PREP_START: the saved HDMI filter is applied, nothing else
+    r = run_case("                RSUB    PREP_START, 1", "", mutant)
+    check(r is not None and r[0] == 0 and r[1] == 0 and [t for t, _ in r[3]] == ["H"],
+          "PREP_START: LOAD_HDMI_FILTER once, R8 = R9 = 0")
+    # PREP_LOAD_IMAGE: sizes around the limit, for every cartridge line
+    for g in GROUPS:
+        for size, ok in [(LIMIT, True), (LIMIT + 1, False), (LIMIT - 1, True), (0x80000, True), (0, False),
+                         (1, True), (0x88000, False), (0x8FFFF, False), (0x90200, False), (0x7FFFF, True),
+                         (0x10000, True), (0x100200, False)]:
+            r = run_case(*size_case(g, size), mutant)
+            if r is None:
+                check(False, f"PREP_LOAD_IMAGE {g} {size:#x}: the testbed did not finish")
+                continue
+            r8, r9, c, log, addr = r
+            good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["empty" if size == 0 else "big"])
+            check(good, f"PREP_LOAD_IMAGE {g:3s} {size:#8x} bytes: {'accepted' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X})")
+    r = run_case(*size_case("SMS", 0x200000, "CTX_MOUNT_DISKIMG"), mutant)
+    check(r is not None and r[0] == 0, "PREP_LOAD_IMAGE: other contexts are not checked")
+    # FILTER_FILES: the extension of the line, folders, other contexts
+    for g, ext in GROUPS.items():
+        for name in ["GAME" + e for e in GROUPS.values()] + ["GAME.TXT", "GAME" + ext[1:]]:
+            hidden = 0 if name == "GAME" + ext else 1
+            r = run_case(*filter_case(g, name), mutant)
+            check(r is not None and r[0] == hidden and r[1] == 0, f"FILTER_FILES {g:3s} {name:9s}: {'hidden' if hidden else 'shown'}")
+        r = run_case(*filter_case(g, "SUBFOLDER", 1), mutant)
+        check(r is not None and r[0] == 0 and r[1] == 1, f"FILTER_FILES {g:3s}: folders are shown")
+        r = run_case(*filter_case(g, "GAME.TXT", 0, "CTX_MOUNT_DISKIMG"), mutant)
+        check(r is not None and r[0] == 0, f"FILTER_FILES {g:3s}: other contexts are not filtered")
+    # UNLOAD_CRTROM: Space ejects every cartridge
+    for crt_id in range(3):
+        r = run_case(f"                MOVE    {crt_id}, R8\n                MOVE    0x1234, R9\n                RSUB    UNLOAD_CRTROM, 1", "", mutant)
+        check(r is not None and r[2] and r[3] == [("U", crt_id)] and r[0] == crt_id and r[1] == 0x1234,
+              f"UNLOAD_CRTROM id {crt_id}: ejects (Carry = 1, R8 and R9 kept)")
+
+
+def instruction_counts():
+    """QNICE instructions per callback (the emulator counts instructions in its cycle
+    counter), without the testbed: the call setup (MOVEs, RSUB) is included."""
+    base = run_case("")[4]["ins"]
+    cases = [
+        ("PREP_START (LOAD_HDMI_FILTER stubbed)", ("                RSUB    PREP_START, 1", "")),
+        ("PREP_LOAD_IMAGE SMS 512 KB: accepted", size_case("SMS", 0x80000)),
+        ("PREP_LOAD_IMAGE SMS 1 MB: too big", size_case("SMS", 0x100000)),
+        ("PREP_LOAD_IMAGE SG 0 bytes: empty", size_case("SG", 0)),
+        ("FILTER_FILES SMS GAME.SMS: shown", filter_case("SMS", "GAME.SMS")),
+        ("FILTER_FILES SMS GAME.TXT: hidden", filter_case("SMS", "GAME.TXT")),
+        ("FILTER_FILES GG LONGER_NAME_OF_A_GAME.GG: shown", filter_case("GG", "LONGER_NAME_OF_A_GAME.GG")),
+        ("FILTER_FILES SG folder: shown", filter_case("SG", "SUBFOLDER", 1)),
+        ("UNLOAD_CRTROM (CRTROM_M_UNLD stubbed)", ("                MOVE    0, R8\n                RSUB    UNLOAD_CRTROM, 1", "")),
+    ]
+    print(f"QNICE instructions per callback (testbed overhead of {base} removed):")
+    for name, (code, data) in cases:
+        print(f"  {run_case(code, data)[4]['ins'] - base:5d}  {name}")
+
+
+def main():
+    global ERRORS, QUIET
+    if not os.path.exists(os.path.join(ROMDIR, "osm_const.asm")):
+        sys.exit("run ../make_rom.sh first (osm_const.asm)")
+    run_all()
+    if ERRORS:
+        print(f"RESULT: FAIL ({len(ERRORS)})")
+        return 1
+    instruction_counts()
+    QUIET = True
+    missed = []
+    print("mutants (each must make the test fail):")
+    for m in MUTANTS:
+        ERRORS = []
+        run_all(m)
+        print(f"  {'ok  ' if ERRORS else 'FAIL'}  {m[0]}" + (f": caught by: {ERRORS[0].splitlines()[0]}" if ERRORS else ": not caught"))
+        if not ERRORS:
+            missed.append(m[0])
+    ERRORS = [f"mutant {n} not caught" for n in missed]
+    print("RESULT: PASS" if not ERRORS else f"RESULT: FAIL ({len(ERRORS)})")
+    return 0 if not ERRORS else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

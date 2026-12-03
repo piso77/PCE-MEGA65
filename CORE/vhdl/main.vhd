@@ -1,0 +1,397 @@
+----------------------------------------------------------------------------------
+-- Sega Master System for MEGA65
+--
+-- Wrapper for the MiSTer SMS core that runs exclusively in the core's clock domain
+--
+-- sms_core.sv holds the core itself (the system with its clock enables, the cartridge
+-- download and the cartridge ROM). This file adds what the MiSTer framework gives the
+-- core on the MiSTer:
+--   * the pads: the MEGA65 joysticks and keys (keyboard mapping below)
+--   * the cartridge download (ioctl) comes from sms_load.vhd (outside: it spans the QNICE
+--     and the core clock domain)
+--   * video and audio in the form the M2M framework expects
+--
+-- based on M2M by MJoergen and sy2002
+-- based on the MiSTer SMS core (MiSTer-devel/SMS_MiSTer)
+-- port done by Paolo Pisati <p.pisati@gmail.com> in 2026 and licensed under GPL v3
+----------------------------------------------------------------------------------
+
+library ieee;
+   use ieee.std_logic_1164.all;
+   use ieee.numeric_std.all;
+
+library work;
+   use work.globals.all;
+
+entity main is
+   port (
+      clk_main_i             : in    std_logic;    -- 53.693182 MHz
+      rst_main_i             : in    std_logic;    -- MMCM not locked, synchronized to clk_main_i
+
+      -- A pulse of reset_soft_i needs to be 32 clock cycles long at a minimum
+      reset_soft_i           : in    std_logic;
+      reset_hard_i           : in    std_logic;
+
+      -- Pull high to pause the core
+      pause_i                : in    std_logic;
+
+      ---------------------------
+      -- Configuration options
+      ---------------------------
+
+      video_retro15khz_i     : in    std_logic;
+      pal_i                  : in    std_logic;    -- TV system PAL 50 Hz
+      region_jp_i            : in    std_logic;    -- region Japan
+      fm_enable_i            : in    std_logic;    -- FM sound unit
+      border_i               : in    std_logic;    -- Master System: show the border
+      sprites_all_i          : in    std_logic;    -- no limit of 8 sprites per line
+      gg_full_i              : in    std_logic;    -- Game Gear: whole VDP frame instead of the window
+      mapper_i               : in    std_logic_vector(3 downto 0);   -- 0 auto, 1 Sega, 2 Codemasters, 3 Dahjee A, 4 linear, 5 Zemina/MSX
+
+      ---------------------------
+      -- SMS I/O ports
+      ---------------------------
+
+      -- M2M Keyboard interface
+      kb_key_num_i           : in    integer range 0 to 79; -- cycles through all MEGA65 keys
+      kb_key_pressed_n_i     : in    std_logic;             -- low active: debounced feedback: is kb_key_num_i pressed right now?
+
+      -- MEGA65 joysticks
+      joy_1_up_n_i           : in    std_logic;
+      joy_1_down_n_i         : in    std_logic;
+      joy_1_left_n_i         : in    std_logic;
+      joy_1_right_n_i        : in    std_logic;
+      joy_1_fire_n_i         : in    std_logic;
+      joy_1_up_n_o           : out   std_logic;
+      joy_1_down_n_o         : out   std_logic;
+      joy_1_left_n_o         : out   std_logic;
+      joy_1_right_n_o        : out   std_logic;
+      joy_1_fire_n_o         : out   std_logic;
+      joy_2_up_n_i           : in    std_logic;
+      joy_2_down_n_i         : in    std_logic;
+      joy_2_left_n_i         : in    std_logic;
+      joy_2_right_n_i        : in    std_logic;
+      joy_2_fire_n_i         : in    std_logic;
+      joy_2_up_n_o           : out   std_logic;
+      joy_2_down_n_o         : out   std_logic;
+      joy_2_left_n_o         : out   std_logic;
+      joy_2_right_n_o        : out   std_logic;
+      joy_2_fire_n_o         : out   std_logic;
+
+      -- Video output
+      video_ce_o             : out   std_logic;
+      video_ce_ovl_o         : out   std_logic;
+      video_red_o            : out   std_logic_vector(7 downto 0);
+      video_green_o          : out   std_logic_vector(7 downto 0);
+      video_blue_o           : out   std_logic_vector(7 downto 0);
+      video_vs_o             : out   std_logic;
+      video_hs_o             : out   std_logic;
+      video_hblank_o         : out   std_logic;
+      video_vblank_o         : out   std_logic;
+
+      -- Audio output (Signed PCM)
+      audio_left_o           : out   signed(15 downto 0);
+      audio_right_o          : out   signed(15 downto 0);
+      audio_volume_i         : in    natural range 0 to 20;         -- OSM "Volume": 0 = 0% (mute) .. 20 = 100%
+      audio_stereo_mix_i     : in    std_logic_vector(1 downto 0);  -- OSM "Stereo Mix": 00 = Full Stereo .. 11 = Mono
+
+      -- Cartridge download from sms_load.vhd (like the ioctl of hps_io)
+      ioctl_download_i       : in    std_logic;
+      ioctl_index_i          : in    std_logic_vector(7 downto 0);
+      ioctl_file_ext_i       : in    std_logic_vector(31 downto 0);
+      ioctl_wr_i             : in    std_logic;
+      ioctl_addr_i           : in    std_logic_vector(24 downto 0);
+      ioctl_dout_i           : in    std_logic_vector(7 downto 0);
+      ioctl_wait_o           : out   std_logic;
+      eject_i                : in    std_logic;
+
+      -- A Game Gear cartridge runs
+      gg_mode_o              : out   std_logic
+   );
+end entity main;
+
+architecture synthesis of main is
+
+   -- M2M key numbers (M2M/vhdl/keyboard.vhd)
+   constant C_KEY_RETURN     : natural := 1;
+   constant C_KEY_HORZ_CRSR  : natural := 2;    -- cursor right (left: with shift)
+   constant C_KEY_F1         : natural := 4;
+   constant C_KEY_F3         : natural := 5;
+   constant C_KEY_VERT_CRSR  : natural := 7;    -- cursor down (up: with shift)
+   constant C_KEY_Z          : natural := 12;
+   constant C_KEY_X          : natural := 23;
+   constant C_KEY_SPACE      : natural := 60;
+   constant C_KEY_UP_CRSR    : natural := 73;   -- the cursor up key of the MEGA65 (also gives vert_crsr)
+   constant C_KEY_LEFT_CRSR  : natural := 74;   -- the cursor left key of the MEGA65 (also gives horz_crsr)
+
+   signal   key_up, key_down, key_left, key_right : std_logic := '0';
+   signal   key_b1, key_b2, key_pause, key_reset  : std_logic := '0';
+   signal   key_return, key_f1, key_x, key_space  : std_logic := '0';
+   signal   key_vert, key_horz                    : std_logic := '0';
+   signal   joy_0, joy_1                          : std_logic_vector(6 downto 0);
+   signal   core_reset                            : std_logic;
+
+   -- core video and audio
+   signal   vid_r, vid_g, vid_b       : std_logic_vector(7 downto 0);
+   signal   vid_hs, vid_vs            : std_logic;
+   signal   vid_hblank, vid_vblank    : std_logic;
+   signal   vid_ce_pix                : std_logic;
+   signal   audio_l, audio_r          : std_logic_vector(15 downto 0);
+   signal   mix_l, mix_r              : signed(15 downto 0);     -- after the Stereo Mix crossfeed
+
+   -- Master-volume LUT (from C16-MEGA65 V2.1 / C64MEGA65): perceptual, loudness-linear attenuation for
+   -- the OSM "Volume" submenu: the amplitude gain follows (percent/100)^1.661, unsigned Q15 (0x8000 =
+   -- 1.0). Index 0 = 0% (mute) .. 20 = 100% (bit-transparent).
+   type     vol_lut_t is array (0 to 20) of unsigned(15 downto 0);
+   constant C_VOL_LUT : vol_lut_t := (
+      x"0000", x"00E2", x"02CB", x"057B", x"08D6", x"0CCD", x"1154", x"1662",
+      x"1BF1", x"21FB", x"287A", x"2F6C", x"36CB", x"3E96", x"46C8", x"4F60",
+      x"585C", x"61B8", x"6B73", x"758C", x"8000");
+
+   -- OSM overlay clock enable
+   signal   ovl_phase                 : natural range 0 to 4 := 0;
+   signal   ovl_hblank_d              : std_logic := '1';
+   signal   ce_pix_d                  : std_logic_vector(4 downto 0) := (others => '0');
+
+   component sms_core is
+      port (
+         clk_sys        : in  std_logic;
+         reset          : in  std_logic;
+         pause          : in  std_logic;
+         pal            : in  std_logic;
+         region_jp      : in  std_logic;
+         fm_enable      : in  std_logic;
+         border         : in  std_logic;
+         sprites_all    : in  std_logic;
+         gg_full        : in  std_logic;
+         mapper_sel     : in  std_logic_vector(3 downto 0);
+         joy_0          : in  std_logic_vector(6 downto 0);
+         joy_1          : in  std_logic_vector(6 downto 0);
+         reset_button   : in  std_logic;
+         ioctl_download : in  std_logic;
+         ioctl_index    : in  std_logic_vector(7 downto 0);
+         ioctl_file_ext : in  std_logic_vector(31 downto 0);
+         ioctl_wr       : in  std_logic;
+         ioctl_addr     : in  std_logic_vector(24 downto 0);
+         ioctl_dout     : in  std_logic_vector(7 downto 0);
+         ioctl_wait     : out std_logic;
+         eject          : in  std_logic;
+         ce_pix         : out std_logic;
+         vid_r          : out std_logic_vector(7 downto 0);
+         vid_g          : out std_logic_vector(7 downto 0);
+         vid_b          : out std_logic_vector(7 downto 0);
+         vid_hs         : out std_logic;
+         vid_vs         : out std_logic;
+         vid_hblank     : out std_logic;
+         vid_vblank     : out std_logic;
+         gg_mode        : out std_logic;
+         audio_l        : out std_logic_vector(15 downto 0);
+         audio_r        : out std_logic_vector(15 downto 0)
+      );
+   end component sms_core;
+
+begin
+
+   -- Joystick port outputs are open-drain controls on R6: never leave them undriven
+   joy_1_up_n_o    <= '1';
+   joy_1_down_n_o  <= '1';
+   joy_1_left_n_o  <= '1';
+   joy_1_right_n_o <= '1';
+   joy_1_fire_n_o  <= '1';
+   joy_2_up_n_o    <= '1';
+   joy_2_down_n_o  <= '1';
+   joy_2_left_n_o  <= '1';
+   joy_2_right_n_o <= '1';
+   joy_2_fire_n_o  <= '1';
+
+   --------------------------------------------------------------------------------------------------
+   -- Keyboard: pad 1 and the console buttons
+   --
+   --   cursor keys        D-pad of pad 1
+   --   Z                  button 1          X, Space   button 2
+   --   Return, F1         Pause (Master System) / Start (Game Gear)
+   --   F3                 the reset button of the console (port DDh bit 4, read by the program)
+   --
+   -- The cursor up and left keys of the MEGA65 also press the vertical and horizontal cursor
+   -- key (with shift, as on the C64), so down and right only count without them.
+   --------------------------------------------------------------------------------------------------
+
+   keyboard_proc : process (clk_main_i)
+   begin
+      if rising_edge(clk_main_i) then
+         case kb_key_num_i is
+            when C_KEY_RETURN    => key_return <= not kb_key_pressed_n_i;
+            when C_KEY_HORZ_CRSR => key_horz   <= not kb_key_pressed_n_i;
+            when C_KEY_F1        => key_f1     <= not kb_key_pressed_n_i;
+            when C_KEY_F3        => key_reset  <= not kb_key_pressed_n_i;
+            when C_KEY_VERT_CRSR => key_vert   <= not kb_key_pressed_n_i;
+            when C_KEY_Z         => key_b1     <= not kb_key_pressed_n_i;
+            when C_KEY_X         => key_x      <= not kb_key_pressed_n_i;
+            when C_KEY_SPACE     => key_space  <= not kb_key_pressed_n_i;
+            when C_KEY_UP_CRSR   => key_up     <= not kb_key_pressed_n_i;
+            when C_KEY_LEFT_CRSR => key_left   <= not kb_key_pressed_n_i;
+            when others          => null;
+         end case;
+      end if;
+   end process keyboard_proc;
+
+   key_down  <= key_vert and not key_up;
+   key_right <= key_horz and not key_left;
+   key_b2    <= key_x or key_space;
+   key_pause <= key_return or key_f1;
+
+   -- sms_core: 0 right, 1 left, 2 down, 3 up, 4 button 1, 5 button 2, 6 Pause/Start (active high)
+   joy_0 <= key_pause &
+            key_b2 &
+            (key_b1    or not joy_1_fire_n_i) &
+            (key_up    or not joy_1_up_n_i) &
+            (key_down  or not joy_1_down_n_i) &
+            (key_left  or not joy_1_left_n_i) &
+            (key_right or not joy_1_right_n_i);
+   joy_1 <= "00" & not (joy_2_fire_n_i & joy_2_up_n_i & joy_2_down_n_i & joy_2_left_n_i & joy_2_right_n_i);
+
+   core_reset <= rst_main_i or reset_soft_i or reset_hard_i;
+
+   i_sms_core : sms_core
+      port map (
+         clk_sys        => clk_main_i,
+         reset          => core_reset,
+         pause          => pause_i,
+         pal            => pal_i,
+         region_jp      => region_jp_i,
+         fm_enable      => fm_enable_i,
+         border         => border_i,
+         sprites_all    => sprites_all_i,
+         gg_full        => gg_full_i,
+         mapper_sel     => mapper_i,
+         joy_0          => joy_0,
+         joy_1          => joy_1,
+         reset_button   => key_reset,
+         ioctl_download => ioctl_download_i,
+         ioctl_index    => ioctl_index_i,
+         ioctl_file_ext => ioctl_file_ext_i,
+         ioctl_wr       => ioctl_wr_i,
+         ioctl_addr     => ioctl_addr_i,
+         ioctl_dout     => ioctl_dout_i,
+         ioctl_wait     => ioctl_wait_o,
+         eject          => eject_i,
+         ce_pix         => vid_ce_pix,
+         vid_r          => vid_r,
+         vid_g          => vid_g,
+         vid_b          => vid_b,
+         vid_hs         => vid_hs,
+         vid_vs         => vid_vs,
+         vid_hblank     => vid_hblank,
+         vid_vblank     => vid_vblank,
+         gg_mode        => gg_mode_o,
+         audio_l        => audio_l,
+         audio_r        => audio_r
+      ); -- i_sms_core
+
+   --------------------------------------------------------------------------------------------------
+   -- Video output for the M2M framework
+   --
+   -- The VDP gives a one clk_main pulse per pixel (5.369 MHz = clk_main / 10) and active high
+   -- syncs. Everything is registered once; VS changes only together with the start of HS.
+   --
+   -- OSM overlay clock enable: the overlay counts columns at this rate while the picture is
+   -- active, which sets the OSM's horizontal coordinate space: 2 counts per pixel of the core,
+   -- so 512 for the 256 pixels of the smallest picture (VGA_DX, globals.vhd).
+   --   * scandoubled (VGA): a line takes 1710 clocks, a pixel 5 clocks. Two counts in every 5
+   --     clocks (phases 1 and 3 of a counter modulo 5, restarted at the end of each hblank of
+   --     the core: 1710 = 5 x 342, so the phase stays fixed in both halves of a line)
+   --   * 15 kHz (no scandoubler): a pixel is 10 clocks: the pixel enable and the same 5 clocks
+   --     later
+   --------------------------------------------------------------------------------------------------
+
+   video_proc : process (clk_main_i)
+   begin
+      if rising_edge(clk_main_i) then
+         video_ce_o     <= vid_ce_pix;
+         video_red_o    <= vid_r;
+         video_green_o  <= vid_g;
+         video_blue_o   <= vid_b;
+         video_hblank_o <= vid_hblank;
+         video_vblank_o <= vid_vblank;
+         if video_hs_o = '0' and vid_hs = '1' then
+            video_vs_o <= vid_vs;
+         end if;
+         video_hs_o     <= vid_hs;
+
+         ovl_hblank_d <= vid_hblank;
+         if ovl_hblank_d = '1' and vid_hblank = '0' then
+            ovl_phase <= 0;
+         elsif ovl_phase = 4 then
+            ovl_phase <= 0;
+         else
+            ovl_phase <= ovl_phase + 1;
+         end if;
+         ce_pix_d <= ce_pix_d(3 downto 0) & vid_ce_pix;
+      end if;
+   end process video_proc;
+
+   video_ce_ovl_o <= '1' when video_retro15khz_i = '0' and (ovl_phase = 1 or ovl_phase = 3) else
+                     '1' when video_retro15khz_i = '1' and (vid_ce_pix = '1' or ce_pix_d(4) = '1') else
+                     '0';
+
+   --------------------------------------------------------------------------------------------------
+   -- Audio: the system mixes PSG and FM into 16-bit signed stereo (SMS.sv: AUDIO_S = 1)
+   --------------------------------------------------------------------------------------------------
+
+   -- Stereo Mix (from C16-MEGA65 V2.1 / C64MEGA65): crossfeed between the two channels; every blend is a
+   -- weighted average (weights sum to one), clamp16 is a guard only. Registered on the main clock.
+   audio_stereo_mix_proc : process (clk_main_i)
+      variable l, r   : signed(16 downto 0);
+      variable lm, rm : signed(16 downto 0);
+
+      function clamp16(v : signed(16 downto 0)) return signed is
+      begin
+         if v(16) /= v(15) then
+            if v(16) = '0' then
+               return to_signed(32767, 16);
+            else
+               return to_signed(-32768, 16);
+            end if;
+         end if;
+         return v(15 downto 0);
+      end function clamp16;
+   begin
+      if rising_edge(clk_main_i) then
+         l := resize(signed(audio_l), 17);
+         r := resize(signed(audio_r), 17);
+         case audio_stereo_mix_i is
+            when "01" =>                                            -- Wide Stereo
+               lm := l - shift_right(l, 3) + shift_right(r, 3);
+               rm := r - shift_right(r, 3) + shift_right(l, 3);
+            when "10" =>                                            -- Narrow Stereo
+               lm := l - shift_right(l, 2) + shift_right(r, 2);
+               rm := r - shift_right(r, 2) + shift_right(l, 2);
+            when "11" =>                                            -- Mono
+               lm := shift_right(l, 1) + shift_right(r, 1);
+               rm := lm;
+            when others =>                                          -- Full Stereo
+               lm := l;
+               rm := r;
+         end case;
+         mix_l <= clamp16(lm);
+         mix_r <= clamp16(rm);
+      end if;
+   end process audio_stereo_mix_proc;
+
+   -- Volume (from C16-MEGA65 V2.1 / C64MEGA65): registered, so that the two 16x17 products map to
+   -- pipelined DSP48 slices; at 100% (0x8000) bit-transparent, the gain is <= 1.0 and cannot clip.
+   audio_volume_proc : process (clk_main_i)
+      variable gain   : signed(16 downto 0);
+      variable prod_l : signed(32 downto 0);
+      variable prod_r : signed(32 downto 0);
+   begin
+      if rising_edge(clk_main_i) then
+         gain          := signed('0' & std_logic_vector(C_VOL_LUT(audio_volume_i)));
+         prod_l        := mix_l * gain;
+         prod_r        := mix_r * gain;
+         audio_left_o  <= prod_l(30 downto 15);
+         audio_right_o <= prod_r(30 downto 15);
+      end if;
+   end process audio_volume_proc;
+
+end architecture synthesis;
