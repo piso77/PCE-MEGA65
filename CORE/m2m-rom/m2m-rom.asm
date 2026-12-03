@@ -1,15 +1,15 @@
 ; ****************************************************************************
-; SMS for MEGA65 QNICE ROM
+; PC Engine for MEGA65 QNICE ROM
 ;
 ; Main program that is used to build m2m-rom.rom by make_rom.sh.
 ; The ROM is loaded by qnice.vhd
 ; The execution starts at the label START_FIRMWARE.
 ;
 ; done by sy2002 in 2023 and licensed under GPL v3
-; SMS port by Paolo Pisati in 2026, from MSX-MEGA65 P1b: no virtual drives.
-; The cartridges (Master System, Game Gear, SG-1000) are files on the SD card
-; that the Shell streams into the cartridge memory of the core (CRT/ROM loader
-; protocol, CORE/vhdl/sms_load.vhd); there are no auto-loaded files.
+; PC Engine port by Paolo Pisati in 2026, from SMS-MEGA65 P1: no virtual
+; drives. The HuCards (PC Engine, SuperGrafx) are files on the SD card that
+; the Shell streams into the HuCard memory of the core (CRT/ROM loader
+; protocol, CORE/vhdl/pce_load.vhd); there are no auto-loaded files.
 ; ****************************************************************************
 
 ; If the define RELEASE is defined, then the ROM will be a self-contained and
@@ -32,7 +32,7 @@
 ; called "Monitor" has been included and initialized
 #include "../../M2M/rom/main.asm"
 
-; The SMS core uses the Shell of MiSTer2MEGA65 in the version of C64MEGA65
+; The PC Engine core uses the Shell of MiSTer2MEGA65 in the version of C64MEGA65
 #include "../../M2M/rom/shell.asm"
 
 ; ----------------------------------------------------------------------------
@@ -82,9 +82,9 @@ SUBMENU_SUMMARY XOR     R8, R8                  ; R8 = 0 = no custom string
 ;       for triggering FILTER_FILES
 ; Output:
 ;   R8: 0=do not filter file, i.e. show file
-; SMS: in the context of loading a file, show only the files of the menu
-; item: *.SMS for Master System, *.GG for Game Gear, *.SG for SG-1000.
-; Folders are always shown.
+; PCE: in the context of loading a file, show only the files of the menu
+; item: *.PCE and *.BIN for a HuCard, *.SGX for a SuperGrafx HuCard (as the
+; MiSTer core). Folders are always shown.
 FILTER_FILES    INCRB
                 MOVE    R9, R0                  ; R0: save R9
 
@@ -93,15 +93,15 @@ FILTER_FILES    INCRB
                 CMP     CTX_LOAD_ROM, R10       ; only filter in this context
                 RBRA    _FF_SHOW, !Z
 
-                MOVE    SMS_EXT_SMS, R9
-                CMP     SMS_OPTM_G_SMS, R11
+                MOVE    PCE_EXT_SGX, R9
+                CMP     PCE_OPTM_G_SGX, R11
                 RBRA    _FF_CHECK, Z
-                MOVE    SMS_EXT_GG, R9
-                CMP     SMS_OPTM_G_GG, R11
-                RBRA    _FF_CHECK, Z
-                MOVE    SMS_EXT_SG, R9
-                CMP     SMS_OPTM_G_SG, R11
+                CMP     PCE_OPTM_G_HUCARD, R11
                 RBRA    _FF_SHOW, !Z
+                MOVE    PCE_EXT_PCE, R9         ; HuCard: .PCE or .BIN
+                RSUB    M2M$CHK_EXT, 1
+                RBRA    _FF_SHOW, C
+                MOVE    PCE_EXT_BIN, R9
 
 _FF_CHECK       RSUB    M2M$CHK_EXT, 1          ; Carry = 1: right extension
                 RBRA    _FF_SHOW, C
@@ -130,10 +130,11 @@ _FF_RET         MOVE    R0, R9
 ; Output:
 ;   R8: 0=OK, error code otherwise
 ;   R9: image type if R8=0, otherwise 0 or optional ptr to error msg string
-; SMS: a cartridge fits the 512 KB of cartridge memory of the core, plus
-; the 512 byte header of a copier that the core skips (a file of 512 KB +
-; 512 bytes); empty files are rejected. The size of any cartridge is fine:
-; the core mirrors a small one like the Sega mapper does.
+; PCE: a HuCard fits the 512 KB of HuCard memory of the core; a file with
+; the 512 byte header of a copier (that the core skips, as the MiSTer core)
+; may be 512 bytes longer: 512 KB + 512 bytes exactly, because the core
+; finds the header by the odd 512 bytes of the size, and the memory wraps
+; around at 512 KB. Empty files are rejected.
 PREP_LOAD_IMAGE INCRB
 
                 CMP     CTX_LOAD_ROM, R9
@@ -149,18 +150,19 @@ PREP_LOAD_IMAGE INCRB
                 RBRA    _PLI_LIMIT, !Z
                 CMP     0, R0
                 RBRA    _PLI_EMPTY, Z
-_PLI_LIMIT      CMP     SMS_MAX_HI, R1          ; size <= SMS_MAX_HI:SMS_MAX_LO?
+_PLI_LIMIT      CMP     PCE_MAX_HI, R1          ; size <= 512 KB?
                 RBRA    _PLI_OK, N              ; high word below the limit
                 RBRA    _PLI_BIG, !Z            ; high word above the limit
-                CMP     SMS_MAX_LO, R0          ; high word = limit: compare
-                RBRA    _PLI_OK, N              ; the low word (unsigned)
+                CMP     0, R0                   ; exactly 512 KB
+                RBRA    _PLI_OK, Z
+                CMP     PCE_HDR_LO, R0          ; exactly 512 KB + header
                 RBRA    _PLI_OK, Z
 
 _PLI_BIG        MOVE    1, R8
-                MOVE    SMS_S_TOO_BIG, R9
+                MOVE    PCE_S_TOO_BIG, R9
                 RBRA    _PLI_RET, 1
 _PLI_EMPTY      MOVE    1, R8
-                MOVE    SMS_S_EMPTY, R9
+                MOVE    PCE_S_EMPTY, R9
                 RBRA    _PLI_RET, 1
 
 _PLI_OK         XOR     R8, R8                  ; OK, image type 0
@@ -174,9 +176,9 @@ _PLI_RET        DECRB
 ; manually loadable CRT/ROM that is loaded (HANDLE_MOUNTING in shell.asm).
 ; The core decides what Space means there.
 ;
-; SMS: Space on a loaded cartridge ejects it (CRTROM_M_UNLD sets the CSR
-; status "idle", sms_load.vhd then ejects the cartridge: the core restarts
-; without one, a black screen).
+; PCE: Space on a loaded HuCard ejects it (CRTROM_M_UNLD sets the CSR
+; status "idle", pce_load.vhd then ejects the HuCard: the core restarts
+; without one and only the background color is left).
 ;
 ; Input:  R8: CRT/ROM id (the first OPTM_G_LOAD_ROM line in config.vhd is 0)
 ; Output: Carry=1: Space is handled; Carry=0: Space works like Return
@@ -200,7 +202,7 @@ UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1
 ; Output:
 ;   R8: 0=OK, else pointer to string with error message
 ;   R9: 0=OK, else error code
-; SMS: apply the saved HDMI Filter selection (from C16-MEGA65 V2.1): the
+; PCE: apply the saved HDMI Filter selection (from C16-MEGA65 V2.1): the
 ; framework has loaded its default into the ascal polyphase RAM and
 ; HELP_MENU_INIT the saved settings into M2M$CFM_DATA; the default in
 ; config.vhd is Scanlines, the same pair as the framework default.
@@ -215,7 +217,7 @@ PREP_START      INCRB
 ; HANDLE_CORE_IO callback function:
 ;
 ; Called from HANDLE_IO in every iteration of the main loop and of all
-; blocking wait loops (see shell.asm). The SMS has nothing to do there yet.
+; blocking wait loops (see shell.asm). The PC Engine has nothing to do there.
 ;
 ; Input/Output: none; all registers are preserved
 HANDLE_CORE_IO  RET
@@ -242,7 +244,7 @@ HANDLE_CORE_IO  RET
 ;   R8: 0=OK, else pointer to string with error message
 ;   R9: 0=OK, else error code
 OSM_SEL_POST    INCRB
-                CMP     SMS_OPTM_G_HDMI_FILTER, R8      ; HDMI Filter changed:
+                CMP     PCE_OPTM_G_HDMI_FILTER, R8      ; HDMI Filter changed:
                 RBRA    _OSM_SEL_PST_R, !Z              ; new coefficients, no
                 RSUB    LOAD_HDMI_FILTER, 1             ; reset
 _OSM_SEL_PST_R  XOR     R8, R8
@@ -284,7 +286,7 @@ CUSTOM_MSG      XOR     R8, R8                  ; no custom messages
 ; ----------------------------------------------------------------------------
 
 ; The SC_KEY callback lives in its own file so that a testbed can include it
-#include "shortcuts_sms.asm"
+#include "shortcuts_pce.asm"
 
 ; ----------------------------------------------------------------------------
 ; Core specific constants and strings
@@ -297,7 +299,7 @@ CUSTOM_MSG      XOR     R8, R8                  ; no custom messages
 ; LOAD_HDMI_FILTER: Read the saved HDMI Filter selection from M2M$CFM_DATA
 ; and configure ascal accordingly. Called from PREP_START (boot) and
 ; OSM_SEL_POST (runtime). Eight options, single-select: exactly one of the
-; SMS_OSM_HDMI_FLT_* bits is set at any time -- OPTM_G_STDSEL in config.vhd
+; PCE_OSM_HDMI_FLT_* bits is set at any time -- OPTM_G_STDSEL in config.vhd
 ; guarantees a default ("Scanlines") if the saved SD config file is missing
 ; or empty.
 ;
@@ -367,7 +369,7 @@ _LHF_BRAM       SUB     1, R4                   ; R4 = BRAM slot
                 MOVE    R4, R8
                 MOVE    M2M$ASCAL_PP_HORIZ, R9
                 RSUB    _LHF_STREAM, 1          ; H half -> ascal
-                CMP     SMS_FLT_SAME, R5        ; V = the same blob as H?
+                CMP     PCE_FLT_SAME, R5        ; V = the same blob as H?
                 RBRA    _LHF_BRAM_V, !Z         ; no -> V is a ROM pointer
                 MOVE    R4, R8                  ; yes -> stream the same slot
                 MOVE    M2M$ASCAL_PP_VERT, R9
@@ -442,12 +444,12 @@ _LHF_STRM_L     MOVE    VFILTERS_DEV, @R0       ; select the filter BRAM
 ;
 ; See M2M/video_filters/README.md for per-blob perceptual notes and
 ; CORE/vhdl/config.vhd for the OPTM_ITEMS / OPTM_GROUPS structure.
-HDMI_FLT_TABLE  .DW SMS_OSM_HDMI_FLT_NO_FILTER,     M2M$ASCAL_NEAREST,   0,                   0,                SMS_FLT_ROM
-                .DW SMS_OSM_HDMI_FLT_SHARP,         M2M$ASCAL_SBILINEAR, 0,                   0,                SMS_FLT_ROM
-                .DW SMS_OSM_HDMI_FLT_BICUBIC,       M2M$ASCAL_BICUBIC,   0,                   0,                SMS_FLT_ROM
-                .DW SMS_OSM_HDMI_FLT_SMOOTH,        M2M$ASCAL_POLYPHASE, 0,                   SMS_FLT_SAME,     SMS_FLT_GS_SHARP
-                .DW SMS_OSM_HDMI_FLT_LANCZOS,       M2M$ASCAL_POLYPHASE, LANCZOS2_12,         LANCZOS2_12,      SMS_FLT_ROM
-                .DW SMS_OSM_HDMI_FLT_SCANLINES,     M2M$ASCAL_POLYPHASE, LANCZOS2_12,         SCAN_BR_110_80,   SMS_FLT_ROM
+HDMI_FLT_TABLE  .DW PCE_OSM_HDMI_FLT_NO_FILTER,     M2M$ASCAL_NEAREST,   0,                   0,                PCE_FLT_ROM
+                .DW PCE_OSM_HDMI_FLT_SHARP,         M2M$ASCAL_SBILINEAR, 0,                   0,                PCE_FLT_ROM
+                .DW PCE_OSM_HDMI_FLT_BICUBIC,       M2M$ASCAL_BICUBIC,   0,                   0,                PCE_FLT_ROM
+                .DW PCE_OSM_HDMI_FLT_SMOOTH,        M2M$ASCAL_POLYPHASE, 0,                   PCE_FLT_SAME,     PCE_FLT_GS_SHARP
+                .DW PCE_OSM_HDMI_FLT_LANCZOS,       M2M$ASCAL_POLYPHASE, LANCZOS2_12,         LANCZOS2_12,      PCE_FLT_ROM
+                .DW PCE_OSM_HDMI_FLT_SCANLINES,     M2M$ASCAL_POLYPHASE, LANCZOS2_12,         SCAN_BR_110_80,   PCE_FLT_ROM
 
                 ; As long as we are not supporting the full filter and
                 ; post-processing chain of MiSTer:
@@ -461,8 +463,8 @@ HDMI_FLT_TABLE  .DW SMS_OSM_HDMI_FLT_NO_FILTER,     M2M$ASCAL_NEAREST,   0,     
                 ; horizontal blur, S-Video has mild softening), so swapping only
                 ; the V file preserves the perceptual distinction while restoring
                 ; near-unity mean brightness.
-                .DW SMS_OSM_HDMI_FLT_CRT_SVIDEO,    M2M$ASCAL_POLYPHASE, 0,                   SCAN_BR_110_80,   SMS_FLT_CRT_SVID
-                .DW SMS_OSM_HDMI_FLT_CRT_COMPOSITE, M2M$ASCAL_POLYPHASE, 0,                   SCAN_BR_110_80,   SMS_FLT_CRT_COMP
+                .DW PCE_OSM_HDMI_FLT_CRT_SVIDEO,    M2M$ASCAL_POLYPHASE, 0,                   SCAN_BR_110_80,   PCE_FLT_CRT_SVID
+                .DW PCE_OSM_HDMI_FLT_CRT_COMPOSITE, M2M$ASCAL_POLYPHASE, 0,                   SCAN_BR_110_80,   PCE_FLT_CRT_COMP
 
 ; Coefficient blob sources for the 5 polyphase options.
 ;
@@ -474,11 +476,11 @@ HDMI_FLT_TABLE  .DW SMS_OSM_HDMI_FLT_NO_FILTER,     M2M$ASCAL_NEAREST,   0,     
 ; (../vhdl/video_filters.vhd, generated as ../vhdl/video_filters.rom by
 ; make_rom.sh). Their HSRC values below are slot + 1, because 0 means that
 ; the H column is an ordinary memory pointer.
-SMS_FLT_ROM         .EQU 0x0000     ; H column is a memory pointer (or 0 = native)
-SMS_FLT_GS_SHARP    .EQU 0x0001     ; BRAM slot 0: GS_Sharpness_050
-SMS_FLT_CRT_COMP    .EQU 0x0002     ; BRAM slot 1: CRT_Sim_Composite_H
-SMS_FLT_CRT_SVID    .EQU 0x0003     ; BRAM slot 2: CRT_Sim_SVideo_H
-SMS_FLT_SAME        .EQU 0xFFFF     ; V column: use the same staged blob as H
+PCE_FLT_ROM         .EQU 0x0000     ; H column is a memory pointer (or 0 = native)
+PCE_FLT_GS_SHARP    .EQU 0x0001     ; BRAM slot 0: GS_Sharpness_050
+PCE_FLT_CRT_COMP    .EQU 0x0002     ; BRAM slot 1: CRT_Sim_Composite_H
+PCE_FLT_CRT_SVID    .EQU 0x0003     ; BRAM slot 2: CRT_Sim_SVideo_H
+PCE_FLT_SAME        .EQU 0xFFFF     ; V column: use the same staged blob as H
 VFILTERS_DEV        .EQU 0x010B     ; C_DEV_VFILTERS in ../vhdl/globals.vhd
 
 
@@ -487,20 +489,20 @@ VFILTERS_DEV        .EQU 0x010B     ; C_DEV_VFILTERS in ../vhdl/globals.vhd
 
 ; CRT/ROM ids: the order of C_CRTROMS_MAN in globals.vhd and of the
 ; OPTM_G_LOAD_ROM lines in config.vhd
-SMS_CR_SMS      .EQU    0
-SMS_CR_GG       .EQU    1
-SMS_CR_SG       .EQU    2
+PCE_CR_HUCARD   .EQU    0
+PCE_CR_SGX      .EQU    1
 
-; the largest cartridge file: 512 KB + the 512 byte header of a copier
-SMS_MAX_HI      .EQU    0x0008
-SMS_MAX_LO      .EQU    0x0200
+; the largest HuCard file: 512 KB (high word 8, low word 0), or 512 KB + the
+; 512 byte header of a copier
+PCE_MAX_HI      .EQU    0x0008
+PCE_HDR_LO      .EQU    0x0200
 
-SMS_EXT_SMS     .ASCII_W ".SMS"
-SMS_EXT_GG      .ASCII_W ".GG"
-SMS_EXT_SG      .ASCII_W ".SG"
+PCE_EXT_PCE     .ASCII_W ".PCE"
+PCE_EXT_BIN     .ASCII_W ".BIN"
+PCE_EXT_SGX     .ASCII_W ".SGX"
 
-SMS_S_TOO_BIG   .ASCII_W "\n\nThe file is too big: a\ncartridge has up to 512 KB.\n"
-SMS_S_EMPTY     .ASCII_W "\n\nThe file is empty.\n"
+PCE_S_TOO_BIG   .ASCII_W "\n\nThe file is too big: a\nHuCard has up to 512 KB.\n"
+PCE_S_EMPTY     .ASCII_W "\n\nThe file is empty.\n"
 
 ; This needs to be the last thing before the "Variables" sections starts
 END_OF_ROM      .DW 0
@@ -527,14 +529,14 @@ END_OF_ROM      .DW 0
 ; Example: If your HEAP_SIZE would be 30208, then you write 30208-2624=27584
 ; instead, but when doing the sanity check calculations, you use 30208
 ;
-; Budget 1 = 22 + 1153 + 4 * 114 = 1631 words (record header + item
+; Budget 1 = 22 + 1112 + 4 * 103 = 1546 words (record header + item
 ; string + the groups/stdsel/lines/dependency arrays, one word per item each).
 ; Budget 2 = (2 * VDRIVES_NUM + submenus + CRTROM_MAN_NUM) * OSM width =
-; (0 + 8 + 3) x 26 = 286 words for the "%s" replacement strings. Peak use
-; is 1917 words; MENU_HEAP_SIZE leaves 259 words of headroom (see
+; (0 + 7 + 2) x 26 = 234 words for the "%s" replacement strings. Peak use
+; is 1780 words; MENU_HEAP_SIZE leaves 396 words of headroom (see
 ; LOG_HEAP1/LOG_HEAP2 on the serial console for the live numbers).
 ; The OPTM_ITEMS string is read through a 4K window of config.vhd, so it must
-; stay below 4096 characters (1153 now).
+; stay below 4096 characters (1112 now, pce_menu_check.py checks it).
 MENU_HEAP_SIZE  .EQU 2176
 
 #ifndef RELEASE
@@ -557,7 +559,7 @@ HEAP            .BLOCK 1
 ; it from FF00 because this is at the moment the highest address that we
 ; can use as RAM: 0xFEE0
 ; Mind the menu: OPTM_RUN and OPTM_SHOW each reserve one stack word per menu
-; line (114 lines today), so a much larger menu needs a larger stack.
+; line (103 lines today), so a much larger menu needs a larger stack.
 
                 .ORG    0xFEE0                  ; @TODO: automate calculation
 #endif

@@ -1,12 +1,12 @@
 ; ****************************************************************************
-; SMS for MEGA65 QNICE ROM
+; PC Engine for MEGA65 QNICE ROM
 ;
 ; Keyboard shortcuts F9 .. F14: the core specific part. The machinery (key
 ; detection, invisible menu sessions, messages, deferred saving) is in
 ; M2M/rom/shortcuts.asm.
 ;
-; The SMS core has no keyboard shortcuts: every function key does nothing
-; here (F1 and F3 are keys of the core, see main.vhd).
+; The PC Engine core has no keyboard shortcuts: every function key does
+; nothing here.
 ;
 ; done in 2026 and licensed under GPL v3
 ; ****************************************************************************

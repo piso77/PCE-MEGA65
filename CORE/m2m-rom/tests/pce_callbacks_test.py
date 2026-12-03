@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Headless test of the SMS callbacks of the Shell (../m2m-rom.asm): PREP_START,
-PREP_LOAD_IMAGE, FILTER_FILES and UNLOAD_CRTROM (from MSX-MEGA65
-msx_callbacks_test.py).
+Headless test of the PC Engine callbacks of the Shell (../m2m-rom.asm):
+PREP_START, PREP_LOAD_IMAGE, FILTER_FILES and UNLOAD_CRTROM (from SMS-MEGA65
+sms_callbacks_test.py).
 
 The script cuts the callbacks out of m2m-rom.asm (START_FIRMWARE up to
 END_OF_ROM), links them against stubs and runs one testbed per case in the
@@ -11,7 +11,7 @@ CRTROM_M_UNLD only log their calls. The results are compared with what the
 callbacks have to do. Then mutants of the extracted code must make the
 comparison fail.
 
-Usage:  python3 sms_callbacks_test.py     (ends with "RESULT: PASS")
+Usage:  python3 pce_callbacks_test.py     (ends with "RESULT: PASS")
 Needs:  the QNICE assembler, emulator and monitor.out (M2M/rom/tests/README.md)
         and ../osm_const.asm (../make_rom.sh)
 
@@ -33,8 +33,13 @@ MONITOR = os.path.join(QNICE, "monitor", "monitor.out")
 
 ERRORS = []
 QUIET = False
-GROUPS = {"SMS": ".SMS", "GG": ".GG", "SG": ".SG"}   # menu group -> extension
-LIMIT = 0x80200                                      # 512 KB + a 512 byte copier header
+GROUPS = {"HUCARD": [".PCE", ".BIN"], "SGX": [".SGX"]}   # menu group -> extensions
+EXTS = [".PCE", ".BIN", ".SGX"]
+# HuCard sizes: up to 512 KB, or exactly 512 KB + the 512 byte header of a copier
+SIZES = [(0x80000, True), (0x80200, True), (0x7FFFF, True), (1, True), (0x10000, True), (0x40200, True),
+         (0x60000, True), (0, False), (0x80001, False), (0x80100, False), (0x801FF, False), (0x80201, False),
+         (0x88000, False), (0x8FFFF, False), (0x90200, False), (0x100000, False), (0x100200, False),
+         (0x80000000, False), (0xFFFFFFFF, False)]   # 2 GB and 4 GB - 1 (FAT32): the high word is unsigned
 
 
 def check(ok, what):
@@ -51,7 +56,7 @@ def extract(mutant=None):
     f1 = s.rindex("; ----", 0, s.index("; HDMI Filter (from C64MEGA65)"))
     f2 = s.index("\n", s.index("VFILTERS_DEV        .EQU")) + 1
     s = s[:f1] + s[f2:]
-    s = s.replace('#include "shortcuts_sms.asm"', f'#include "{ROMDIR}/shortcuts_sms.asm"')
+    s = s.replace('#include "shortcuts_pce.asm"', f'#include "{ROMDIR}/shortcuts_pce.asm"')
     s = s.replace('#include "osm_const.asm"', f'#include "{ROMDIR}/osm_const.asm"')
     if mutant:
         if s.count(mutant[1]) != 1:
@@ -113,11 +118,11 @@ def testbed(code, data, mutant=None):
                 SYSCALL(crlf, 1)
                 MOVE    TB_S_A, R8              ; the addresses of the error strings
                 SYSCALL(puts, 1)
-                MOVE    SMS_S_TOO_BIG, R8
+                MOVE    PCE_S_TOO_BIG, R8
                 SYSCALL(puthex, 1)
                 MOVE    TB_S_SP, R8
                 SYSCALL(puts, 1)
-                MOVE    SMS_S_EMPTY, R8
+                MOVE    PCE_S_EMPTY, R8
                 SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
                 MOVE    TB_LOGBUF, R0
@@ -194,7 +199,7 @@ def size_case(group, size, ctx="CTX_LOAD_ROM"):
                 .BLOCK  10'''
     code = f'''                MOVE    TB_FDH, R8
                 MOVE    {ctx}, R9
-                MOVE    SMS_OPTM_G_{group}, R10
+                MOVE    PCE_OPTM_G_{group}, R10
                 RSUB    PREP_LOAD_IMAGE, 1'''
     return code, data
 
@@ -204,23 +209,26 @@ def filter_case(group, name, is_dir=0, ctx="CTX_LOAD_ROM"):
     code = f'''                MOVE    TB_NAME, R8
                 MOVE    {is_dir}, R9
                 MOVE    {ctx}, R10
-                MOVE    SMS_OPTM_G_{group}, R11
+                MOVE    PCE_OPTM_G_{group}, R11
                 RSUB    FILTER_FILES, 1'''
     return code, f"TB_NAME         .DW     {words}"
 
 
 MUTANTS = [
     ("no_hdmi_filter_at_start", "                RSUB    LOAD_HDMI_FILTER, 1\n                XOR     R8, R8\n", "                XOR     R8, R8\n"),
-    ("limit_lo_wrong", "SMS_MAX_LO      .EQU    0x0200", "SMS_MAX_LO      .EQU    0x0000"),
-    ("limit_hi_wrong", "SMS_MAX_HI      .EQU    0x0008", "SMS_MAX_HI      .EQU    0x0010"),
-    ("limit_exclusive", "                RBRA    _PLI_OK, N              ; the low word (unsigned)\n                RBRA    _PLI_OK, Z\n",
-     "                RBRA    _PLI_OK, N              ; the low word (unsigned)\n"),
-    ("low_word_signed", "                RBRA    _PLI_OK, N              ; the low word (unsigned)\n",
-     "                RBRA    _PLI_OK, V              ; the low word (unsigned)\n"),
+    ("limit_hi_wrong", "PCE_MAX_HI      .EQU    0x0008", "PCE_MAX_HI      .EQU    0x0010"),
+    ("header_size_wrong", "PCE_HDR_LO      .EQU    0x0200", "PCE_HDR_LO      .EQU    0x0201"),
+    ("no_header_case", "                CMP     PCE_HDR_LO, R0          ; exactly 512 KB + header\n                RBRA    _PLI_OK, Z\n", ""),
+    ("no_exact_512k", "                CMP     0, R0                   ; exactly 512 KB\n                RBRA    _PLI_OK, Z\n", ""),
+    ("any_low_word", "                CMP     0, R0                   ; exactly 512 KB\n", "                RBRA    _PLI_OK, 1\n"),
+    ("hi_signed", "                RBRA    _PLI_OK, N              ; high word below the limit\n",
+     "                RBRA    _PLI_OK, V              ; high word below the limit\n"),
     ("empty_accepted", "                RBRA    _PLI_EMPTY, Z\n", "                NOP\n"),
     ("other_context_checked", "                CMP     CTX_LOAD_ROM, R9\n                RBRA    _PLI_OK, !Z\n", ""),
-    ("filter_gg_wrong_ext", "                MOVE    SMS_EXT_GG, R9\n", "                MOVE    SMS_EXT_SMS, R9\n"),
-    ("filter_sg_not_checked", "                CMP     SMS_OPTM_G_SG, R11\n                RBRA    _FF_SHOW, !Z\n", "                RBRA    _FF_SHOW, 1\n"),
+    ("filter_bin_missing", "                MOVE    PCE_EXT_BIN, R9\n", "                MOVE    PCE_EXT_PCE, R9\n"),
+    ("filter_pce_missing", "                MOVE    PCE_EXT_PCE, R9         ; HuCard: .PCE or .BIN\n                RSUB    M2M$CHK_EXT, 1\n                RBRA    _FF_SHOW, C\n", ""),
+    ("filter_sgx_wrong_ext", "                MOVE    PCE_EXT_SGX, R9\n", "                MOVE    PCE_EXT_PCE, R9\n"),
+    ("filter_hucard_not_checked", "                CMP     PCE_OPTM_G_HUCARD, R11\n                RBRA    _FF_SHOW, !Z\n", ""),
     ("filter_folders", "                CMP     1, R9                   ; do not filter directories\n                RBRA    _FF_SHOW, Z\n", ""),
     ("eject_without_carry", "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n                OR      0x0004, SR              ; Carry = 1\n",
      "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n                AND     0xFFFB, SR\n"),
@@ -233,32 +241,33 @@ def run_all(mutant=None):
     r = run_case("                RSUB    PREP_START, 1", "", mutant)
     check(r is not None and r[0] == 0 and r[1] == 0 and [t for t, _ in r[3]] == ["H"],
           "PREP_START: LOAD_HDMI_FILTER once, R8 = R9 = 0")
-    # PREP_LOAD_IMAGE: sizes around the limit, for every cartridge line
+    # PREP_LOAD_IMAGE: sizes around the limits, for both HuCard lines
     for g in GROUPS:
-        for size, ok in [(LIMIT, True), (LIMIT + 1, False), (LIMIT - 1, True), (0x80000, True), (0, False),
-                         (1, True), (0x88000, False), (0x8FFFF, False), (0x90200, False), (0x7FFFF, True),
-                         (0x10000, True), (0x100200, False)]:
+        for size, ok in SIZES:
             r = run_case(*size_case(g, size), mutant)
             if r is None:
                 check(False, f"PREP_LOAD_IMAGE {g} {size:#x}: the testbed did not finish")
                 continue
             r8, r9, c, log, addr = r
             good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["empty" if size == 0 else "big"])
-            check(good, f"PREP_LOAD_IMAGE {g:3s} {size:#8x} bytes: {'accepted' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X})")
-    r = run_case(*size_case("SMS", 0x200000, "CTX_MOUNT_DISKIMG"), mutant)
+            check(good, f"PREP_LOAD_IMAGE {g:6s} {size:#8x} bytes: {'accepted' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X})")
+    r = run_case(*size_case("HUCARD", 0x200000, "CTX_MOUNT_DISKIMG"), mutant)
     check(r is not None and r[0] == 0, "PREP_LOAD_IMAGE: other contexts are not checked")
-    # FILTER_FILES: the extension of the line, folders, other contexts
-    for g, ext in GROUPS.items():
-        for name in ["GAME" + e for e in GROUPS.values()] + ["GAME.TXT", "GAME" + ext[1:]]:
-            hidden = 0 if name == "GAME" + ext else 1
+    # FILTER_FILES: the extensions of the line, folders, other contexts
+    for g, exts in GROUPS.items():
+        for name in ["GAME" + e for e in EXTS] + ["GAME.TXT", "GAMEPCE", "GAME.PC"]:
+            hidden = 0 if any(name == "GAME" + e for e in exts) else 1
             r = run_case(*filter_case(g, name), mutant)
-            check(r is not None and r[0] == hidden and r[1] == 0, f"FILTER_FILES {g:3s} {name:9s}: {'hidden' if hidden else 'shown'}")
+            check(r is not None and r[0] == hidden and r[1] == 0, f"FILTER_FILES {g:6s} {name:9s}: {'hidden' if hidden else 'shown'}")
         r = run_case(*filter_case(g, "SUBFOLDER", 1), mutant)
-        check(r is not None and r[0] == 0 and r[1] == 1, f"FILTER_FILES {g:3s}: folders are shown")
+        check(r is not None and r[0] == 0 and r[1] == 1, f"FILTER_FILES {g:6s}: folders are shown")
         r = run_case(*filter_case(g, "GAME.TXT", 0, "CTX_MOUNT_DISKIMG"), mutant)
-        check(r is not None and r[0] == 0, f"FILTER_FILES {g:3s}: other contexts are not filtered")
-    # UNLOAD_CRTROM: Space ejects every cartridge
-    for crt_id in range(3):
+        check(r is not None and r[0] == 0, f"FILTER_FILES {g:6s}: other contexts are not filtered")
+    # a line that is no HuCard line (not in the menu today): its files are not filtered
+    r = run_case(*filter_case("PAUSE", "GAME.TXT"), mutant)
+    check(r is not None and r[0] == 0 and r[1] == 0, "FILTER_FILES other line GAME.TXT: shown")
+    # UNLOAD_CRTROM: Space ejects both HuCards
+    for crt_id in range(2):
         r = run_case(f"                MOVE    {crt_id}, R8\n                MOVE    0x1234, R9\n                RSUB    UNLOAD_CRTROM, 1", "", mutant)
         check(r is not None and r[2] and r[3] == [("U", crt_id)] and r[0] == crt_id and r[1] == 0x1234,
               f"UNLOAD_CRTROM id {crt_id}: ejects (Carry = 1, R8 and R9 kept)")
@@ -270,13 +279,15 @@ def instruction_counts():
     base = run_case("")[4]["ins"]
     cases = [
         ("PREP_START (LOAD_HDMI_FILTER stubbed)", ("                RSUB    PREP_START, 1", "")),
-        ("PREP_LOAD_IMAGE SMS 512 KB: accepted", size_case("SMS", 0x80000)),
-        ("PREP_LOAD_IMAGE SMS 1 MB: too big", size_case("SMS", 0x100000)),
-        ("PREP_LOAD_IMAGE SG 0 bytes: empty", size_case("SG", 0)),
-        ("FILTER_FILES SMS GAME.SMS: shown", filter_case("SMS", "GAME.SMS")),
-        ("FILTER_FILES SMS GAME.TXT: hidden", filter_case("SMS", "GAME.TXT")),
-        ("FILTER_FILES GG LONGER_NAME_OF_A_GAME.GG: shown", filter_case("GG", "LONGER_NAME_OF_A_GAME.GG")),
-        ("FILTER_FILES SG folder: shown", filter_case("SG", "SUBFOLDER", 1)),
+        ("PREP_LOAD_IMAGE HuCard 512 KB: accepted", size_case("HUCARD", 0x80000)),
+        ("PREP_LOAD_IMAGE HuCard 512 KB + header: accepted", size_case("HUCARD", 0x80200)),
+        ("PREP_LOAD_IMAGE HuCard 1 MB: too big", size_case("HUCARD", 0x100000)),
+        ("PREP_LOAD_IMAGE SGX 0 bytes: empty", size_case("SGX", 0)),
+        ("FILTER_FILES HuCard GAME.PCE: shown", filter_case("HUCARD", "GAME.PCE")),
+        ("FILTER_FILES HuCard GAME.BIN: shown", filter_case("HUCARD", "GAME.BIN")),
+        ("FILTER_FILES HuCard GAME.TXT: hidden", filter_case("HUCARD", "GAME.TXT")),
+        ("FILTER_FILES SGX LONGER_NAME_OF_A_GAME.SGX: shown", filter_case("SGX", "LONGER_NAME_OF_A_GAME.SGX")),
+        ("FILTER_FILES SGX folder: shown", filter_case("SGX", "SUBFOLDER", 1)),
         ("UNLOAD_CRTROM (CRTROM_M_UNLD stubbed)", ("                MOVE    0, R8\n                RSUB    UNLOAD_CRTROM, 1", "")),
     ]
     print(f"QNICE instructions per callback (testbed overhead of {base} removed):")

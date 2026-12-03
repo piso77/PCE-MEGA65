@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Headless build of the MSX-MEGA65 bitstream for MEGA65 board revision R6.
+# Headless build of the PCE-MEGA65 bitstream for MEGA65 board revision R6.
 # Produces CORE-R6.runs/impl_1/mega65_r6.bit. Set VIVADO_JOBS to change the
 # parallel job count (default 1: synthesis and implementation one after another, at most 8 threads).
 #

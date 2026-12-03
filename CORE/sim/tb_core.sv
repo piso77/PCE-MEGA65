@@ -266,13 +266,16 @@ endfunction
 
 task automatic expect_bg(input integer x, input integer y, input integer c, input string what);
 	integer got;
+	string  gname, ename;
 	got = bgcls(x, y);
+	if (got < 0) gname = "outside"; else gname = cname(got);
+	ename = cname(c);
 	checks = checks + 1;
 	if (got != c) begin
 		errors = errors + 1;
-		$display("ERROR: %s at BG (%0d,%0d): %s, expected %s", what, x, y, got < 0 ? "outside" : cname(got), cname(c));
+		$display("ERROR: %s at BG (%0d,%0d): %s, expected %s", what, x, y, gname, ename);
 	end else
-		$display("  ok: %s at BG (%0d,%0d): %s", what, x, y, cname(got));
+		$display("  ok: %s at BG (%0d,%0d): %s", what, x, y, gname);
 endtask
 
 // status block of a row (column 24)
@@ -284,6 +287,15 @@ endtask
 integer     a_min = 32767, a_max = -32768, a_cross = 0, a_xs = 0;
 reg         a_win1 = 1'b0, a_win2 = 1'b0, a_hi = 1'b0;
 integer     a_mid = 0;
+integer     p_min = 32767, p_max = -32768, f_min = 32767, f_max = -32768;
+`ifndef FULLPATH
+always @(posedge clk) if (a_win1) begin
+	if ($signed(dut.psg_sl) < p_min) p_min = $signed(dut.psg_sl);
+	if ($signed(dut.psg_sl) > p_max) p_max = $signed(dut.psg_sl);
+	if ($signed(dut.psg_l_filt) < f_min) f_min = $signed(dut.psg_l_filt);
+	if ($signed(dut.psg_l_filt) > f_max) f_max = $signed(dut.psg_l_filt);
+end
+`endif
 always @(posedge clk) begin
 	if ((a_win1 || a_win2) && ^audio_l === 1'bx) a_xs = a_xs + 1;
 	if (a_win1) begin
@@ -297,6 +309,11 @@ always @(posedge clk) begin
 	end
 end
 
+task automatic next_frame();
+	@(frame_done);
+	#1;
+endtask
+
 task automatic wait_frames(input integer n);
 	integer t;
 	t = frame_no + n;
@@ -308,8 +325,8 @@ localparam ROW_CPU = 5, ROW_BLOCK = 6, ROW_SPEED = 7, ROW_RAM = 8, ROW_ROM = 9, 
            ROW_VBL = 11, ROW_TIMER = 12, ROW_VCE = 13, ROW_SGX = 14, ROW_PAD = 15, ROW_VERDICT = 18;
 
 reg  [7:0] cart [0:(1<<20)-1];
-integer    cart_size, fd, i, run_frames, v;
-string     cart_name;
+integer    cart_size, fd, i, run_frames, v, vc, vdone;
+string     cart_name, vname;
 reg        nocheck;
 
 initial begin
@@ -324,8 +341,9 @@ initial begin
 	if (fd == 0) begin $display("ERROR: cannot open %s", cart_name); $finish; end
 	cart_size = $fread(cart, fd);
 	$fclose(fd);
-	$display("HuCard %s: %0d bytes, %s%s", cart_name, cart_size, sgx_i ? "SuperGrafx" : "PC Engine",
-	         bad_i ? ", mutant" : "");
+	if (sgx_i) vname = "SuperGrafx"; else vname = "PC Engine";
+	if (bad_i) vname = {vname, ", mutant"};
+	$display("HuCard %s: %0d bytes, %s", cart_name, cart_size, vname);
 
 	repeat (100) @(posedge clk);
 	reset <= 1'b0;
@@ -369,7 +387,7 @@ initial begin
 
 	if (nocheck) begin
 		while (frame_no < run_frames) begin
-			@(frame_done);
+			next_frame();
 			if (frame_no % 10 == 9) dump_ppm($sformatf("%s_%03d.ppm", frames_prefix, frame_no + 1));
 		end
 		$display("xsim: %0d frames, done", frame_no);
@@ -377,24 +395,23 @@ initial begin
 	end
 
 	// A: wait for the verdict block (the automatic tests take about 15 frames), at most 40 frames
-	begin : wait_verdict
-		integer c;
-		c = -1;
-		while (frame_no < 40) begin
-			@(frame_done);
-			if (ox < 0) find_origin();
-			if (ox >= 0) begin
-				c = bgcls(24*8+4, ROW_VERDICT*8+4);
-				if (c == C_GREEN || c == C_RED) disable wait_verdict;
-			end
-			if (frame_no % 5 == 0) begin
-				$display("  frame %0d (%0d x %0d), origin (%0d,%0d), verdict block %s", frame_no, last_w, last_h,
-				         ox, oy, c < 0 ? "-" : cname(c));
-				dump_ppm($sformatf("%s_%03d.ppm", frames_prefix, frame_no));
-			end
+	vc = -1;
+	vdone = 0;
+	while (frame_no < 40 && !vdone) begin
+		next_frame();
+		if (ox < 0) find_origin();
+		if (ox >= 0) begin
+			vc = bgcls(24*8+4, ROW_VERDICT*8+4);
+			if (vc == C_GREEN || vc == C_RED) vdone = 1;
+		end
+		if (frame_no % 5 == 0) begin
+			if (vc < 0) vname = "-"; else vname = cname(vc);
+			$display("  frame %0d (%0d x %0d), origin (%0d,%0d), verdict block %s", frame_no, last_w, last_h,
+			         ox, oy, vname);
+			dump_ppm($sformatf("%s_%03d.ppm", frames_prefix, frame_no));
 		end
 	end
-	@(frame_done);
+	next_frame();
 	dump_ppm($sformatf("%s_A.ppm", frames_prefix));
 	find_origin();
 	$display("check A (frame %0d, %0d x %0d, BG origin at (%0d,%0d)):", frame_no, last_w, last_h, ox, oy);
@@ -407,12 +424,14 @@ initial begin
 	expect_row(ROW_BLOCK, C_GREEN, "BLOCK MOVES");
 	expect_row(ROW_SPEED, C_GREEN, "CPU SPEED");
 	expect_row(ROW_RAM,   C_GREEN, "WORK RAM");
-	expect_row(ROW_ROM,   bad_i ? C_RED : C_GREEN, bad_i ? "ROM BANKS (mutant: must fail)" : "ROM BANKS");
+	if (bad_i) expect_row(ROW_ROM, C_RED, "ROM BANKS (mutant: must fail)");
+	else       expect_row(ROW_ROM, C_GREEN, "ROM BANKS");
 	expect_row(ROW_DMA,   C_GREEN, "VRAM DMA");
 	expect_row(ROW_VBL,   C_GREEN, "VBL + RASTER IRQ");
 	expect_row(ROW_TIMER, C_GREEN, "TIMER IRQ");
 	expect_row(ROW_VCE,   C_GREEN, "VCE PALETTE");
-	expect_row(ROW_SGX,   sgx_i ? C_GREEN : C_BLUE, sgx_i ? "SUPERGRAFX" : "SUPERGRAFX (none)");
+	if (sgx_i) expect_row(ROW_SGX, C_GREEN, "SUPERGRAFX");
+	else       expect_row(ROW_SGX, C_BLUE, "SUPERGRAFX (none)");
 	expect_row(ROW_PAD,   C_YELLOW, "PAD (no input yet)");
 	expect_row(ROW_VERDICT, bad_i ? C_RED : C_GREEN, "verdict");
 	expect_bg(3*8+3, 3*8+2, C_WHITE, "title text (M)");
@@ -434,17 +453,26 @@ initial begin
 	joy_0 <= 8'd0;
 	a_win2 = 1'b0;
 	$display("audio: min %0d max %0d, %0d crossings in 2 frames (440 Hz: about 29), %0d unknown samples", a_min, a_max, a_cross, a_xs);
+`ifndef FULLPATH
+	$display("  PSG out (left) %0d .. %0d, filter out %0d .. %0d", p_min, p_max, f_min, f_max);
+`endif
 	checks = checks + 1;
 	if (a_max - a_min < 500 || a_cross < 22 || a_cross > 37 || a_xs != 0) begin
 		errors = errors + 1;
 		$display("ERROR: no 440 Hz tone on the left channel");
+	end
+	// the five silent channels add (next to) nothing: the tone is centered on 0
+	checks = checks + 1;
+	if (a_mid > (a_max - a_min) / 4 || a_mid < -(a_max - a_min) / 4) begin
+		errors = errors + 1;
+		$display("ERROR: the tone is not centered on 0 (middle %0d)", a_mid);
 	end
 	wait_frames(1);
 	joy_0 <= 8'b1010_0110;
 	wait_frames(2);
 	joy_0 <= 8'd0;
 	wait_frames(2);
-	@(frame_done);
+	next_frame();
 	dump_ppm($sformatf("%s_B.ppm", frames_prefix));
 	$display("check B (frame %0d):", frame_no);
 	expect_row(ROW_PAD, C_GREEN, "PAD (all 8 inputs seen)");
@@ -456,7 +484,7 @@ initial begin
 	qwrite(sgx_i, {CSR, 12'h000}, 16'h0000);
 	qwait_status(sgx_i, 16'h0000, 1000, "eject: the device is idle");
 	wait_frames(4);
-	@(frame_done);
+	next_frame();
 	dump_ppm($sformatf("%s_C.ppm", frames_prefix));
 	$display("check C (frame %0d, ejected):", frame_no);
 	checks = checks + 1;
@@ -466,7 +494,8 @@ initial begin
 	end else
 		$display("  ok: the test screen is gone after the eject");
 `endif
-	$display("RESULT: %0d checks, %0d errors: %s", checks, errors, errors == 0 ? "PASS" : "FAIL");
+	if (errors == 0) vname = "PASS"; else vname = "FAIL";
+	$display("RESULT: %0d checks, %0d errors: %s", checks, errors, vname);
 	$finish;
 end
 

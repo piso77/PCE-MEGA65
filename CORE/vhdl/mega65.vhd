@@ -1,10 +1,10 @@
 ----------------------------------------------------------------------------------
--- SMS for MEGA65
+-- PC Engine for MEGA65
 --
 -- MEGA65 main file that contains the whole machine
 --
 -- based on VIC20MEGA65 by MJoergen and sy2002 in 2023
--- based on the MiSTer SMS core (MiSTer-devel/SMS_MiSTer)
+-- based on the MiSTer TurboGrafx16 core (MiSTer-devel/TurboGrafx16_MiSTer)
 -- port done by Paolo Pisati <p.pisati@gmail.com> in 2026 and licensed under GPL v3
 ----------------------------------------------------------------------------------
 
@@ -235,56 +235,54 @@ architecture synthesis of mega65_core is
    ---------------------------------------------------------------------------------------------
 
    -- OSM selections within qnice_osm_control_i and main_osm_control_i: the flat line numbers of
-   -- OPTM_ITEMS in config.vhd (CORE/m2m-rom/tests/sms_menu_check.py checks them against config.vhd).
-   constant C_MENU_REGION_EXPORT_NTSC        : natural := 9;
-   constant C_MENU_REGION_EXPORT_PAL         : natural := 10;
-   constant C_MENU_REGION_JAPAN_NTSC         : natural := 11;
-   constant C_MENU_FM                        : natural := 14;
-   constant C_MENU_BORDER                    : natural := 15;
-   constant C_MENU_GG_FULL                   : natural := 16;
-   constant C_MENU_SPRITES                   : natural := 17;
-   constant C_MENU_FLIP_JOYS                 : natural := 29;
-   constant C_MENU_PAUSE                     : natural := 30;
-   constant C_MENU_VOLUME_100                : natural := 34;
-   constant C_MENU_STEREO_MIX_FULL           : natural := 49;
-   constant C_MENU_STEREO_MIX_WIDE           : natural := 50;
-   constant C_MENU_STEREO_MIX_NARROW         : natural := 51;
-   constant C_MENU_STEREO_MIX_MONO           : natural := 52;
-   constant C_MENU_HDMI_16_9_50              : natural := 61;
-   constant C_MENU_HDMI_16_9_60              : natural := 62;
-   constant C_MENU_HDMI_4_3_50               : natural := 63;
-   constant C_MENU_HDMI_5_4_50               : natural := 64;
-   constant C_MENU_HDMI_640_60               : natural := 65;
-   constant C_MENU_HDMI_720_5994             : natural := 66;
-   constant C_MENU_HDMI_800_60               : natural := 67;
-   constant C_MENU_HDMI_FF                   : natural := 69;
-   constant C_MENU_HDMI_DVI                  : natural := 70;
-   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 74;
-   constant C_MENU_HDMI_FLT_SHARP            : natural := 75;
-   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 76;
-   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 77;
-   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 78;
-   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 79;
-   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 80;
-   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 81;
-   constant C_MENU_VGA_STD                   : natural := 89;
-   constant C_MENU_VGA_15KHZHSVS             : natural := 93;
-   constant C_MENU_VGA_15KHZCS               : natural := 94;
-   subtype  C_MENU_MAPPER is natural range 26 downto 21;  -- Auto (first) .. Zemina
-   subtype  C_MENU_VOLUME is natural range 44 downto 34;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
-   subtype  c_menu_osm_scaling is natural range 108 downto 100;  -- menu lines " 50%" downto " 100%"
+   -- OPTM_ITEMS in config.vhd (CORE/m2m-rom/tests/pce_menu_check.py checks them against config.vhd).
+   constant C_MENU_OVERSCAN                  : natural := 5;
+   constant C_MENU_BORDER_BLACK              : natural := 6;
+   constant C_MENU_SPRITES                   : natural := 7;
+   constant C_MENU_RAW_RGB                   : natural := 8;
+   constant C_MENU_BOOST_NO                  : natural := 12;
+   constant C_MENU_BOOST_2X                  : natural := 13;
+   constant C_MENU_BOOST_4X                  : natural := 14;
+   constant C_MENU_ROM_SWAP                  : natural := 17;
+   constant C_MENU_FLIP_JOYS                 : natural := 18;
+   constant C_MENU_PAUSE                     : natural := 19;
+   constant C_MENU_VOLUME_100                : natural := 23;
+   constant C_MENU_STEREO_MIX_FULL           : natural := 38;
+   constant C_MENU_STEREO_MIX_WIDE           : natural := 39;
+   constant C_MENU_STEREO_MIX_NARROW         : natural := 40;
+   constant C_MENU_STEREO_MIX_MONO           : natural := 41;
+   constant C_MENU_HDMI_16_9_50              : natural := 50;
+   constant C_MENU_HDMI_16_9_60              : natural := 51;
+   constant C_MENU_HDMI_4_3_50               : natural := 52;
+   constant C_MENU_HDMI_5_4_50               : natural := 53;
+   constant C_MENU_HDMI_640_60               : natural := 54;
+   constant C_MENU_HDMI_720_5994             : natural := 55;
+   constant C_MENU_HDMI_800_60               : natural := 56;
+   constant C_MENU_HDMI_FF                   : natural := 58;
+   constant C_MENU_HDMI_DVI                  : natural := 59;
+   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 63;
+   constant C_MENU_HDMI_FLT_SHARP            : natural := 64;
+   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 65;
+   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 66;
+   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 67;
+   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 68;
+   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 69;
+   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 70;
+   constant C_MENU_VGA_STD                   : natural := 78;
+   constant C_MENU_VGA_15KHZHSVS             : natural := 82;
+   constant C_MENU_VGA_15KHZCS               : natural := 83;
+   subtype  C_MENU_VOLUME is natural range 33 downto 23;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
+   subtype  c_menu_osm_scaling is natural range 97 downto 89;  -- menu lines " 50%" downto " 100%"
 
-   -- Volume, Stereo Mix (applied in main.vhd), region and mapper: held like the menu
+   -- Volume, Stereo Mix (applied in main.vhd), Master Audio Boost: held like the menu
    signal   main_volume      : natural range 0 to 20 := 20;           -- 0 = 0% (mute) .. 20 = 100%, 5% each
    signal   main_stereo_mix  : std_logic_vector(1 downto 0) := "00";  -- 00 = Full Stereo .. 11 = Mono
-   signal   main_pal         : std_logic := '0';
-   signal   main_region_jp   : std_logic := '0';
-   signal   main_mapper      : std_logic_vector(3 downto 0) := x"0";  -- 0 = Auto, see sms_core.sv
+   signal   main_boost       : std_logic_vector(1 downto 0) := "00";  -- 00 = No, 01 = 2x, 10 = 4x
 
-   -- Cartridge loader (sms_load.vhd) and HDMI filter coefficients
+   -- HuCard loader (pce_load.vhd) and HDMI filter coefficients
    signal   qnice_vfilters_data : std_logic_vector(15 downto 0);
    signal   qnice_load_sel      : std_logic;
-   signal   qnice_load_dev      : natural range 0 to 2;
+   signal   qnice_load_dev      : natural range 0 to 1;
    signal   qnice_load_data     : std_logic_vector(15 downto 0);
    signal   qnice_load_wait     : std_logic;
    signal   main_download       : std_logic;
@@ -295,7 +293,6 @@ architecture synthesis of mega65_core is
    signal   main_dout           : std_logic_vector(7 downto 0);
    signal   main_wait           : std_logic;
    signal   main_eject          : std_logic;
-   signal   main_gg             : std_logic;
 
 begin
 
@@ -311,7 +308,7 @@ begin
    video_clk_o          <= sys_clk;
    video_rst_o          <= sys_rst;
 
-   -- The SMS core does not use the expansion port, the IEC bus nor the HyperRAM
+   -- The PC Engine core does not use the expansion port, the IEC bus nor the HyperRAM (P1)
    cart_ctrl_oe_o       <= '0';
    cart_addr_oe_o       <= '0';
    cart_data_oe_o       <= '0';
@@ -371,13 +368,12 @@ begin
          -- the menu pauses the core only if "Pause when menu open" is on
          pause_i                => main_pause_core_i and main_osm_control_i(C_MENU_PAUSE),
          video_retro15khz_i     => main_osm_control_i(C_MENU_VGA_15KHZHSVS) or main_osm_control_i(C_MENU_VGA_15KHZCS),
-         pal_i                  => main_pal,
-         region_jp_i            => main_region_jp,
-         fm_enable_i            => main_osm_control_i(C_MENU_FM),
-         border_i               => main_osm_control_i(C_MENU_BORDER),
-         sprites_all_i          => main_osm_control_i(C_MENU_SPRITES),
-         gg_full_i              => main_osm_control_i(C_MENU_GG_FULL),
-         mapper_i               => main_mapper,
+         overscan_i             => main_osm_control_i(C_MENU_OVERSCAN),
+         border_black_i         => main_osm_control_i(C_MENU_BORDER_BLACK),
+         sprites_extra_i        => main_osm_control_i(C_MENU_SPRITES),
+         raw_rgb_i              => main_osm_control_i(C_MENU_RAW_RGB),
+         audio_boost_i          => main_boost,
+         rom_swap_i             => main_osm_control_i(C_MENU_ROM_SWAP),
          kb_key_num_i           => main_kb_key_num_i,
          kb_key_pressed_n_i     => main_kb_key_pressed_n_i,
          joy_1_up_n_i           => main_joy_1_up_n_i,
@@ -415,17 +411,15 @@ begin
          audio_stereo_mix_i     => main_stereo_mix,
          ioctl_download_i       => main_download,
          ioctl_index_i          => main_index,
-         ioctl_file_ext_i       => main_file_ext,
          ioctl_wr_i             => main_wr,
          ioctl_addr_i           => main_addr,
          ioctl_dout_i           => main_dout,
          ioctl_wait_o           => main_wait,
-         eject_i                => main_eject,
-         gg_mode_o              => main_gg
+         eject_i                => main_eject
       ); -- main_inst
 
-   -- Cartridge loader: one CRT/ROM device per menu line (C_DEV_SMS_* in globals.vhd)
-   sms_load_inst : entity work.sms_load
+   -- HuCard loader: one CRT/ROM device per menu line (C_DEV_PCE_* in globals.vhd)
+   pce_load_inst : entity work.pce_load
       port map (
          qnice_clk_i     => qnice_clk_i,
          qnice_rst_i     => qnice_rst_i,
@@ -446,7 +440,7 @@ begin
          main_dout_o     => main_dout,
          main_wait_i     => main_wait,
          main_eject_o    => main_eject
-      ); -- sms_load_inst
+      ); -- pce_load_inst
 
    -- Menu selections in the core clock domain (main_osm_control_i is already synchronized):
    -- radio groups are held like the Shell holds them, one bit is always set
@@ -469,22 +463,13 @@ begin
             main_stereo_mix <= "00";
          end if;
 
-         if main_osm_control_i(C_MENU_REGION_EXPORT_PAL) = '1' then
-            main_pal       <= '1';
-            main_region_jp <= '0';
-         elsif main_osm_control_i(C_MENU_REGION_JAPAN_NTSC) = '1' then
-            main_pal       <= '0';
-            main_region_jp <= '1';
-         elsif main_osm_control_i(C_MENU_REGION_EXPORT_NTSC) = '1' then
-            main_pal       <= '0';
-            main_region_jp <= '0';
+         if main_osm_control_i(C_MENU_BOOST_2X) = '1' then
+            main_boost <= "01";
+         elsif main_osm_control_i(C_MENU_BOOST_4X) = '1' then
+            main_boost <= "10";
+         elsif main_osm_control_i(C_MENU_BOOST_NO) = '1' then
+            main_boost <= "00";
          end if;
-
-         for b in C_MENU_MAPPER'low to C_MENU_MAPPER'high loop
-            if main_osm_control_i(b) = '1' then
-               main_mapper <= std_logic_vector(to_unsigned(b - C_MENU_MAPPER'low, 4));
-            end if;
-         end loop;
       end if;
    end process menu_decode_proc;
 
@@ -522,11 +507,8 @@ begin
    -- Core specific devices (QNICE clock domain)
    ---------------------------------------------------------------------------------------------
 
-   qnice_load_sel <= '1' when qnice_dev_id_i = C_DEV_SMS_SMS or qnice_dev_id_i = C_DEV_SMS_GG or
-                              qnice_dev_id_i = C_DEV_SMS_SG else '0';
-   qnice_load_dev <= 1 when qnice_dev_id_i = C_DEV_SMS_GG else
-                     2 when qnice_dev_id_i = C_DEV_SMS_SG else
-                     0;
+   qnice_load_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_HUCARD or qnice_dev_id_i = C_DEV_PCE_SGX else '0';
+   qnice_load_dev <= 1 when qnice_dev_id_i = C_DEV_PCE_SGX else 0;
 
    qnice_dev_data_o <= qnice_load_data     when qnice_load_sel = '1' else
                        qnice_vfilters_data when qnice_dev_id_i = C_DEV_VFILTERS else

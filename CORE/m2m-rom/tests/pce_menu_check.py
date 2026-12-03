@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-Static check of the SMS menu and help screens (../../vhdl/config.vhd) and of the
+Static check of the PC Engine menu and help screens (../../vhdl/config.vhd) and of the
 menu line numbers that ../../vhdl/mega65.vhd uses (C_MENU_* and the subtypes).
 
   * OPTM_ITEMS and OPTM_GROUPS have OPTM_SIZE entries, one OPTM_G_START
   * every radio group has exactly one OPTM_G_STDSEL; every line fits OPTM_DX
-  * the main menu and every submenu fit OPTM_DY (the OSM: 32 x 24 characters)
-  * three OPTM_G_LOAD_ROM lines in the order of C_CRTROMS_MAN (globals.vhd)
+  * the main menu and every submenu fit OPTM_DY (the OSM: 32 x 28 characters)
+  * two OPTM_G_LOAD_ROM lines in the order of C_CRTROMS_MAN (globals.vhd)
   * each C_MENU_* constant points at the line with the expected text and group
-  * the help pages fit the OSM: at most 22 lines of 30 characters, no < or >
+  * the help pages fit the OSM: at most 26 lines of 30 characters, no < or >
     (the font draws them as arrows)
 
-Usage: python3 sms_menu_check.py   (ends with "RESULT: PASS")
+Usage: python3 pce_menu_check.py   (ends with "RESULT: PASS")
 done by Paolo Pisati in 2026 and licensed under GPL v3
 """
 import os
@@ -34,7 +34,7 @@ top = open(os.path.join(VHDL, "mega65.vhd")).read()
 glb = open(os.path.join(VHDL, "globals.vhd")).read()
 const = lambda name, src: int(re.search(r"constant\s+%s\s*:\s*\w+\s*:=\s*(\d+)" % name, src).group(1))
 size, dx, dy = const("OPTM_SIZE", cfg), const("OPTM_DX", cfg), const("OPTM_DY", cfg)
-body = cfg[cfg.index("constant OPTM_ITEMS"):cfg.index("constant OPTM_G_SMS")]
+body = cfg[cfg.index("constant OPTM_ITEMS"):cfg.index("constant OPTM_G_HUCARD")]
 items = [t[:-2] for t in re.findall(r'^\s*"((?:[^"\\]|\\n)*)"\s*[&;]', body, re.M)]
 gtxt = cfg[cfg.index("constant OPTM_GROUPS : OPTM_GTYPE := ("):cfg.index(") -- OPTM_GROUPS") if ") -- OPTM_GROUPS" in cfg else cfg.index("); -- OPTM_GROUPS")]
 groups = [g.strip().rstrip(",").strip() for g in re.findall(r"^\s*(OPTM_G_[^-\n]*?)\s*(?:--.*)?$", gtxt, re.M)]
@@ -73,14 +73,13 @@ for i, g in enumerate(groups):
         n = visible(i + 1)
         check(n <= dy, f"submenu '{items[i].strip()}': {n} lines, OPTM_DY {dy}")
 loads = [items[i].strip() for i, g in enumerate(groups) if "OPTM_G_LOAD_ROM" in g]
-check(loads == ["Master System:%s", "Game Gear:%s", "SG-1000:%s"], f"CRT/ROM lines in order: {loads}")
+check(loads == ["HuCard:%s", "SuperGrafx:%s"], f"CRT/ROM lines in order: {loads}")
 man = re.search(r"C_CRTROMS_MAN\s*:\s*crtrom_buf_array\s*:=\s*\((.*?)\);", glb, re.S)
-check(man is not None and re.findall(r"C_DEV_SMS_\w+", man.group(1)) == ["C_DEV_SMS_SMS", "C_DEV_SMS_GG", "C_DEV_SMS_SG"],
-      "C_CRTROMS_MAN: SMS, GG, SG (the order of the menu lines)")
+check(man is not None and re.findall(r"C_DEV_PCE_\w+", man.group(1)) == ["C_DEV_PCE_HUCARD", "C_DEV_PCE_SGX"],
+      "C_CRTROMS_MAN: HuCard, SuperGrafx (the order of the menu lines)")
 # C_MENU_* -> expected text
-EXP = {"REGION_EXPORT_NTSC": "Export NTSC 60 Hz", "REGION_EXPORT_PAL": "Export PAL 50 Hz",
-       "REGION_JAPAN_NTSC": "Japan NTSC 60 Hz", "FM": "FM sound", "BORDER": "Border", "GG_FULL": "GG: Full frame",
-       "SPRITES": "Sprites: No limit", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
+EXP = {"OVERSCAN": "Overscan visible", "BORDER_BLACK": "Border: Black", "SPRITES": "Sprites: No limit",
+       "RAW_RGB": "Colors: Raw RGB", "BOOST_NO": "No", "BOOST_2X": "2x", "BOOST_4X": "4x", "ROM_SWAP": "ROM Data Swap", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
        "VOLUME_100": "100%", "STEREO_MIX_FULL": "Full Stereo", "STEREO_MIX_WIDE": "Wide Stereo",
        "STEREO_MIX_NARROW": "Narrow Stereo", "STEREO_MIX_MONO": "Mono", "HDMI_16_9_50": "16:9 720p 50 Hz",
        "HDMI_16_9_60": "16:9 720p 60 Hz", "HDMI_4_3_50": "4:3  576p 50 Hz", "HDMI_5_4_50": "5:4  576p 50 Hz",
@@ -95,20 +94,26 @@ check(set(found) == set(EXP), "mega65.vhd: the expected C_MENU_* constants")
 for n, t in sorted(EXP.items()):
     i = found.get(n, -1)
     check(0 <= i < size and items[i].strip() == t, f"C_MENU_{n} = {i}: '{t}'")
-SUB = {"C_MENU_MAPPER": ("OPTM_G_MAPPER", "Auto"), "C_MENU_VOLUME": ("OPTM_G_VOLUME", "100%"),
+SUB = {"C_MENU_VOLUME": ("OPTM_G_VOLUME", "100%"),
        "c_menu_osm_scaling": ("OPTM_G_OSM_MODE", "100%")}
 for n, (g, first) in sorted(SUB.items()):
     m = re.search(r"subtype\s+%s is natural range (\d+) downto (\d+);" % n, top)
     idx = [i for i, x in enumerate(groups) if x.split("+")[0].strip() == g]
     check(m is not None and (int(m.group(2)), int(m.group(1))) == (min(idx), max(idx)) and items[min(idx)].strip() == first,
           f"{n}: the {len(idx)} lines of {g}, '{first}' first")
+# the Master Audio Boost radio group: No, 2x, 4x in this order (mega65.vhd decodes them one by one)
+bidx = [i for i, x in enumerate(groups) if x.split("+")[0].strip() == "OPTM_G_BOOST"]
+check([found.get(n) for n in ("BOOST_NO", "BOOST_2X", "BOOST_4X")] == bidx, f"C_MENU_BOOST_*: the lines {bidx} of OPTM_G_BOOST")
+# the OPTM_ITEMS string is read through a 4K window: below 4096 characters
+olen = sum(len(t) + 2 for t in items)
+check(olen < 4096, f"OPTM_ITEMS: {olen} characters (below 4096)")
 # help pages
 for name in ["HELP_1", "HELP_2"]:
     m = re.search(r"constant %s : string :=(.*?);\n" % name, cfg, re.S)
     txt = "".join(re.findall(r'"((?:[^"\\]|\\n)*)"', m.group(1))).replace("\\n", "\n").replace("\" & CORE_VERSION & \"", "P1")
-    txt = txt.replace("SMS for MEGA65 ", "SMS for MEGA65 P1", 1) if "CORE_VERSION" in m.group(1) else txt
+    txt = txt.replace("PC Engine for MEGA65 ", "PC Engine for MEGA65 P1", 1) if "CORE_VERSION" in m.group(1) else txt
     lines = txt.split("\n")
-    check(len(lines) <= 22 and max(len(l) for l in lines) <= 30 and "<" not in txt and ">" not in txt,
-          f"{name}: {len(lines)} lines (max 22), {max(len(l) for l in lines)} columns (max 30), no < >")
+    check(len(lines) <= 26 and max(len(l) for l in lines) <= 30 and "<" not in txt and ">" not in txt,
+          f"{name}: {len(lines)} lines (max 26), {max(len(l) for l in lines)} columns (max 30), no < >")
 print("RESULT: PASS" if not ERR else f"RESULT: FAIL ({len(ERR)})")
 sys.exit(1 if ERR else 0)

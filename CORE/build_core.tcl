@@ -1,14 +1,14 @@
-# Headless (batch-mode) build of an MSX-MEGA65 core .xpr project.
+# Headless (batch-mode) build of a PCE-MEGA65 core .xpr project.
 #
 # Runs a clean synthesis + implementation + write_bitstream, so the resulting
 # CORE-R<rev>.runs/impl_1/mega65_r<rev>.bit is ready for bit2core / coretool
 # (see make_release.py). The pre-synth TCL hook (m2m-rom/synth_pre.tcl)
 # rebuilds the QNICE Shell firmware automatically before synthesis.
 #
-# Usage (run with cwd = MSX-MEGA65/CORE so the .xpr relative paths resolve):
+# Usage (run with cwd = PCE-MEGA65/CORE so the .xpr relative paths resolve):
 #   vivado -mode batch -source build_core.tcl -tclargs <xpr> <synth_run> <impl_run> [jobs]
 #
-# Prefer the wrapper run_vivado_r6.sh (or ~/builds/msx/build.sh for a named build).
+# Prefer the wrapper run_vivado_r6.sh (or ~/builds/pce/build.sh for a named build).
 
 set xpr        [lindex $argv 0]
 set synth_run  [lindex $argv 1]

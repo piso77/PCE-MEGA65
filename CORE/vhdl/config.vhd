@@ -4,7 +4,7 @@
 -- Configuration data for the Shell
 --
 -- based on VIC20MEGA65 by MJoergen and sy2002 in 2023
--- based on SMS_MiSTer by the MiSTer development team (MiSTer-devel/SMS_MiSTer)
+-- based on TurboGrafx16_MiSTer by the MiSTer development team (MiSTer-devel/TurboGrafx16_MiSTer)
 -- port done by Paolo Pisati <p.pisati@gmail.com> in 2026 and licensed under GPL v3
 ----------------------------------------------------------------------------------
 
@@ -82,39 +82,41 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- never meets the file of an older stage.
 constant CORE_VERSION : string := "P1";
 
--- The OSM of this core is 32 x 24 characters (VGA_DX x VGA_DY in globals.vhd): a help page has at most
--- 22 lines of 30 characters inside the frame.
+-- The OSM of this core is 32 x 28 characters (VGA_DX x VGA_DY in globals.vhd): a help page has at most
+-- 26 lines of 30 characters inside the frame.
 constant SCR_WELCOME : string :=
 
-   "\n SMS for MEGA65 " & CORE_VERSION & "\n\n" &
+   "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
    " Powered by MiSTer2MEGA65\n\n" &
    " Press Space to continue.";
 
 constant HELP_1 : string :=
 
-   "\n SMS for MEGA65 " & CORE_VERSION & "\n" &
+   "\n PC Engine for MEGA65 " & CORE_VERSION & "\n" &
    " Powered by MiSTer2MEGA65\n\n" &
 
-   " MiSTer SMS core: Master\n" &
-   " System, Game Gear, SG-1000\n\n" &
+   " MiSTer TurboGrafx16 core:\n" &
+   " PC Engine and SuperGrafx\n" &
+   " HuCards (no CD-ROM yet)\n\n" &
 
-   " Load a cartridge with the\n" &
-   " menu: .sms .gg .sg files up\n" &
-   " to 512 KB. Space on a loaded\n" &
-   " cartridge ejects it.\n\n" &
+   " Load a HuCard with the menu:\n" &
+   " .pce .bin, SuperGrafx .sgx,\n" &
+   " up to 512 KB. Space on a\n" &
+   " loaded HuCard ejects it.\n\n" &
 
-   " Keys of joystick 1:\n" &
+   " Keys of pad 1:\n" &
    "  Cursor keys: D-pad\n" &
-   "  Z: button 1, X: button 2\n" &
-   "  Return: Pause (GG: Start)\n" &
-   "  F3: the Reset button\n\n" &
+   "  X: button I, Z: button II\n" &
+   "  Space: Select, Return: Run\n" &
+   " Joystick port 1: D-pad, fire\n" &
+   " is button I.\n\n" &
 
    " Cursor right: more (1 of 2)\n" &
    " Space closes the help.";
 
 constant HELP_2 : string :=
 
-   "\n SMS for MEGA65 " & CORE_VERSION & "\n\n" &
+   "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
 
    " When browsing the menu:\n\n" &
 
@@ -125,7 +127,7 @@ constant HELP_2 : string :=
    " System reset:\n\n" &
 
    " Press reset shortly to reset\n" &
-   " just the SMS core; hold it\n" &
+   " just the PC Engine; hold it\n" &
    " longer than 1.5 s to reset\n" &
    " the MEGA65.\n\n" &
 
@@ -167,8 +169,8 @@ constant SEL_CFG_FILE      : std_logic_vector(15 downto 0) := x"0101";
 
 -- START YOUR CONFIGURATION BELOW THIS LINE
 
-constant DIR_START         : string := "/sms";
-constant CFG_FILE          : string := "/sms/smsmega65-" & CORE_VERSION & ".cfg";
+constant DIR_START         : string := "/pce";
+constant CFG_FILE          : string := "/pce/pcemega65-" & CORE_VERSION & ".cfg";
 
 --------------------------------------------------------------------------------------------------------------------
 -- General configuration settings: Reset, Pause, OSD behavior, Ascal, etc. (Selector 0x0110)
@@ -247,7 +249,7 @@ constant SEL_CORENAME      : std_logic_vector(15 downto 0) := x"0200";
 
 -- Currently this is only used in the debug console. Use the welcome screen and the
 -- help system to display the name and version of your core to the end user
-constant CORENAME          : string := "SMS for MEGA65 " & CORE_VERSION;
+constant CORENAME          : string := "PC Engine for MEGA65 " & CORE_VERSION;
 
 --------------------------------------------------------------------------------------------------------------------
 -- "Help" menu / Options menu  (Selectors 0x0300 .. 0x0312): DO NOT TOUCH
@@ -313,7 +315,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 114;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 103;  -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -321,39 +323,28 @@ constant OPTM_SIZE         : natural := 114;  -- amount of items including empty
 -- Net size of the Options menu on the screen in characters (excluding the frame, which is hardcoded to two characters)
 -- Without submenus: Use OPTM_SIZE as height, otherwise count how large the actually visible main menu is.
 constant OPTM_DX           : natural := 24;
-constant OPTM_DY           : natural := 22;  -- the main menu: 22 lines (24 lines of the OSM minus the frame)
+constant OPTM_DY           : natural := 21;  -- the main menu: 21 lines (the Volume submenu has 17)
 
 constant OPTM_ITEMS        : string :=
 
-   " SMS for MEGA65\n"            &
+   " PC Engine for MEGA65\n"      &
    "\n"                           &
-   " Master System:%s\n"          &  -- cartridge *.sms (CRT/ROM 0); Space ejects
-   " Game Gear:%s\n"              &  -- cartridge *.gg (CRT/ROM 1); Space ejects
-   " SG-1000:%s\n"                &  -- cartridge *.sg (CRT/ROM 2); Space ejects
+   " HuCard:%s\n"                 &  -- HuCard *.pce *.bin (CRT/ROM 0); Space ejects
+   " SuperGrafx:%s\n"             &  -- SuperGrafx HuCard *.sgx (CRT/ROM 1); Space ejects
    "\n"                           &
-   " Region: %s\n"                &  -- Region submenu
-   " Region and TV System\n"      &
+   " Overscan visible\n"          &  -- 242 lines instead of 231 (upstream "Overscan")
+   " Border: Black\n"             &  -- upstream "Border Color: Black"
+   " Sprites: No limit\n"         &  -- upstream "Sprites per line: Extra" (no flicker)
+   " Colors: Raw RGB\n"           &  -- upstream "Colors: Raw RGB" instead of the original palette
+   " Audio Boost: %s\n"           &  -- Master Audio Boost submenu
+   " Master Audio Boost\n"        &
    "\n"                           &
-   " Export NTSC 60 Hz\n"         &
-   " Export PAL 50 Hz\n"          &
-   " Japan NTSC 60 Hz\n"          &
-   "\n"                           &
-   " Back to main menu\n"         &
-   " FM sound\n"                  &  -- YM2413 FM sound (VM2413) of the Master System; the Game Gear has none
-   " Border\n"                    &  -- SMS: the border around the picture
-   " GG: Full frame\n"            &  -- Game Gear: the whole VDP frame, not the 160 x 144 window
-   " Sprites: No limit\n"         &  -- more than 8 sprites per line (no flicker)
-   " Mapper: %s\n"                &  -- Mapper submenu
-   " Cartridge Mapper\n"          &
-   "\n"                           &
-   " Auto\n"                      &
-   " Sega\n"                      &
-   " Codemasters\n"               &
-   " Dahjee type A\n"             &
-   " None (linear)\n"             &
-   " Zemina (Korean)\n"           &
+   " No\n"                        &
+   " 2x\n"                        &
+   " 4x\n"                        &
    "\n"                           &
    " Back to main menu\n"         &
+   " ROM Data Swap\n"             &  -- bit-reversed HuCard dumps (upstream "ROM Data Swap")
    " Flip joystick ports\n"       &
    " Pause when menu open\n"      &  -- with OPTM_PAUSE
    " Volume: %s\n"                &  -- Volume submenu
@@ -387,7 +378,7 @@ constant OPTM_ITEMS        : string :=
    " HDMI Display Mode\n"         &
    "\n"                           &
    " 16:9 720p 50 Hz\n"           &
-   " 16:9 720p 60 Hz\n"           &  -- the SMS is a 60 Hz machine (NTSC)
+   " 16:9 720p 60 Hz\n"           &  -- the PC Engine is a 60 Hz machine (NTSC)
    " 4:3  576p 50 Hz\n"           &
    " 5:4  576p 50 Hz\n"           &
    " 4:3  480p 60 Hz\n"           &
@@ -440,15 +431,14 @@ constant OPTM_ITEMS        : string :=
    " About & Help\n"              &
    " Close Menu\n"               ;
 
-constant OPTM_G_SMS         : integer := 1;  -- used in CORE/m2m-rom/m2m-rom.asm (as SMS_OPTM_G_*)
-constant OPTM_G_GG          : integer := 2;
-constant OPTM_G_SG          : integer := 3;
-constant OPTM_G_REGION      : integer := 4;
-constant OPTM_G_FM          : integer := 5;
-constant OPTM_G_BORDER      : integer := 6;
-constant OPTM_G_GG_FULL     : integer := 7;
-constant OPTM_G_SPRITES     : integer := 8;
-constant OPTM_G_MAPPER      : integer := 9;
+constant OPTM_G_HUCARD      : integer := 1;  -- used in CORE/m2m-rom/m2m-rom.asm (as PCE_OPTM_G_*)
+constant OPTM_G_SGX         : integer := 2;
+constant OPTM_G_OVERSCAN    : integer := 3;
+constant OPTM_G_BORDER      : integer := 4;
+constant OPTM_G_SPRITES     : integer := 5;
+constant OPTM_G_RAW_RGB     : integer := 6;
+constant OPTM_G_BOOST       : integer := 7;
+constant OPTM_G_ROM_SWAP    : integer := 8;
 constant OPTM_G_FLIP_JOYS   : integer := 10;
 constant OPTM_G_PAUSE       : integer := 11;
 constant OPTM_G_HDMI_MODES  : integer := 16;
@@ -478,35 +468,24 @@ end function OPTM_DEP2;
 type OPTM_GTYPE is array (0 to OPTM_SIZE - 1) of integer range 0 to 2**OPTM_GTC- 1;
 
 constant OPTM_GROUPS : OPTM_GTYPE := (
-   OPTM_G_HEADLINE,                                               -- SMS for MEGA65
+   OPTM_G_HEADLINE,                                               -- PC Engine for MEGA65
    OPTM_G_LINE,                                                   -- 
-   OPTM_G_SMS + OPTM_G_LOAD_ROM + OPTM_G_START,                   -- Master System:%s
-   OPTM_G_GG + OPTM_G_LOAD_ROM,                                   -- Game Gear:%s
-   OPTM_G_SG + OPTM_G_LOAD_ROM,                                   -- SG-1000:%s
+   OPTM_G_HUCARD + OPTM_G_LOAD_ROM + OPTM_G_START,                -- HuCard:%s
+   OPTM_G_SGX + OPTM_G_LOAD_ROM,                                  -- SuperGrafx:%s
    OPTM_G_LINE,                                                   -- 
-   OPTM_G_SUBMENU,                                                -- Region: %s
-   OPTM_G_HEADLINE,                                               -- Region and TV System
-   OPTM_G_LINE,                                                   -- 
-   OPTM_G_REGION + OPTM_G_STDSEL,                                 -- Export NTSC 60 Hz
-   OPTM_G_REGION,                                                 -- Export PAL 50 Hz
-   OPTM_G_REGION,                                                 -- Japan NTSC 60 Hz
-   OPTM_G_LINE,                                                   -- 
-   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
-   OPTM_G_FM + OPTM_G_SINGLESEL + OPTM_G_STDSEL,                  -- FM sound
-   OPTM_G_BORDER + OPTM_G_SINGLESEL,                              -- Border
-   OPTM_G_GG_FULL + OPTM_G_SINGLESEL,                             -- GG: Full frame
+   OPTM_G_OVERSCAN + OPTM_G_SINGLESEL,                            -- Overscan visible
+   OPTM_G_BORDER + OPTM_G_SINGLESEL,                              -- Border: Black
    OPTM_G_SPRITES + OPTM_G_SINGLESEL,                             -- Sprites: No limit
-   OPTM_G_SUBMENU,                                                -- Mapper: %s
-   OPTM_G_HEADLINE,                                               -- Cartridge Mapper
+   OPTM_G_RAW_RGB + OPTM_G_SINGLESEL,                             -- Colors: Raw RGB
+   OPTM_G_SUBMENU,                                                -- Audio Boost: %s
+   OPTM_G_HEADLINE,                                               -- Master Audio Boost
    OPTM_G_LINE,                                                   -- 
-   OPTM_G_MAPPER + OPTM_G_STDSEL,                                 -- Auto
-   OPTM_G_MAPPER,                                                 -- Sega
-   OPTM_G_MAPPER,                                                 -- Codemasters
-   OPTM_G_MAPPER,                                                 -- Dahjee type A
-   OPTM_G_MAPPER,                                                 -- None (linear)
-   OPTM_G_MAPPER,                                                 -- Zemina (Korean)
+   OPTM_G_BOOST + OPTM_G_STDSEL,                                  -- No
+   OPTM_G_BOOST,                                                  -- 2x
+   OPTM_G_BOOST,                                                  -- 4x
    OPTM_G_LINE,                                                   -- 
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
+   OPTM_G_ROM_SWAP + OPTM_G_SINGLESEL,                            -- ROM Data Swap
    OPTM_G_FLIP_JOYS + OPTM_G_SINGLESEL,                           -- Flip joystick ports
    OPTM_G_PAUSE + OPTM_G_SINGLESEL + OPTM_G_STDSEL,               -- Pause when menu open
    OPTM_G_SUBMENU,                                                -- Volume: %s

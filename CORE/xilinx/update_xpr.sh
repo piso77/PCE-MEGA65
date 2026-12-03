@@ -1,6 +1,7 @@
 #!/bin/bash
-# update_xpr.sh: put the sources of the SMS core (CORE/sim/core_files.sh: SMS_MiSTer, rtl/,
-# xilinx/) into CORE-R6.xpr, replacing the ones that are there. Run it after a change of
+# update_xpr.sh: put the sources of the PC Engine core (CORE/sim/core_files.sh:
+# TurboGrafx16_MiSTer, rtl/, xilinx/) into CORE-R6.xpr, replacing the ones that are there. The
+# framework files of the list (M2M/...) are in the project already. Run it after a change of
 # core_files.sh. Needs Vivado (source of the settings: $VIVADO_SETTINGS).
 set -e
 X=$(cd "$(dirname "$0")" && pwd)
@@ -8,9 +9,9 @@ CORE=$(dirname "$X")
 VIVADO_SETTINGS=${VIVADO_SETTINGS:-/opt/amd/2025.2/Vivado/settings64.sh}
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-"$CORE/sim/core_files.sh" > "$TMP/all.txt"
+"$CORE/sim/core_files.sh" | grep -v "/M2M/" > "$TMP/all.txt"
 for k in sv v vhdl vhdl93; do awk -v k=$k '$1 == k {print $2}' "$TMP/all.txt" > "$TMP/$k.txt"; done
-echo "$CORE/vhdl/sms_load.vhd" >> "$TMP/vhdl.txt"
+echo "$CORE/vhdl/pce_load.vhd" >> "$TMP/vhdl.txt"
 source "$VIVADO_SETTINGS" > /dev/null
 cd "$CORE"
 vivado -mode batch -nojournal -nolog -notrace -source "$X/update_xpr.tcl" \

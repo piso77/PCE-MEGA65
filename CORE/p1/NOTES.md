@@ -10,8 +10,116 @@ P1. Nothing pushed anywhere.
   - fde9a9d Vivado fixes of the P0 study and the generic CD_UNIT (0 = no CD unit)
   - 602a3f3 generic CHEATS (0 = no cheat engine, SuperGrafx kept), the CD unit as a component
     (a build without it needs none of the rtl/cd files)
-- Work in progress (milestone 1): CORE/rtl/pce_core.sv (the core without the MiSTer framework,
-  HuCard ROM in 512 KB of BRAM), CORE/vhdl/clk.vhd (42.954545 MHz), pce_load.vhd (two loader
-  devices), globals.vhd; the other glue files are still the SMS-MEGA65 copies they start from.
-- Note: 602a3f3 and the first globals.vhd edit came from a twin of this fork in a duplicate
-  resumed session (2026-12-03 07:53-07:56); both are kept.
+  - 8892cd7 the CD unit instance label CDU (the label CD hid the component cd: xvhdl error)
+  - PSG_COMMIT psg.vhd for simulation: the channel record split by the process that writes
+    it (one record signal written by three processes: by the VHDL driver rule every field had
+    three drivers and resolved to 'U', the PSG gave a constant), initial values 0 for the
+    channel registers (AL and the waveform RAM have no reset: a channel never written had a
+    'U' volume and played its loudest negative level). Synthesis assigns per field and starts
+    the flip-flops at 0, so the hardware is the same.
+  - Note: 602a3f3 and the first globals.vhd edit came from a twin of this fork in a duplicate
+    resumed session (2026-12-03 07:53-07:56); both are kept.
+- CORE/rtl/pce_core.sv: the core without the MiSTer framework (from TurboGrafx16.sv and the
+  study's pce_p0_top.sv): pce_top with LITE 0, CD_UNIT 0, CHEATS 0; HuCard ROM in 512 KB of
+  BRAM (two 256K x 8 halves, loaded as words like hps_io WIDE, the 512 byte header skipped
+  as upstream: by the odd 512 bytes of the size), SuperGrafx by the loader index (1),
+  Populous detection, ROM Data Swap; backup RAM 2 KB in BRAM (not saved); pad 1; the
+  palette, color_mix, the PSG low-pass (IIR_filter of the framework, reset by the core
+  reset), the mixer and the Master Audio Boost compressor of upstream. No HuCard: the ROM
+  reads FFh, the VCE keeps the video timing. Eject: the HuCard is forgotten and the core
+  restarts.
+- CORE/xilinx/dpram_xil.vhd: the dpram entity of the core for Xilinx (true dual port, write
+  first); the .mif files are opened as ../../TurboGrafx16_MiSTer/rtl/<name> (the synthesis
+  run directory and CORE/sim/work are both two levels below CORE).
+- CORE/vhdl: clk.vhd (945 MHz VCO, /22 = 42.954545 MHz, the clk_sys of MiSTer), globals.vhd
+  (two CRT/ROM devices, OSM 512 x 448), main.vhd (keyboard and joystick to pad 1, video and
+  the OSM clock enable, stereo mix and volume), pce_load.vhd (from sms_load.vhd: two devices,
+  xpm_cdc_handshake per byte), mega65.vhd, config.vhd (menu, help), video_filters.vhd.
+- CORE/m2m-rom: m2m-rom.asm (from SMS P1: FILTER_FILES .PCE/.BIN and .SGX, PREP_LOAD_IMAGE up
+  to 512 KB or exactly 512 KB + 512, UNLOAD_CRTROM, PREP_START, LOAD_HDMI_FILTER),
+  make_rom.sh, shortcuts_pce.asm (no shortcuts). Shell ROM 19062 / 28672 words, string ROM
+  8175 / 16384. MENU_HEAP_SIZE 2176 (peak 1780: 103 items, 1112 characters, 7 submenus, 2
+  CRT/ROMs), HEAP_SIZE 28032.
+- Vivado: CORE-R6.xpr (from SMS-MEGA65, sources by xilinx/update_xpr.sh from
+  sim/core_files.sh), CORE.xdc (main_clk on CLKOUT1), ~/builds/pce/build.sh (from the SMS one;
+  re-roll with ~/builds/msx/reroll.tcl; writes sd/pce next to the bitstream).
+- Tests:
+  - CORE/sim/testcard: our own test HuCard (testcard.s, ca65 --cpu huc6280 from
+    mega65-tools/cc65; make_card.py: 512 KB, a copy with a 512 byte header, a mutant with
+    one byte of bank 37 changed).
+  - CORE/sim/tb_core.sv + run_core.sh: the core alone (ioctl download), or with FULLPATH=1
+    pce_load.vhd + main.vhd (QNICE bus like the Shell, keyboard scan, joystick port 1).
+  - CORE/m2m-rom/tests/pce_callbacks_test.py (QNICE emulator, mutants),
+    pce_menu_check.py (static check of the menu, the C_MENU_* numbers and the help pages).
+
+## xsim results
+
+RESULTS_TABLE
+
+What the test HuCard checks, each with a status block on the screen: the CPU (BCD and binary
+ADC/SBC and flags, SXY/SAX/SAY, CLA/CLX/CLY, SMB/RMB, BBR/BBS, TSB/TRB, TST, SET, BSR), the
+block moves (TII, TDD, TIN, TIA, TAI), the CPU speed (loop count of one frame at 7.16 MHz
+against 1.79 MHz: ratio 3..5), work RAM, ROM banks 1-63 through MPR2 (4 bytes each), VRAM to
+VRAM DMA with its end interrupt, VBL and raster (RCR) interrupts, timer interrupts (380..560
+in 4 frames), the VCE palette (write and read back), the second VDC (SuperGrafx: own VRAM),
+the pad (all 8 inputs), the PSG (440 Hz square on channel 0). The bench checks the screen
+(every status block, the title text, the background, the 16 x 16 sprite), the tone (swing,
+31 crossings in 2 frames = 440 Hz, centered on 0), presses all 8 pad inputs, and the full path
+also the load over the QNICE bus and Space = eject.
+
+QNICE instructions per Shell callback (pce_callbacks_test.py, emulator instruction counter, call
+setup included): PREP_START 24 (LOAD_HDMI_FILTER stubbed), PREP_LOAD_IMAGE 22-26, FILTER_FILES
+13 for a folder, 117 for GAME.PCE, 203 for GAME.BIN (two extension checks), 193 for a hidden
+8.3 name, 233 for a 24 character name, UNLOAD_CRTROM 22 (stubbed). The file browser calls
+FILTER_FILES once per directory entry: about 0.1 ms per entry at most.
+
+Speed of the loader: 524288 bytes with 7821691 QNICE wait cycles, about 15 per byte (the
+handshake of xpm_cdc_handshake per byte, as in SMS P1).
+
+## R6 build
+
+BUILD_SECTION
+
+## Decisions to review
+
+1. Repo name PCE-MEGA65, core name "PC Engine for MEGA65", SD folder /pce, settings file
+   /pce/pcemega65-P1.cfg.
+2. HuCards only. Left out in P1: the CD unit (P4), the Arcade Card, the MB128 backup memory,
+   cheats (CHEATS = 0), the Turbo Tap (multitap), 6-button pads, mouse, pachinko, XE-1AP.
+3. The HuCard ROM in 512 KB of block RAM (no SDRAM before MSX P2 has proven it on hardware):
+   files up to 512 KB, or exactly 512 KB + the 512 byte header of a copier. Street Fighter II
+   (2.5 MB, its own mapper) needs P2.
+4. Two load lines like the two load entries of the MiSTer core: "HuCard" (*.pce, *.bin) and
+   "SuperGrafx" (*.sgx).
+5. Backup RAM (2 KB at page F7, always on without the CD unit, as upstream) in BRAM, not saved
+   to the SD card (P2).
+6. Pad 1 only: cursor keys = D-pad, X = I, Z = II, Space = Select, Return = Run; joystick
+   port 1 = D-pad, fire = I (one fire button); port 2 through "Flip joystick ports".
+7. Pause when the menu is open holds the CPU (CPU_PAUSE_EN) and mutes the audio; the video keeps
+   running.
+8. Video on clk_sys (42.95 MHz; upstream: CLK_VIDEO = 2 x clk_sys), pixel enable = VIDEO_CE_FS.
+   OSM raster 512 x 448 (32 x 28 characters): the overlay counts every 4th clock (15 kHz) or
+   every 2nd (scandoubled), 540 columns per line in every dot clock mode.
+9. Menu (21 lines): HuCard, SuperGrafx, Overscan visible, Border: Black, Sprites: No limit,
+   Colors: Raw RGB, Audio Boost (No / 2x / 4x), ROM Data Swap, Flip joystick ports, Pause when
+   menu open, Volume (10% steps) with Stereo Mix, HDMI, VGA, OSM, About & Help. Defaults as
+   upstream (overscan hidden: 231 lines, original border and colors, 16 sprites per line, no
+   boost), Pause when menu open on, HDMI 720p 60 Hz, Scanlines filter.
+10. Space on a loaded HuCard line ejects it: the core restarts without a HuCard (ROM reads FFh),
+    only the background color is left.
+11. The PSG low-pass filter gets the core reset (upstream leaves it open).
+
+## Open issues
+
+- License: the machine HDL of the MiSTer core (HUC6280, huc6260, huc6270, huc6202, psg,
+  pce_top) carries no license statement, and FPGAPCE says "All rights reserved". Everything
+  stays local until that is cleared.
+- R3 build (P1 is R6 only).
+- No backup RAM saving, no CD-ROM, no Arcade Card, no Street Fighter II mapper (SDRAM, P2).
+- Joysticks: one fire button (I); II, Select and Run only from the keyboard. No multitap.
+- psg.vhd LFO: the study's width fix (xor "10000", "intent assumed") still needs a check
+  against MiSTer with a game that uses the LFO.
+
+## Hardware test list (P1, build BUILD_NAME)
+
+HW_SECTION

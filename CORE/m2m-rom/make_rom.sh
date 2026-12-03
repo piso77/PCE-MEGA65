@@ -21,7 +21,7 @@ if [ ! -f ../../M2M/QNICE/assembler/qasm ]; then
 fi;
 
 ##############################################################################
-# SMS specific: Generate osm_const.asm
+# PCE specific: Generate osm_const.asm
 ##############################################################################
 
 
@@ -32,22 +32,22 @@ fi;
     echo "; ../vhdl/mega65.vhd and in ../vhdl/config.vhd"
     echo ""
     echo "; -----------------------------------------------------------------"
-    echo "; SMS specific OSM item constants"
+    echo "; PCE specific OSM item constants"
     echo "; -----------------------------------------------------------------"
     echo ""
 } > osm_const.asm
 
-awk '/constant C_MENU_/ {gsub("C_MENU_", "SMS_OSM_"); gsub(";", ""); printf("%-27s .EQU %s\n", $2, $6)}' ../vhdl/mega65.vhd >> osm_const.asm
+awk '/constant C_MENU_/ {gsub("C_MENU_", "PCE_OSM_"); gsub(";", ""); printf("%-27s .EQU %s\n", $2, $6)}' ../vhdl/mega65.vhd >> osm_const.asm
 
 {
     echo ""
     echo "; -----------------------------------------------------------------"
-    echo "; SMS specific menu group items"
+    echo "; PCE specific menu group items"
     echo "; -----------------------------------------------------------------"
     echo ""
 } >> osm_const.asm
 
-awk '/constant OPTM_G_/ && !/16#/ {gsub("OPTM_G_", "SMS_OPTM_G_"); gsub(";", ""); printf("%-27s .EQU %s\n", $2, $6)}' ../vhdl/config.vhd >> osm_const.asm
+awk '/constant OPTM_G_/ && !/16#/ {gsub("OPTM_G_", "PCE_OPTM_G_"); gsub(";", ""); printf("%-27s .EQU %s\n", $2, $6)}' ../vhdl/config.vhd >> osm_const.asm
 
 ##############################################################################
 # M2M framework: Generate globals.asm
@@ -128,7 +128,7 @@ print_file_handles "HNDL_VD_FILES" "HANDLE_VD_FILE" $vdrives_max
 print_file_handles "HNDL_RM_FILES" "HANDLE_RM_FILE" $crtrom_man_max
 
 ##############################################################################
-# SMS specific (as in C16-MEGA65 V2.1): Generate ../vhdl/video_filters.rom (from C64MEGA65)
+# PCE specific (as in C16-MEGA65 V2.1): Generate ../vhdl/video_filters.rom (from C64MEGA65)
 #
 # The core-only polyphase coefficient blobs used to be #included into the Shell
 # ROM, where 3 x 256 words of pure data ate into the 28672-word budget even
@@ -145,7 +145,7 @@ print_file_handles "HNDL_RM_FILES" "HANDLE_RM_FILE" $crtrom_man_max
 # they have to stay in the Shell ROM as long as the framework is untouched.
 #
 # Slot order is the contract with HDMI_FLT_TABLE in m2m-rom.asm - do not
-# reorder without changing the SMS_FLT_* constants there.
+# reorder without changing the PCE_FLT_* constants there.
 ##############################################################################
 
 VFILTER_ROM=../vhdl/video_filters.rom

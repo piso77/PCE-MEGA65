@@ -447,7 +447,8 @@ IIR_filter #(
 	.stereo    (1)
 ) psg_filter (
 	.clk       (clk_sys),
-	.reset     (1'b0),
+	.reset     (core_reset),         // upstream: open (0); the reset clears the filter state, so that
+	                                 // the simulation starts at 0 like the FPGA does (no X forever)
 	.ce        (psg_ce),
 	.sample_ce (1'b1),
 	.cx(40'd0), .cx0(8'd0), .cx1(8'd0), .cx2(8'd0), .cy0(24'd0), .cy1(24'd0), .cy2(24'd0),
