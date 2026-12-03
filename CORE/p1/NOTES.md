@@ -11,12 +11,16 @@ P1. Nothing pushed anywhere.
   - 602a3f3 generic CHEATS (0 = no cheat engine, SuperGrafx kept), the CD unit as a component
     (a build without it needs none of the rtl/cd files)
   - 8892cd7 the CD unit instance label CDU (the label CD hid the component cd: xvhdl error)
-  - PSG_COMMIT psg.vhd for simulation: the channel record split by the process that writes
+  - 58ab534 psg.vhd for simulation: the channel record split by the process that writes
     it (one record signal written by three processes: by the VHDL driver rule every field had
     three drivers and resolved to 'U', the PSG gave a constant), initial values 0 for the
     channel registers (AL and the waveform RAM have no reset: a channel never written had a
     'U' volume and played its loudest negative level). Synthesis assigns per field and starts
     the flip-flops at 0, so the hardware is the same.
+  - 472067b entity ALU of the HuC6280 renamed HUC6280_ALU: QNICE has an entity alu, in one
+    Vivado library one replaced the other and HUC6280_CPU became a black box (the first R6
+    build stopped in opt_design). xilinx/check_units.py now fails a build on any design unit
+    name used twice (update_xpr.sh and ~/builds/pce/build.sh run it).
   - Note: 602a3f3 and the first globals.vhd edit came from a twin of this fork in a duplicate
     resumed session (2026-12-03 07:53-07:56); both are kept.
 - CORE/rtl/pce_core.sv: the core without the MiSTer framework (from TurboGrafx16.sv and the
@@ -54,7 +58,23 @@ P1. Nothing pushed anywhere.
 
 ## xsim results
 
-RESULTS_TABLE
+| Run | HuCard | What it shows | Result |
+|---|---|---|---|
+| core (`./run_core.sh all`) | testcard.pce, 512 KB, ioctl download like hps_io | 13 status rows, title, background, sprite; the 440 Hz tone centered on 0; all 8 pad inputs | 22 checks, PASS |
+| full path (`FULLPATH=1`) | testcard.pce over the QNICE bus -> pce_load -> main, keyboard scan | as core, plus the load handshake and Space = eject (the picture is gone) | 25 checks, PASS |
+| header (`+cart=../work/testcard/testcard_hdr.pce`) | 512 KB + a 512 byte header | the header is skipped | 22 checks, PASS |
+| mutant (`+cart=../work/testcard/testcard_bad.pce +bad=1`) | one byte of bank 37 changed | the bench must see ROM BANKS red and "TEST FAILED" | 22 checks, PASS |
+| SuperGrafx (`+sgx=1`) | testcard.pce on the SuperGrafx line | the second VDC: SUPERGRAFX green | 22 checks, PASS |
+| menu (`m2m-rom/tests/pce_menu_check.py`) | | config.vhd arrays in lockstep, the C_MENU_* numbers of mega65.vhd, the help pages | 63 checks, PASS |
+| Shell callbacks (`m2m-rom/tests/pce_callbacks_test.py`) | | FILTER_FILES, PREP_LOAD_IMAGE (sizes up to 4 GB-1), UNLOAD_CRTROM, PREP_START; 16 mutants of m2m-rom.asm | 75 checks, PASS, all 16 mutants caught |
+
+Wall time on nasone: a core run about 4 minutes, the full path 10.5 minutes (623 s), the
+Shell test 28 s.
+
+Audio levels (core output, no Audio Boost): the PSG gives channel 0 at full volume as +-5461
+(+-1398101 / 256 from voltab.mif: one sixth of the range, room for six channels), the low-pass
+filter +-5186, the core output +-1620 (the HuCard mix of upstream: (PSG + PSG / 4) / 4, the
+rest is room for CD-DA and ADPCM). Audio Boost 2x / 4x raises it.
 
 What the test HuCard checks, each with a status block on the screen: the CPU (BCD and binary
 ADC/SBC and flags, SXY/SAX/SAY, CLA/CLX/CLY, SMB/RMB, BBR/BBS, TSB/TRB, TST, SET, BSR), the
