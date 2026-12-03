@@ -1,0 +1,6 @@
+[submodule "M2M/QNICE"]
+	path = M2M/QNICE
+	url = https://github.com/sy2002/QNICE-FPGA
+[submodule "CORE/TurboGrafx16_MiSTer"]
+	path = CORE/TurboGrafx16_MiSTer
+	url = https://github.com/MiSTer-devel/TurboGrafx16_MiSTer
