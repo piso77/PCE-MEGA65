@@ -98,7 +98,36 @@ handshake of xpm_cdc_handshake per byte, as in SMS P1).
 
 ## R6 build
 
-BUILD_SECTION
+`main-83754243` (commit 8375424; ~/builds/pce/main-83754243, 14 minutes from synthesis to
+bitstream). Met timing on the first pass, no re-roll.
+
+| LUT | FF | BRAM tiles | DSP | WNS | WHS |
+|---|---|---|---|---|---|
+| 28,601 (21.4 %) | 24,379 (9.1 %) | 277.5 (76.0 %) | 66 (8.9 %) | +0.301 | +0.052 |
+
+- Per clock (WNS / WHS): clk +2.470 / +0.114, hdmi_clk +2.597 / +0.060, hr_clk +1.962 /
+  +0.066, hr_rwds +0.387 / +0.226, main_clk (clk_sys 42.95 MHz) +4.035 / +0.052, qnice_clk
+  +0.615 / +0.092. The worst path overall is the HyperRAM read of the framework
+  (hr_rwds -> hr_clk +0.301); between clk_sys and the others at least +6.8.
+- By instance (synthesis): pce_core 13,940 LUT / 11,759 FF / 180 RAMB36 + 8 RAMB18; in it
+  VDC0 5,176 LUT, VDC1 (SuperGrafx) 5,418, CPU 2,060 (of it PSG 1,099), VCE 133; the
+  framework 15,345 LUT, 84 RAMB36 + 18 RAMB18, 56 DSP.
+- Block RAM: the HuCard ROM 128 RAMB36 (512 KB); pce_top 51 RAMB36 + 7 RAMB18 (the VRAM of
+  both VDCs, work RAM 32 KB for the SuperGrafx, the PSG volume table 3, VCE and VDC
+  tables); backup RAM and the rest of pce_core 1 + 1; the framework 84 + 18. 87.5 tiles
+  are left: enough for the 2 KB backup RAM saving, not for a bigger ROM.
+- The study's estimate for HuCard with the ROM in BRAM (29-34k LUT, 250-285 BRAM, ~75 DSP)
+  holds: 28.6k, 277.5, 66.
+- Warnings: 3 critical warnings in synthesis, all Synth 8-5550 (explicit don't-care in the
+  HuC6280 microcode table, as in the study), 0 in implementation. Synth 8-3848 (no driver)
+  10 and 8-7071 (port unconnected) 4, all in the framework (ascal, the keyboard JTAG
+  outputs of the top level, video_freezer, scandoubler), as in the other M2M cores;
+  8-11241 and 8-3391 none; sv_vhdl_defaults.sh OK; check_units.py: 123 units, none twice.
+- psg.vhd before (8892cd7) and after (58ab534), synthesized alone out of context at 42.95 MHz:
+  identical (1098 LUT, 1559 FF, 120 F7 muxes, 3 BRAM tiles, every primitive count the same,
+  WNS +19.302). The simulation fix costs nothing in the FPGA.
+- The first build, main-0842cc8a (commit 0842cc8), stopped in opt_design (ALU black box,
+  see 472067b); its directory is kept for reference.
 
 ## Decisions to review
 
@@ -140,14 +169,14 @@ BUILD_SECTION
 - psg.vhd LFO: the study's width fix (xor "10000", "intent assumed") still needs a check
   against MiSTer with a game that uses the LFO.
 
-## Hardware test list (P1, build BUILD_NAME)
+## Hardware test list (P1, build main-83754243)
 
 Setup (the SD card in before loading the core; `sd/pce` holds the settings file
 pcemega65-P1.cfg, 103 bytes of FFh, and test/testcard.pce, testcard_hdr.pce, testcard.sgx):
 
 ```
-scp -r 'nasone:builds/pce/BUILD_NAME/sd/pce' /tmp/ && mkdir -p /media/flag/MEGA65FDISK/pce && cp -r /tmp/pce/* /media/flag/MEGA65FDISK/pce/
-scp 'nasone:builds/pce/BUILD_NAME/pce-BUILD_NAME-r6.bit' /tmp/ && m65 -q /tmp/pce-BUILD_NAME-r6.bit
+scp -r 'nasone:builds/pce/main-83754243/sd/pce' /tmp/ && mkdir -p /media/flag/MEGA65FDISK/pce && cp -r /tmp/pce/* /media/flag/MEGA65FDISK/pce/
+scp 'nasone:builds/pce/main-83754243/pce-main-83754243-r6.bit' /tmp/ && m65 -q /tmp/pce-main-83754243-r6.bit
 ```
 
 1. **Start:** the core starts without a HuCard (an empty screen, no hang). Help opens the menu
