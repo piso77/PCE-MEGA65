@@ -420,13 +420,13 @@ localparam       comp_b2 = comp_x2 * comp_a2;
 
 function [15:0] compr;
 	input [15:0] inp;
-	input        strong;
+	input        boost4;
 	reg   [15:0] v, v1, v2;
 	begin
 		v  = inp[15] ? (~inp) + 1'd1 : inp;
 		v1 = (v < comp_x1[15:0]) ? (v * comp_a1) : (((v - comp_x1[15:0])/comp_f1) + comp_b1[15:0]);
 		v2 = (v < comp_x2[15:0]) ? (v * comp_a2) : (((v - comp_x2[15:0])/comp_f2) + comp_b2[15:0]);
-		v  = strong ? v2 : v1;
+		v  = boost4 ? v2 : v1;
 		compr = inp[15] ? ~(v-1'd1) : v;
 	end
 endfunction

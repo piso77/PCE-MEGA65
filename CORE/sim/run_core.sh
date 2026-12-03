@@ -1,11 +1,14 @@
 #!/bin/bash
-# xsim bench of sms_core alone (tb_core.sv): ioctl download, then the screen checks of the
-# test cartridge. Work directory CORE/sim/work (the core opens rtl/mboot.mif there).
+# xsim bench of pce_core alone (tb_core.sv): ioctl download, then the screen, audio and pad
+# checks of the test HuCard (testcard/testcard.s, built into work/testcard by compile).
+# Work directory CORE/sim/work (dpram_xil.vhd opens the .mif files two levels up from there).
 #
 #   ./run_core.sh [compile|run|all] [xsim plusargs ...]
-#   ./run_core.sh run +cart=testcart.gg +gg=1 +frames=gg
-#   FULLPATH=1 ./run_core.sh all +cart=../work/testcart.sms   (sms_load.vhd + main.vhd, QNICE
-#                 bus like the Shell; own work directory work_full)
+#   ./run_core.sh run +cart=testcard/testcard_hdr.pce +frames=hdr
+#   ./run_core.sh run +sgx=1 +frames=sgx              (loaded as SuperGrafx HuCard)
+#   ./run_core.sh run +cart=testcard/testcard_bad.pce +bad=1 +frames=bad   (mutant)
+#   FULLPATH=1 ./run_core.sh all +cart=../work/testcard/testcard.pce  (pce_load.vhd + main.vhd,
+#                 QNICE bus like the Shell; own work directory work_full)
 set -e
 SIM=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-$SIM/work${FULLPATH:+_full}}
@@ -15,10 +18,10 @@ VIVADO_SETTINGS=${VIVADO_SETTINGS:-/opt/amd/2025.2/Vivado/settings64.sh}
 MODE=${1:-all}; shift || true
 source "$VIVADO_SETTINGS" > /dev/null
 mkdir -p "$WORK/rtl"; cd "$WORK"
-cp "$SIM/../SMS_MiSTer/rtl/mboot.mif" "$SIM/../SMS_MiSTer/rtl/nvram_ff.mif" rtl/
 ulimit -v 8000000
 
 if [ "$MODE" = compile ] || [ "$MODE" = all ]; then
+    OUT="$SIM/work/testcard" "$SIM/testcard/build.sh" > testcard_build.log 2>&1 || { tail -20 testcard_build.log; exit 1; }
     "$SIM/core_files.sh" > core_files.txt
     awk '$1=="sv" {print $2}' core_files.txt > sv_files.txt
     echo "$SIM/tb_core.sv" >> sv_files.txt
@@ -27,12 +30,14 @@ if [ "$MODE" = compile ] || [ "$MODE" = all ]; then
     awk '$1=="vhdl" {print $2}' core_files.txt > vhdl_files.txt
     awk '$1=="vhdl93" {print $2}' core_files.txt > vhdl93_files.txt
     nice xvhdl --relax $(cat vhdl93_files.txt) > xvhdl93.log 2>&1 || { grep -E "ERROR" xvhdl93.log | head -20; exit 1; }
-    nice xvhdl --2008 --relax $(cat vhdl_files.txt) > xvhdl.log 2>&1 || { grep -E "ERROR" xvhdl.log | head -20; exit 1; }
+    if [ -s vhdl_files.txt ]; then
+        nice xvhdl --2008 --relax $(cat vhdl_files.txt) > xvhdl.log 2>&1 || { grep -E "ERROR" xvhdl.log | head -20; exit 1; }
+    fi
     nice xvlog --relax $(cat v_files.txt) > xvlog_v.log 2>&1 || { grep -E "ERROR" xvlog_v.log | head -20; exit 1; }
     if [ -n "$FULLPATH" ]; then
         nice xvhdl --2008 --relax "$M2M/QNICE/vhdl/tools.vhd" "$M2M/vhdl/controllers/HDMI/types_pkg.vhd" \
             "$M2M/vhdl/av_pipeline/video_modes_pkg.vhd" "$M2M/vhdl/QNICE/qnice_globals.vhd" \
-            "$CORE/vhdl/globals.vhd" "$CORE/vhdl/sms_load.vhd" "$CORE/vhdl/main.vhd" \
+            "$CORE/vhdl/globals.vhd" "$CORE/vhdl/pce_load.vhd" "$CORE/vhdl/main.vhd" \
             > xvhdl_full.log 2>&1 || { grep -E "ERROR" xvhdl_full.log | head -20; exit 1; }
         DEF="-d FULLPATH"
     fi
