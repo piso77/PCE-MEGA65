@@ -843,6 +843,13 @@ task automatic finish_run();
 		errors = errors + 1;
 		$display("ERROR: the controller lost CPU cycles (clkref edges)");
 	end
+	// a ROM read never waits: an own slot (download word, overdue refresh) starts only when the
+	// CPU made no cycle for a while, and a clkref in its hold takes the chip as a CPU slot
+	checks = checks + 1;
+	if (rom_waited != 0 || rom_cycles == 0) begin
+		errors = errors + 1;
+		$display("ERROR: %0d of %0d ROM reads of the CPU waited for the SDRAM", rom_waited, rom_cycles);
+	end
 `endif
 	if (errors == 0) vname = "PASS"; else vname = "FAIL";
 	$display("RESULT: %0d checks, %0d errors: %s", checks, errors, vname);

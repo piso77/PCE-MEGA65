@@ -54,7 +54,7 @@ module pce_core
 	input         ioctl_wr,
 	input  [24:0] ioctl_addr,
 	input   [7:0] ioctl_dout,
-	output reg    ioctl_wait = 1'b0,
+	output        ioctl_wait,
 	input         eject,            // one clock: forget the HuCard
 
 	// video: 24-bit color, active high syncs and blanks
@@ -99,6 +99,10 @@ wire        core_reset;
 reg   [7:0] lo_byte = 8'd0;
 reg  [15:0] word_in = 16'd0;
 reg         rom_wr = 1'b0;          // toggles: a word for the SDRAM (we_req)
+// ioctl_wait from a register of its own, not an output reg: xsim gives the VHDL port of main.vhd
+// no value until a Verilog output reg first changes (its initializer makes no event), so
+// pce_load.vhd saw X and waited forever after the first byte; the hardware is the same
+reg         ioctl_wait_r = 1'b0;
 wire        rom_wrack;              // the SDRAM controller's we_ack (clk_ram)
 wire [15:0] romwr_d;
 reg  [23:0] romwr_a = 24'd0;
@@ -285,7 +289,7 @@ always @(posedge clk_sys) begin
 		else begin
 			word_in    <= {ioctl_dout, lo_byte};
 			rom_wr     <= ~rom_wr;
-			ioctl_wait <= 1'b1;
+			ioctl_wait_r <= 1'b1;
 		end
 	end
 
@@ -293,8 +297,8 @@ always @(posedge clk_sys) begin
 		romwr_a  <= 24'd0;
 		populous <= 2'b11;
 		sgx      <= ioctl_index[0];
-	end else if (ioctl_wait && rom_wr == rom_wrack) begin
-		ioctl_wait <= 1'b0;
+	end else if (ioctl_wait_r && rom_wr == rom_wrack) begin
+		ioctl_wait_r <= 1'b0;
 		if ((romwr_a[23:4] == 'h212) || (romwr_a[23:4] == 'h1f2)) begin
 			case (romwr_a[3:0])
 				 6: if (romwr_d != 'h4F50) populous[romwr_a[13]] <= 1'b0;
@@ -340,6 +344,8 @@ sdram #(.CLK_DDIO(0), .DQ_CLK(1)) rom_sdram
 );
 
 assign rom_data = ~card_loaded ? 8'hFF : rom_dout;
+
+assign ioctl_wait = ioctl_wait_r;
 
 //////////////////////////////////////////////////////////////////////////////
 // Backup RAM: 2 KB at page F7 (not saved in P1)

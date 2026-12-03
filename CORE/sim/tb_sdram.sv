@@ -18,8 +18,10 @@
 // later): a cycle every 6 (7.16 MHz) or 24 (1.79 MHz) clk_sys, speed changes, VDC stalls (CPU_RDY
 // low: the cycles go on inside, but without CE and clkref), pauses (WAIT_N low), resets. A cycle
 // is a ROM read (rd = ROM_RD and clkref), a byte write as the CD RAM does (we), or has no SDRAM
-// access. The CPU takes the read data at the start of its next cycle from rom_do, dout taken into
-// clk_sys as pce_core.sv does.
+// access. The CPU takes the read data at the start of its next cycle from rom_do: dout taken into
+// clk_sys on every edge, as HUC6280.vhd does with its CPU_DI register (pce_core.sv gives dout to
+// ROM_DO directly, as upstream: one more clk_sys register there gives the CPU the data of the read
+// before, which the whole-core bench caught).
 // Downloads (the CPU in reset, as in the core): words with the we_req / we_ack toggle, back to
 // back (the next word on the clk_sys edge that sees the ack) or with gaps.
 // Checks: every read against a reference memory and never X; the chip model (protocol, timing,
@@ -216,7 +218,7 @@ logic        cpu_ce = 1'b0, cpu_rdy = 1'b1;
 logic        rom_rd = 1'b0, ram_wr = 1'b0;
 logic [24:0] cpu_a = '0;
 logic  [7:0] cpu_d = '0;
-logic  [7:0] rom_do = 8'hFF;         // pce_core.sv: dout taken into clk_sys
+logic  [7:0] rom_do = 8'hFF;         // HUC6280.vhd CPU_DI: dout taken into clk_sys
 // the download (pce_core.sv: romwr_a / romwr_d / rom_wr)
 bit          dl_on = 0;
 logic [24:0] dl_a = '0;

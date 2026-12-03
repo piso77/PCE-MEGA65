@@ -29,7 +29,7 @@ MUTANTS=(
 "sf2_bank_bits_swapped|pce_top.vhd@@rombank <= CPU_A(1 downto 0);@@rombank <= CPU_A(0) & CPU_A(1);|+cart=$TC/sf2card.pce|the SF2 bank register takes A1 and A0 swapped"
 "header_not_skipped|pce_core.sv@@rom_rdaddr + (romwr_a[9] ? 22'h200 : 22'h0)@@rom_rdaddr|+cart=$TC/testcard_hdr.pce|the 512-byte header is not skipped"
 "rom_data_registered|pce_core.sv@@assign rom_data = ~card_loaded ? 8'hFF : rom_dout;@@reg [7:0] rom_q_m = 8'hFF; always @(posedge clk_sys) rom_q_m <= rom_dout; assign rom_data = ~card_loaded ? 8'hFF : rom_q_m;|+cart=$TC/testcard.pce|a clk_sys register between the controller and the CPU (the integration bug found in P2)"
-"no_back_pressure|pce_core.sv@@			ioctl_wait <= 1'b1;@@			ioctl_wait <= 1'b0;|+cart=$TC/testcard.pce|ioctl_wait never holds the loader"
+"no_back_pressure|pce_core.sv@@			ioctl_wait_r <= 1'b1;@@			ioctl_wait_r <= 1'b0;|+cart=$TC/testcard.pce|ioctl_wait never holds the loader"
 )
 
 src_of() {   # the path of a source file of the core by its name
