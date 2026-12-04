@@ -7,6 +7,8 @@ menu line numbers that ../../vhdl/mega65.vhd uses (C_MENU_* and the subtypes).
   * every radio group has exactly one OPTM_G_STDSEL; every line fits OPTM_DX
   * the main menu and every submenu fit OPTM_DY (the OSM: 32 x 28 characters)
   * two OPTM_G_LOAD_ROM lines in the order of C_CRTROMS_MAN (globals.vhd)
+  * P2B: one OPTM_G_MOUNT_DRV line (the backup RAM file) for C_VDNUM = 1 (globals.vhd), and
+    it fits OPTM_DX with OPTM_S_MOUNT and OPTM_S_SAVING
   * each C_MENU_* constant points at the line with the expected text and group
   * the help pages fit the OSM: at most 26 lines of 30 characters, no < or >
     (the font draws them as arrows)
@@ -47,7 +49,7 @@ radio = {}
 for g in groups:
     parts = [p.strip() for p in g.split("+")]
     own = [p for p in parts if p in gid]
-    if own and "OPTM_G_SINGLESEL" not in parts and "OPTM_G_LOAD_ROM" not in parts and "OPTM_G_HELP" not in parts:
+    if own and not {"OPTM_G_SINGLESEL", "OPTM_G_LOAD_ROM", "OPTM_G_MOUNT_DRV", "OPTM_G_HELP"} & set(parts):
         radio.setdefault(own[0], []).append("OPTM_G_STDSEL" in parts)
 for n, sel in sorted(radio.items()):
     check(sum(sel) == 1, f"radio group {n}: {len(sel)} items, one default")
@@ -77,9 +79,18 @@ check(loads == ["HuCard:%s", "SuperGrafx:%s"], f"CRT/ROM lines in order: {loads}
 man = re.search(r"C_CRTROMS_MAN\s*:\s*crtrom_buf_array\s*:=\s*\((.*?)\);", glb, re.S)
 check(man is not None and re.findall(r"C_DEV_PCE_\w+", man.group(1)) == ["C_DEV_PCE_HUCARD", "C_DEV_PCE_SGX"],
       "C_CRTROMS_MAN: HuCard, SuperGrafx (the order of the menu lines)")
+# P2B: the backup RAM file is the only virtual drive
+mounts = [items[i].strip() for i, g in enumerate(groups) if "OPTM_G_MOUNT_DRV" in g]
+check(mounts == ["Backup RAM:%s"], f"OPTM_G_MOUNT_DRV lines: {mounts}")
+check(const("C_VDNUM", glb) == len(mounts), f"C_VDNUM = {const('C_VDNUM', glb)}: one drive per mount line")
+sstr = lambda name: re.search(r'constant %s\s*:\s*string := "([^"]*)"' % name, cfg).group(1)
+for n in ("OPTM_S_MOUNT", "OPTM_S_SAVING"):
+    w = len(" Backup RAM:" + sstr(n))
+    check(w <= dx, f"' Backup RAM:' + {n} '{sstr(n)}': {w} characters, OPTM_DX {dx}")
 # C_MENU_* -> expected text
 EXP = {"OVERSCAN": "Overscan visible", "BORDER_BLACK": "Border: Black", "SPRITES": "Sprites: No limit",
-       "RAW_RGB": "Colors: Raw RGB", "BOOST_NO": "No", "BOOST_2X": "2x", "BOOST_4X": "4x", "ROM_SWAP": "ROM Data Swap", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
+       "RAW_RGB": "Colors: Raw RGB", "BOOST_NO": "No", "BOOST_2X": "2x", "BOOST_4X": "4x", "ROM_SWAP": "ROM Data Swap",
+       "SIX_BUTTON": "6-button pad", "TURBOTAP": "Turbo Tap", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
        "VOLUME_100": "100%", "STEREO_MIX_FULL": "Full Stereo", "STEREO_MIX_WIDE": "Wide Stereo",
        "STEREO_MIX_NARROW": "Narrow Stereo", "STEREO_MIX_MONO": "Mono", "HDMI_16_9_50": "16:9 720p 50 Hz",
        "HDMI_16_9_60": "16:9 720p 60 Hz", "HDMI_4_3_50": "4:3  576p 50 Hz", "HDMI_5_4_50": "5:4  576p 50 Hz",
@@ -107,11 +118,16 @@ check([found.get(n) for n in ("BOOST_NO", "BOOST_2X", "BOOST_4X")] == bidx, f"C_
 # the OPTM_ITEMS string is read through a 4K window: below 4096 characters
 olen = sum(len(t) + 2 for t in items)
 check(olen < 4096, f"OPTM_ITEMS: {olen} characters (below 4096)")
-# help pages
-for name in ["HELP_1", "HELP_2"]:
+# help pages (P2B: three; the WHS array names all of them)
+ver = re.search(r'constant CORE_VERSION : string := "([^"]*)";', cfg).group(1)
+hnames = re.findall(r"constant (HELP_\d+) : string :=", cfg)
+check(hnames == ["HELP_1", "HELP_2", "HELP_3"] and const("WHS_MAX_PAGES", cfg) == 3
+      and re.search(r"page_count\s*=> 3,", cfg) is not None, f"help pages {hnames}, WHS_MAX_PAGES 3, page_count 3")
+for k, name in enumerate(hnames):
     m = re.search(r"constant %s : string :=(.*?);\n" % name, cfg, re.S)
-    txt = "".join(re.findall(r'"((?:[^"\\]|\\n)*)"', m.group(1))).replace("\\n", "\n").replace("\" & CORE_VERSION & \"", "P1")
-    txt = txt.replace("PC Engine for MEGA65 ", "PC Engine for MEGA65 P1", 1) if "CORE_VERSION" in m.group(1) else txt
+    txt = "".join(re.findall(r'"((?:[^"\\]|\\n)*)"', m.group(1))).replace("\\n", "\n")
+    txt = txt.replace("PC Engine for MEGA65 ", "PC Engine for MEGA65 " + ver, 1) if "CORE_VERSION" in m.group(1) else txt
+    check(f"({k + 1} of {len(hnames)})" in txt, f"{name}: page counter ({k + 1} of {len(hnames)})")
     lines = txt.split("\n")
     check(len(lines) <= 26 and max(len(l) for l in lines) <= 30 and "<" not in txt and ">" not in txt,
           f"{name}: {len(lines)} lines (max 26), {max(len(l) for l in lines)} columns (max 30), no < >")

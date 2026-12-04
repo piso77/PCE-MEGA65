@@ -46,7 +46,7 @@ constant WHS_RECORDS   : natural := 2;
 
 -- define the maximum amount of pages per WHS array element: between 1 and 256
 -- (this is necessary because Vivado does not support unconstrained arrays in a record)
-constant WHS_MAX_PAGES : natural := 2;
+constant WHS_MAX_PAGES : natural := 3;
 
  -- !!! DO NOT TOUCH !!!
 constant SEL_WHS           : std_logic_vector(15 downto 0) := x"1000";
@@ -77,10 +77,10 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- window contains the amount of pages, so each zero-terminated string can be up to 4095 bytes = 4094 characters long.
 
 -- Single source of truth for the core version: used by SCR_WELCOME, HELP_1,
--- HELP_2, CORENAME and CFG_FILE below. Development stages are named P<n> until
--- the first release; the settings file carries the stage, so a new menu layout
--- never meets the file of an older stage.
-constant CORE_VERSION : string := "P2";
+-- HELP_2, HELP_3, CORENAME and CFG_FILE below. Development stages are named P<n>
+-- until the first release; the settings file carries the stage, so a new menu
+-- layout never meets the file of an older stage.
+constant CORE_VERSION : string := "P2B";
 
 -- The OSM of this core is 32 x 28 characters (VGA_DX x VGA_DY in globals.vhd): a help page has at most
 -- 26 lines of 30 characters inside the frame.
@@ -108,13 +108,38 @@ constant HELP_1 : string :=
    "  Cursor keys: D-pad\n" &
    "  X: button I, Z: button II\n" &
    "  Space: Select, Return: Run\n" &
-   " Joystick port 1: D-pad, fire\n" &
-   " is button I.\n\n" &
+   "  C A S D: buttons III-VI\n" &
+   "  (menu: 6-button pad)\n" &
+   " Joystick port 1: pad 1,\n" &
+   " port 2: pad 2 (Turbo Tap).\n" &
+   " Fire is button I.\n\n" &
 
-   " Cursor right: more (1 of 2)\n" &
+   " Cursor right: more (1 of 3)\n" &
    " Space closes the help.";
 
 constant HELP_2 : string :=
+
+   "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
+
+   " Backup RAM (2 KB, for all\n" &
+   " HuCards): saved into the\n" &
+   " file /pce/bram.sav, if it\n" &
+   " exists at the start, or\n" &
+   " into a 2 KB .sav file that\n" &
+   " you pick in the menu: this\n" &
+   " restarts the PC Engine.\n\n" &
+
+   " Drive LED yellow: saving.\n" &
+   " Wait until it is off before\n" &
+   " you switch off the MEGA65.\n\n" &
+
+   " Space on the menu line\n" &
+   " stops the saving.\n\n" &
+
+   " Cursor left/right (2 of 3)\n" &
+   " Space closes the help.";
+
+constant HELP_3 : string :=
 
    "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
 
@@ -131,11 +156,11 @@ constant HELP_2 : string :=
    " longer than 1.5 s to reset\n" &
    " the MEGA65.\n\n" &
 
-   " Cursor left: back (2 of 2)\n" &
+   " Cursor left: back (3 of 3)\n" &
    " Space closes the help.";
 
 -- Concatenate all your Welcome and Help screens into one large string, so that during synthesis one large string ROM can be build.
-constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2;
+constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3;
 
 -- The WHS array needs the start address of each page. As a best practice: Just define some constants, that you can name for example
 -- just like you named the string constants and then add _START. Use the 'length attribute of VHDL to add up all previous strings
@@ -144,19 +169,20 @@ constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2;
 constant SCR_WELCOME_START : natural := 0;
 constant HELP_1_START      : natural := SCR_WELCOME'length;
 constant HELP_2_START      : natural := HELP_1_START + HELP_1'length;
+constant HELP_3_START      : natural := HELP_2_START + HELP_2'length;
 
 -- Fill the WHS array with page start addresses and the length of each page.
 -- Make sure that array element 0 is always your Welcome page. If you don't use a welcome page, fill everything with zeros.
 constant WHS : WHS_RECORD_ARRAY_TYPE := (
    --- Welcome Screen
    (page_count    => 1,
-    page_start    => (SCR_WELCOME_START,  0),
-    page_length   => (SCR_WELCOME'length, 0)),
+    page_start    => (SCR_WELCOME_START,  0, 0),
+    page_length   => (SCR_WELCOME'length, 0, 0)),
 
    --- Help pages
-   (page_count    => 2,
-    page_start    => (HELP_1_START,  HELP_2_START),
-    page_length   => (HELP_1'length, HELP_2'length))
+   (page_count    => 3,
+    page_start    => (HELP_1_START,  HELP_2_START,  HELP_3_START),
+    page_length   => (HELP_1'length, HELP_2'length, HELP_3'length))
 );
 
 --------------------------------------------------------------------------------------------------------------------
@@ -306,7 +332,7 @@ constant OPTM_GTC          : natural := 30;                -- Amount of signific
 --------------------------------------------------------------------------------------------------------------------
 
 -- Strings with which %s will be replaced in case the menu item is of type OPTM_G_MOUNT_DRV
-constant OPTM_S_MOUNT      : string := "<Mount Drive>";     -- no disk image mounted, yet
+constant OPTM_S_MOUNT      : string := "<Not saved>";       -- P2B: no backup RAM file mounted (the only drive)
 constant OPTM_S_CRTROM     : string := "<Load>";            -- no ROM/CRT loaded, yet
 constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal write cache is dirty and not yet written back to the SD card
 
@@ -315,7 +341,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 103;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 106;  -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -323,7 +349,7 @@ constant OPTM_SIZE         : natural := 103;  -- amount of items including empty
 -- Net size of the Options menu on the screen in characters (excluding the frame, which is hardcoded to two characters)
 -- Without submenus: Use OPTM_SIZE as height, otherwise count how large the actually visible main menu is.
 constant OPTM_DX           : natural := 24;
-constant OPTM_DY           : natural := 21;  -- the main menu: 21 lines (the Volume submenu has 17)
+constant OPTM_DY           : natural := 24;  -- the main menu: 24 lines (the Volume submenu has 17)
 
 constant OPTM_ITEMS        : string :=
 
@@ -331,6 +357,7 @@ constant OPTM_ITEMS        : string :=
    "\n"                           &
    " HuCard:%s\n"                 &  -- HuCard *.pce *.bin (CRT/ROM 0); Space ejects
    " SuperGrafx:%s\n"             &  -- SuperGrafx HuCard *.sgx (CRT/ROM 1); Space ejects
+   " Backup RAM:%s\n"             &  -- P2B: the backup RAM file *.sav (drive 0); Space stops saving
    "\n"                           &
    " Overscan visible\n"          &  -- 242 lines instead of 231 (upstream "Overscan")
    " Border: Black\n"             &  -- upstream "Border Color: Black"
@@ -345,6 +372,8 @@ constant OPTM_ITEMS        : string :=
    "\n"                           &
    " Back to main menu\n"         &
    " ROM Data Swap\n"             &  -- bit-reversed HuCard dumps (upstream "ROM Data Swap")
+   " 6-button pad\n"              &  -- P2B: Avenue Pad 6 protocol (upstream "Controller: 6 Buttons")
+   " Turbo Tap\n"                 &  -- P2B: pad 2 = joystick port 2 (upstream "Turbo Tap")
    " Flip joystick ports\n"       &
    " Pause when menu open\n"      &  -- with OPTM_PAUSE
    " Volume: %s\n"                &  -- Volume submenu
@@ -439,8 +468,11 @@ constant OPTM_G_SPRITES     : integer := 5;
 constant OPTM_G_RAW_RGB     : integer := 6;
 constant OPTM_G_BOOST       : integer := 7;
 constant OPTM_G_ROM_SWAP    : integer := 8;
+constant OPTM_G_BRAM        : integer := 9;   -- P2B: the backup RAM file (drive 0)
 constant OPTM_G_FLIP_JOYS   : integer := 10;
 constant OPTM_G_PAUSE       : integer := 11;
+constant OPTM_G_SIX_BUTTON  : integer := 12;  -- P2B
+constant OPTM_G_TURBOTAP    : integer := 13;  -- P2B
 constant OPTM_G_HDMI_MODES  : integer := 16;
 constant OPTM_G_HDMI_FF     : integer := 17;
 constant OPTM_G_HDMI_DVI    : integer := 18;
@@ -472,6 +504,7 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_LINE,                                                   -- 
    OPTM_G_HUCARD + OPTM_G_LOAD_ROM + OPTM_G_START,                -- HuCard:%s
    OPTM_G_SGX + OPTM_G_LOAD_ROM,                                  -- SuperGrafx:%s
+   OPTM_G_BRAM + OPTM_G_MOUNT_DRV,                                -- Backup RAM:%s
    OPTM_G_LINE,                                                   -- 
    OPTM_G_OVERSCAN + OPTM_G_SINGLESEL,                            -- Overscan visible
    OPTM_G_BORDER + OPTM_G_SINGLESEL,                              -- Border: Black
@@ -486,6 +519,8 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_LINE,                                                   -- 
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
    OPTM_G_ROM_SWAP + OPTM_G_SINGLESEL,                            -- ROM Data Swap
+   OPTM_G_SIX_BUTTON + OPTM_G_SINGLESEL,                          -- 6-button pad
+   OPTM_G_TURBOTAP + OPTM_G_SINGLESEL,                            -- Turbo Tap
    OPTM_G_FLIP_JOYS + OPTM_G_SINGLESEL,                           -- Flip joystick ports
    OPTM_G_PAUSE + OPTM_G_SINGLESEL + OPTM_G_STDSEL,               -- Pause when menu open
    OPTM_G_SUBMENU,                                                -- Volume: %s

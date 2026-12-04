@@ -1,10 +1,30 @@
-; testcard.s: test HuCard of the xsim bench (PC Engine for MEGA65, P1, P2)
+; testcard.s: test HuCard of the xsim bench (PC Engine for MEGA65, P1, P2, P2B)
 ;
 ; Bank 0 (8 KB, E000-FFFF after reset); make_card.py adds the banks 1-63 (512 KB in all).
 ; Assembled with -D BIGCARD=1 (P2): the 2.5 MB HuCard of Street Fighter II (make_card.py adds the
 ; banks 1-319): the ROM BANKS row checks 7 bytes of each bank 1-63, row 17 the banks 64-319
 ; through the SF2 mapper (see test_sf2), and the result goes into a record in the backup RAM
 ; (write_rec) that the bench reads.
+;
+; P2B: the backup RAM (bank F7 through MPR3: 6000-67FF) and the pads. The card uses only the
+; last 64 bytes of the backup RAM (67C0-67FF), where a game saves last (the directory of the
+; backup RAM grows from 6010 upwards): on the MEGA65 mount a backup RAM file of its own for it.
+;
+;   67C0-67CF  pattern test (row 19): written with two patterns, read back, the old bytes put back
+;   67D0-67DF  the record of the SF2 card (BIGCARD, write_rec)
+;   67E0-67EF  the input log, read by the bench: "M65PAD", the inputs seen so far: pad 1 (as the
+;              PAD row), III-VI of a 6-button pad 1 (bits 0-3), pad 2 through a Turbo Tap (as the
+;              PAD row: bit 0 up, 1 right, 2 down, 3 left, 4 I), then zeros and A5h; a byte is
+;              written only when it changed
+;   67F0-67FF  the boot count (row 20): "M65BRM", the count (16 bit), count lo xor hi xor A5h, 5Ah:
+;              one more at every start of the card, 1 when the record is not there
+;
+; The main loop reads the pad port twice per frame like a game that knows the 6-button pad and the
+; Turbo Tap: CLR, then pads 1-5 (SEL 1: directions, SEL 0: buttons, SEL 1 again: the next pad of
+; a Turbo Tap). A 6-button pad answers every other scan with its second half: all four directions
+; low (how a game finds it) and III, IV, V, VI instead of I, II, Select, Run. Without a Turbo Tap
+; all five reads are pad 1; with one, the second read is pad 2: it counts for the TURBO TAP row
+; only while pad 1 is idle in the same scan, so pad 1 alone can never turn the row green.
 ; The tests run once after reset; each one shows a status block on its row (green pass, red
 ; fail, yellow waiting), the bench (tb_core.sv) checks the pixels:
 ;
@@ -24,7 +44,14 @@
 ;   row 16  PSG            channel 0 plays a 440 Hz square wave from the start (no block)
 ;   row 17  SF2 BANKS      BIGCARD only: banks 64-319, 7 bytes each, through MPR2 and the SF2
 ;                          bank register (a write to 1FF0-1FF3 of a ROM bank: page 0-3)
-;   row 18  verdict        "ALL TESTS PASS" (rows 5-13, BIGCARD 17 too, green) or "TEST FAILED"
+;   row 18  verdict        "ALL TESTS PASS" (rows 5-13 and 19, BIGCARD 17 too, green) or
+;                          "TEST FAILED"
+;   row 19  BACKUP RAM     the pattern test at 67C0 (P2B)
+;   row 20  BOOT COUNT     the count in hex; green: the record was there (the backup RAM came
+;                          back from its file or a reset), yellow: new (P2B)
+;   row 21  6-BUTTON       yellow until III, IV, V and VI of pad 1 were seen, then green (P2B)
+;   row 22  TURBO TAP      yellow until up, right, down, left and I of pad 2 were seen, then
+;                          green (P2B)
 ;
 ; Also on the screen: a white marker block at BG (8,16) (the bench finds the picture by it) and a
 ; magenta 16x16 sprite at (224,176).
@@ -64,7 +91,16 @@ ROW_PAD         = 15
 ROW_PSG         = 16
 ROW_SF2         = 17
 ROW_VERDICT     = 18
+ROW_BRAM        = 19
+ROW_BOOT        = 20
+ROW_SIX         = 21
+ROW_TAP         = 22
 STATUS_COL      = 24
+
+BR_PAT          = $67C0         ; the backup RAM through MPR3 (bank F7): see the top
+BR_REC          = $67D0
+BR_PAD          = $67E0
+BR_BOOT         = $67F0
 
 R_WAIT          = 0             ; status block colors (set_status)
 R_PASS          = 1
@@ -93,6 +129,15 @@ bad_n:          .res 1              ; bad banks (at most 255)
 bad_first:      .res 2              ; the first bad bank (FFFF: none)
 page:           .res 1              ; SF2 page 0-3
 .endif
+pads:           .res 10             ; one scan: pads 1-5, SEL 1 and SEL 0 nibble each (active low)
+six_seen:       .res 1              ; III-VI of pad 1 seen (bits 0-3)
+tap_seen:       .res 1              ; pad 2 through a Turbo Tap: inputs seen (as seen)
+six_done:       .res 1
+tap_done:       .res 1
+bsave:          .res 16             ; the old bytes of the pattern test
+
+.segment "BSS"
+hexbuf:         .res 5              ; four hex digits and 0 (print reads it through ptr)
 
 .segment "CODE"
 
@@ -263,6 +308,15 @@ reset:          sei
                 lda     #ROW_PAD
                 ldx     #R_WAIT
                 jsr     set_status
+                lda     #ROW_BRAM
+                ldx     #R_WAIT
+                jsr     set_status
+                lda     #ROW_SIX
+                ldx     #R_WAIT
+                jsr     set_status
+                lda     #ROW_TAP
+                ldx     #R_WAIT
+                jsr     set_status
 .ifdef BIGCARD
                 lda     #ROW_SF2
                 ldx     #R_WAIT
@@ -287,6 +341,13 @@ reset:          sei
 
 ; ------------------------------------------------------------------------------- tests
                 stz     fails
+                lda     #$F7                    ; MPR3: the backup RAM (6000-67FF)
+                tam     #$08
+                jsr     boot_count              ; first: the record of this start
+                jsr     init_log
+                jsr     test_bram
+                ldy     #ROW_BRAM
+                jsr     report
                 jsr     test_cpu
                 ldy     #ROW_CPU
                 jsr     report
@@ -347,18 +408,40 @@ reset:          sei
                 jsr     write_rec
 .endif
 
-; ------------------------------------------------------------------------------- main loop: pad
-main:           jsr     read_pad
-                ora     seen
-                sta     seen
+; ------------------------------------------------------------------------------- main loop: pads
+main:           jsr     scan
+                jsr     decode
+                jsr     scan
+                jsr     decode
+                lda     seen                    ; PAD: all 8 inputs of pad 1
                 cmp     #$FF
-                bne     @next
+                bne     @six
                 lda     pad_done
-                bne     @next
+                bne     @six
                 inc     pad_done
                 lda     #ROW_PAD
                 ldx     #R_PASS
                 jsr     set_status
+@six:           lda     six_seen                ; 6-BUTTON: III-VI of pad 1
+                cmp     #$0F
+                bne     @tap
+                lda     six_done
+                bne     @tap
+                inc     six_done
+                lda     #ROW_SIX
+                ldx     #R_PASS
+                jsr     set_status
+@tap:           lda     tap_seen                ; TURBO TAP: the 4 directions and I of pad 2
+                and     #$1F
+                cmp     #$1F
+                bne     @log
+                lda     tap_done
+                bne     @log
+                inc     tap_done
+                lda     #ROW_TAP
+                ldx     #R_PASS
+                jsr     set_status
+@log:           jsr     write_log
 @next:          lda     vbl_cnt
 @w:             cmp     vbl_cnt
                 beq     @w
@@ -446,35 +529,207 @@ print:          jsr     bat_addr
                 bra     @l
 @done:          rts
 
-; the pad -> A: bit 0 up, 1 right, 2 down, 3 left, 4 I, 5 II, 6 Select, 7 Run (1 = pressed)
-read_pad:       lda     #$01                    ; SEL 1, CLR 0
+; one scan of the pad port -> pads: pads 1-5, the SEL 1 nibble (up, right, down, left) and the
+; SEL 0 nibble (I, II, Select, Run) each, active low. CLR 1 sets a Turbo Tap back to pad 1 and
+; switches a 6-button pad to its other half; SEL 0 -> 1 steps a Turbo Tap to the next pad.
+scan:           lda     #$01                    ; SEL 1, CLR 0
                 sta     JOY
                 lda     #$03                    ; CLR 1
                 sta     JOY
                 lda     #$01
                 sta     JOY
-                pha
+                clx
+@pad:           pha
                 pla
                 nop
                 nop
-                lda     JOY                     ; directions, active low
-                eor     #$0F
+                lda     JOY                     ; SEL 1: directions
                 and     #$0F
-                sta     tmp
+                sta     pads,x
                 stz     JOY                     ; SEL 0: buttons
                 pha
                 pla
                 nop
                 nop
                 lda     JOY
-                eor     #$0F
                 and     #$0F
+                sta     pads+1,x
+                lda     #$01                    ; SEL 1: the next pad of a Turbo Tap
+                sta     JOY
+                inx
+                inx
+                cpx     #10
+                bne     @pad
+                rts
+
+; a scan -> seen (pad 1), six_seen (III-VI: the second half of a 6-button pad 1), tap_seen (pad 2
+; alone)
+decode:         lda     pads                    ; pad 1, SEL 1: all four low = the second half
+                bne     @first
+                lda     pads+1                  ; III, IV, V, VI
+                eor     #$0F
+                ora     six_seen
+                sta     six_seen
+                rts
+@first:         ldy     pads+1
+                jsr     pad_bits
+                tax
+                ora     seen
+                sta     seen
+                txa
+                bne     @done                   ; pad 2 counts only while pad 1 is idle
+                lda     pads+2
+                ldy     pads+3
+                jsr     pad_bits
+                ora     tap_seen
+                sta     tap_seen
+@done:          rts
+
+; A: SEL 1 nibble, Y: SEL 0 nibble (active low) -> A: bit 0 up, 1 right, 2 down, 3 left, 4 I,
+; 5 II, 6 Select, 7 Run (1 = pressed)
+pad_bits:       eor     #$0F
+                sta     tmp
+                tya
+                eor     #$0F
                 asl     a
                 asl     a
                 asl     a
                 asl     a
                 ora     tmp
                 rts
+
+; the backup RAM (MPR3 = F7): 16 bytes at 67C0 written with a pattern and its complement and read
+; back, then the old bytes put back -> A: R_PASS / R_FAIL
+test_bram:      ldx     #15
+@save:          lda     BR_PAT,x
+                sta     bsave,x
+                lda     bram_pat,x
+                sta     BR_PAT,x
+                dex
+                bpl     @save
+                ldx     #15
+@chk1:          lda     BR_PAT,x
+                cmp     bram_pat,x
+                bne     @fail
+                eor     #$FF
+                sta     BR_PAT,x
+                dex
+                bpl     @chk1
+                ldx     #15
+@chk2:          lda     BR_PAT,x
+                eor     #$FF
+                cmp     bram_pat,x
+                bne     @fail
+                dex
+                bpl     @chk2
+                jsr     @restore
+                lda     #R_PASS
+                rts
+@fail:          jsr     @restore
+                lda     #R_FAIL
+                rts
+@restore:       ldx     #15
+@r:             lda     bsave,x
+                sta     BR_PAT,x
+                dex
+                bpl     @r
+                rts
+
+; the boot record at 67F0: one more start (1 if the record is not there), shown on row ROW_BOOT
+boot_count:     ldx     #5
+@m:             lda     BR_BOOT,x
+                cmp     boot_magic,x
+                bne     @new
+                dex
+                bpl     @m
+                lda     BR_BOOT+6
+                eor     BR_BOOT+7
+                eor     #$A5
+                cmp     BR_BOOT+8
+                bne     @new
+                lda     BR_BOOT+9
+                cmp     #$5A
+                bne     @new
+                clc
+                lda     BR_BOOT+6
+                adc     #1
+                sta     v0
+                lda     BR_BOOT+7
+                adc     #0
+                sta     v0+1
+                ldx     #R_PASS
+                bra     @write
+@new:           lda     #1
+                sta     v0
+                stz     v0+1
+                ldx     #R_WAIT
+@write:         phx
+                tii     boot_magic, BR_BOOT, 6
+                lda     v0
+                sta     BR_BOOT+6
+                lda     v0+1
+                sta     BR_BOOT+7
+                eor     v0
+                eor     #$A5
+                sta     BR_BOOT+8
+                lda     #$5A
+                sta     BR_BOOT+9
+                clx                             ; the count in hex after the text
+                lda     v0+1
+                jsr     hex2
+                lda     v0
+                jsr     hex2
+                stz     hexbuf+4
+                lda     #<hexbuf
+                sta     ptr
+                lda     #>hexbuf
+                sta     ptr+1
+                lda     #ROW_BOOT
+                ldx     #15
+                jsr     print
+                plx
+                lda     #ROW_BOOT
+                jmp     set_status
+
+; A: byte -> two hex digits at hexbuf,x (X + 2)
+hex2:           pha
+                lsr     a
+                lsr     a
+                lsr     a
+                lsr     a
+                jsr     @dig
+                pla
+                and     #$0F
+@dig:           cmp     #10
+                bcc     @d
+                adc     #6                      ; carry set: + 7
+@d:             adc     #'0'
+                sta     hexbuf,x
+                inx
+                rts
+
+; the input log at 67E0: "M65PAD", nothing seen yet, A5h at the end
+init_log:       tii     log_magic, BR_PAD, 6
+                stz     BR_PAD+6
+                tii     BR_PAD+6, BR_PAD+7, 8
+                lda     #$A5
+                sta     BR_PAD+15
+                rts
+
+; the inputs seen so far into the log: only a byte that changed is written
+write_log:      lda     seen
+                cmp     BR_PAD+6
+                beq     @a
+                sta     BR_PAD+6
+@a:             lda     six_seen
+                cmp     BR_PAD+7
+                beq     @b
+                sta     BR_PAD+7
+@b:             lda     tap_seen
+                cmp     BR_PAD+8
+                beq     @c
+                sta     BR_PAD+8
+@c:             rts
 
 ; PSG channel 0: 440 Hz square wave (3579545 / 32 / 254), full volume, both sides
 psg_init:       stz     PSG                     ; channel 0
@@ -894,35 +1149,36 @@ count_bank:     inc     chk_n                   ; inc keeps the carry
                 sta     bad_first+1
 @ok:            rts
 
-; the result record at the start of the backup RAM (bank F7 through MPR3, 6000), read by the
-; bench: "M65SF2", banks checked (2 bytes), bad banks, first bad bank (2 bytes, FFFF: none), the
-; ROM BANKS and SF2 BANKS results (1 pass, 2 fail), failed tests, then A5h: complete
+; the result record in the backup RAM (bank F7 through MPR3, P2B: at 67D0, so that the header
+; of the backup RAM at 6000 stays), read by the bench: "M65SF2", banks checked (2 bytes), bad
+; banks, first bad bank (2 bytes, FFFF: none), the ROM BANKS and SF2 BANKS results (1 pass,
+; 2 fail), failed tests, then A5h: complete
 write_rec:      tma     #$08
                 pha
                 lda     #$F7
                 tam     #$08
-                tii     rec_magic, $6000, 6
+                tii     rec_magic, BR_REC, 6
                 lda     chk_n
-                sta     $6006
+                sta     BR_REC+6
                 lda     chk_n+1
-                sta     $6007
+                sta     BR_REC+7
                 lda     bad_n
-                sta     $6008
+                sta     BR_REC+8
                 lda     bad_first
-                sta     $6009
+                sta     BR_REC+9
                 lda     bad_first+1
-                sta     $600A
+                sta     BR_REC+10
                 lda     #ROW_ROM
                 jsr     row_result
-                sta     $600B
+                sta     BR_REC+11
                 lda     #ROW_SF2
                 jsr     row_result
-                sta     $600C
+                sta     BR_REC+12
                 lda     fails
-                sta     $600D
-                stz     $600E
+                sta     BR_REC+13
+                stz     BR_REC+14
                 lda     #$A5
-                sta     $600F
+                sta     BR_REC+15
                 pla
                 tam     #$08
                 rts
@@ -1233,6 +1489,14 @@ txt_tab:        .byte   3
                 .word   s_pad
                 .byte   ROW_PSG
                 .word   s_psg
+                .byte   ROW_BRAM
+                .word   s_bram
+                .byte   ROW_BOOT
+                .word   s_boot
+                .byte   ROW_SIX
+                .word   s_six
+                .byte   ROW_TAP
+                .word   s_tap
 .ifdef BIGCARD
                 .byte   ROW_SF2
                 .word   s_sf2
@@ -1252,6 +1516,13 @@ s_vce:          .byte   "VCE PALETTE", 0
 s_sgx:          .byte   "SUPERGRAFX", 0
 s_pad:          .byte   "PAD", 0
 s_psg:          .byte   "PSG 440 HZ", 0
+s_bram:         .byte   "BACKUP RAM", 0
+s_boot:         .byte   "BOOT COUNT", 0
+s_six:          .byte   "6-BUTTON III-VI", 0
+s_tap:          .byte   "TURBO TAP PAD 2", 0
+boot_magic:     .byte   "M65BRM"
+log_magic:      .byte   "M65PAD"
+bram_pat:       .byte   $A5, $5A, $00, $FF, $01, $02, $04, $08, $10, $20, $40, $80, $3C, $C3, $96, $69
 .ifdef BIGCARD
 s_sf2:          .byte   "SF2 BANKS 64-319", 0
 rec_magic:      .byte   "M65SF2"

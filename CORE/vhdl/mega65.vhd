@@ -260,43 +260,47 @@ architecture synthesis of mega65_core is
 
    -- OSM selections within qnice_osm_control_i and main_osm_control_i: the flat line numbers of
    -- OPTM_ITEMS in config.vhd (CORE/m2m-rom/tests/pce_menu_check.py checks them against config.vhd).
-   constant C_MENU_OVERSCAN                  : natural := 5;
-   constant C_MENU_BORDER_BLACK              : natural := 6;
-   constant C_MENU_SPRITES                   : natural := 7;
-   constant C_MENU_RAW_RGB                   : natural := 8;
-   constant C_MENU_BOOST_NO                  : natural := 12;
-   constant C_MENU_BOOST_2X                  : natural := 13;
-   constant C_MENU_BOOST_4X                  : natural := 14;
-   constant C_MENU_ROM_SWAP                  : natural := 17;
-   constant C_MENU_FLIP_JOYS                 : natural := 18;
-   constant C_MENU_PAUSE                     : natural := 19;
-   constant C_MENU_VOLUME_100                : natural := 23;
-   constant C_MENU_STEREO_MIX_FULL           : natural := 38;
-   constant C_MENU_STEREO_MIX_WIDE           : natural := 39;
-   constant C_MENU_STEREO_MIX_NARROW         : natural := 40;
-   constant C_MENU_STEREO_MIX_MONO           : natural := 41;
-   constant C_MENU_HDMI_16_9_50              : natural := 50;
-   constant C_MENU_HDMI_16_9_60              : natural := 51;
-   constant C_MENU_HDMI_4_3_50               : natural := 52;
-   constant C_MENU_HDMI_5_4_50               : natural := 53;
-   constant C_MENU_HDMI_640_60               : natural := 54;
-   constant C_MENU_HDMI_720_5994             : natural := 55;
-   constant C_MENU_HDMI_800_60               : natural := 56;
-   constant C_MENU_HDMI_FF                   : natural := 58;
-   constant C_MENU_HDMI_DVI                  : natural := 59;
-   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 63;
-   constant C_MENU_HDMI_FLT_SHARP            : natural := 64;
-   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 65;
-   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 66;
-   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 67;
-   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 68;
-   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 69;
-   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 70;
-   constant C_MENU_VGA_STD                   : natural := 78;
-   constant C_MENU_VGA_15KHZHSVS             : natural := 82;
-   constant C_MENU_VGA_15KHZCS               : natural := 83;
-   subtype  C_MENU_VOLUME is natural range 33 downto 23;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
-   subtype  c_menu_osm_scaling is natural range 97 downto 89;  -- menu lines " 50%" downto " 100%"
+   -- P2B: line 4 " Backup RAM:%s" (a drive mount line: no bit used here) and the lines 19
+   -- " 6-button pad" and 20 " Turbo Tap" are new
+   constant C_MENU_OVERSCAN                  : natural := 6;
+   constant C_MENU_BORDER_BLACK              : natural := 7;
+   constant C_MENU_SPRITES                   : natural := 8;
+   constant C_MENU_RAW_RGB                   : natural := 9;
+   constant C_MENU_BOOST_NO                  : natural := 13;
+   constant C_MENU_BOOST_2X                  : natural := 14;
+   constant C_MENU_BOOST_4X                  : natural := 15;
+   constant C_MENU_ROM_SWAP                  : natural := 18;
+   constant C_MENU_SIX_BUTTON                : natural := 19;
+   constant C_MENU_TURBOTAP                  : natural := 20;
+   constant C_MENU_FLIP_JOYS                 : natural := 21;
+   constant C_MENU_PAUSE                     : natural := 22;
+   constant C_MENU_VOLUME_100                : natural := 26;
+   constant C_MENU_STEREO_MIX_FULL           : natural := 41;
+   constant C_MENU_STEREO_MIX_WIDE           : natural := 42;
+   constant C_MENU_STEREO_MIX_NARROW         : natural := 43;
+   constant C_MENU_STEREO_MIX_MONO           : natural := 44;
+   constant C_MENU_HDMI_16_9_50              : natural := 53;
+   constant C_MENU_HDMI_16_9_60              : natural := 54;
+   constant C_MENU_HDMI_4_3_50               : natural := 55;
+   constant C_MENU_HDMI_5_4_50               : natural := 56;
+   constant C_MENU_HDMI_640_60               : natural := 57;
+   constant C_MENU_HDMI_720_5994             : natural := 58;
+   constant C_MENU_HDMI_800_60               : natural := 59;
+   constant C_MENU_HDMI_FF                   : natural := 61;
+   constant C_MENU_HDMI_DVI                  : natural := 62;
+   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 66;
+   constant C_MENU_HDMI_FLT_SHARP            : natural := 67;
+   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 68;
+   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 69;
+   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 70;
+   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 71;
+   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 72;
+   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 73;
+   constant C_MENU_VGA_STD                   : natural := 81;
+   constant C_MENU_VGA_15KHZHSVS             : natural := 85;
+   constant C_MENU_VGA_15KHZCS               : natural := 86;
+   subtype  C_MENU_VOLUME is natural range 36 downto 26;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
+   subtype  c_menu_osm_scaling is natural range 100 downto 92;  -- menu lines " 50%" downto " 100%"
 
    -- Volume, Stereo Mix (applied in main.vhd), Master Audio Boost: held like the menu
    signal   main_volume      : natural range 0 to 20 := 20;           -- 0 = 0% (mute) .. 20 = 100%, 5% each
@@ -317,6 +321,12 @@ architecture synthesis of mega65_core is
    signal   main_dout           : std_logic_vector(7 downto 0);
    signal   main_wait           : std_logic;
    signal   main_eject          : std_logic;
+
+   -- P2B: the backup RAM file: vdrives.vhd (in main.vhd: pce_bram_sd.vhd) and its mount buffer
+   signal   qnice_bram_sel      : std_logic;
+   signal   qnice_bram_data     : std_logic_vector(15 downto 0);
+   signal   qnice_mount_we      : std_logic;
+   signal   qnice_mount_data    : std_logic_vector(7 downto 0);
 
 begin
 
@@ -387,8 +397,7 @@ begin
    main_power_led_col_o <= x"0000FF" when main_reset_m2m_i else
                            x"FF0000" when main_reset_core_i else
                            x"00FF00";
-   main_drive_led_o     <= '0';
-   main_drive_led_col_o <= x"00FF00";
+   -- the drive LED (main.vhd): green while a backup RAM file loads, yellow until it is saved
 
    iec_reset_n_o        <= '1';
    iec_atn_n_o          <= '1';
@@ -424,6 +433,8 @@ begin
          raw_rgb_i              => main_osm_control_i(C_MENU_RAW_RGB),
          audio_boost_i          => main_boost,
          rom_swap_i             => main_osm_control_i(C_MENU_ROM_SWAP),
+         six_button_i           => main_osm_control_i(C_MENU_SIX_BUTTON),
+         turbotap_i             => main_osm_control_i(C_MENU_TURBOTAP),
          kb_key_num_i           => main_kb_key_num_i,
          kb_key_pressed_n_i     => main_kb_key_pressed_n_i,
          joy_1_up_n_i           => main_joy_1_up_n_i,
@@ -466,6 +477,16 @@ begin
          ioctl_dout_i           => main_dout,
          ioctl_wait_o           => main_wait,
          eject_i                => main_eject,
+         -- P2B: the backup RAM file (C_DEV_PCE_VDRIVES)
+         clk_qnice_i            => qnice_clk_i,
+         rst_qnice_i            => qnice_rst_i,
+         qnice_bram_addr_i      => qnice_dev_addr_i,
+         qnice_bram_data_i      => qnice_dev_data_i,
+         qnice_bram_data_o      => qnice_bram_data,
+         qnice_bram_ce_i        => qnice_dev_ce_i and qnice_bram_sel,
+         qnice_bram_we_i        => qnice_dev_we_i and qnice_bram_sel,
+         drive_led_o            => main_drive_led_o,
+         drive_led_col_o        => main_drive_led_col_o,
          -- P2: the SDRAM pins (the chip clock is i_sdram_clk above)
          sdram_cke_o            => sdram_cke_o,
          sdram_cs_n_o           => sdram_cs_n_o,
@@ -571,9 +592,32 @@ begin
    qnice_load_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_HUCARD or qnice_dev_id_i = C_DEV_PCE_SGX else '0';
    qnice_load_dev <= 1 when qnice_dev_id_i = C_DEV_PCE_SGX else 0;
 
-   qnice_dev_data_o <= qnice_load_data     when qnice_load_sel = '1' else
-                       qnice_vfilters_data when qnice_dev_id_i = C_DEV_VFILTERS else
+   qnice_bram_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_VDRIVES else '0';
+   qnice_mount_we <= qnice_dev_we_i when qnice_dev_id_i = C_DEV_PCE_MOUNT else '0';
+
+   qnice_dev_data_o <= qnice_load_data            when qnice_load_sel = '1' else
+                       qnice_bram_data            when qnice_bram_sel = '1' else
+                       x"00" & qnice_mount_data   when qnice_dev_id_i = C_DEV_PCE_MOUNT else
+                       qnice_vfilters_data        when qnice_dev_id_i = C_DEV_VFILTERS else
                        x"EEEE";
+
+   -- P2B: the mount buffer of the backup RAM file (C_VD_BUFFER in globals.vhd): the Shell loads
+   -- the file into it, copies it into the backup RAM (sd_rd) and back (sd_wr), and writes it back
+   -- into the file (FLUSH_CACHE in M2M/rom/shell.asm). QNICE only, like the disk buffers of the
+   -- C64 and C16 cores.
+   i_bram_mount_buf : entity work.dualport_2clk_ram
+      generic map (
+         ADDR_WIDTH   => 11,             -- 2 KB: the size of the backup RAM
+         DATA_WIDTH   => 8,
+         FALLING_A    => true
+      )
+      port map (
+         clock_a   => qnice_clk_i,
+         address_a => qnice_dev_addr_i(10 downto 0),
+         data_a    => qnice_dev_data_i(7 downto 0),
+         wren_a    => qnice_mount_we,
+         q_a       => qnice_mount_data
+      ); -- i_bram_mount_buf
 
    i_video_filters : entity work.video_filters
       port map (

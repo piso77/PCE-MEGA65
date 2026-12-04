@@ -11,6 +11,12 @@ CRTROM_M_UNLD only log their calls. The results are compared with what the
 callbacks have to do. Then mutants of the extracted code must make the
 comparison fail.
 
+P2B: the backup RAM file. PREP_START also starts PCE_BRAM_AUTO in a menu
+session (SC$SESSION only logs its call here; PCE_BRAM_AUTO itself runs on a
+real FAT32 image in pce_bram_auto_test.py), PREP_LOAD_IMAGE takes only files
+of exactly 2048 bytes in the context of mounting, FILTER_FILES shows only
+*.SAV files there.
+
 Usage:  python3 pce_callbacks_test.py     (ends with "RESULT: PASS")
 Needs:  the QNICE assembler, emulator and monitor.out (M2M/rom/tests/README.md)
         and ../osm_const.asm (../make_rom.sh)
@@ -44,6 +50,10 @@ SIZES = [(0x280000, True), (0x280200, True), (0x27FFFF, True), (1, True), (0x100
          (0x288000, False), (0x28FFFF, False), (0x290200, False), (0x300000, False), (0x300200, False),
          (0x400000, False), (0x800000, False),
          (0x80000000, False), (0xFFFFFFFF, False)]   # 2 GB and 4 GB - 1 (FAT32): the high word is unsigned
+# P2B: backup RAM files (the context of mounting): exactly 2048 bytes
+BRAM_SIZES = [(0x800, True), (0, False), (1, False), (0x7FF, False), (0x801, False), (0x1000, False),
+              (0x400, False), (0x10800, False), (0x8000800, False), (0xFFFF0800, False), (0xFFFFFFFF, False)]
+CTX_OTHER = "0x0400"   # a context that the Shell does not have: neither checked nor filtered
 
 
 def check(ok, what):
@@ -128,6 +138,14 @@ def testbed(code, data, mutant=None):
                 SYSCALL(puts, 1)
                 MOVE    PCE_S_EMPTY, R8
                 SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    PCE_S_BRAM_SIZE, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    PCE_BRAM_AUTO, R8       ; the routine of the menu session
+                SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
                 MOVE    TB_LOGBUF, R0
 _TB_DUMP        CMP     @R0, 0
@@ -158,6 +176,19 @@ TB_LOG          INCRB
 START_SHELL     HALT
 {log_stub("LOAD_HDMI_FILTER", "H")}
 {log_stub("CRTROM_M_UNLD  ", "U")}
+{log_stub("SC$SESSION     ", "S")}
+; P2B: what PCE_BRAM_AUTO calls and uses (it does not run here: pce_bram_auto_test.py)
+HANDLE_MOUNTING HALT
+VD_MOUNTED      HALT
+VD_MENGRP       HALT
+M2M$FORCE_MENU  HALT
+FB_RE_INIT      HALT
+WAIT_FOR_SD     HALT
+SD_CHANGED      .DW     0
+VD_SDGEN        .DW     0
+HM_PRESELECT    .DW     0
+HANDLE_DEV      .BLOCK  FAT32$DEV_STRUCT_SIZE
+_DIRBR_FH       .BLOCK  FAT32$FDH_STRUCT_SIZE
 {chk_ext()}
 {extract(mutant)}
 {data}
@@ -191,10 +222,10 @@ def run_case(code, data="", mutant=None):
         if "END" not in lines:
             return None
         r8, r9, c = (int(x, 16) for x in next(l for l in lines if l.startswith("R ")).split()[1:])
-        big, empty = (int(x, 16) for x in next(l for l in lines if l.startswith("A ")).split()[1:])
+        big, empty, bram, auto = (int(x, 16) for x in next(l for l in lines if l.startswith("A ")).split()[1:])
         log = [(chr(int(l.split()[1], 16)), int(l.split()[2], 16)) for l in lines if l.startswith("L ")]
         ins = int(next(l for l in lines if l.startswith("I ")).split()[1], 16)
-        return r8, r9, c != 0, log, {"big": big, "empty": empty, "ins": ins}
+        return r8, r9, c != 0, log, {"big": big, "empty": empty, "bram": bram, "auto": auto, "ins": ins}
 
 
 def size_case(group, size, ctx="CTX_LOAD_ROM"):
@@ -219,7 +250,7 @@ def filter_case(group, name, is_dir=0, ctx="CTX_LOAD_ROM"):
 
 
 MUTANTS = [
-    ("no_hdmi_filter_at_start", "                RSUB    LOAD_HDMI_FILTER, 1\n                XOR     R8, R8\n", "                XOR     R8, R8\n"),
+    ("no_hdmi_filter_at_start", "                RSUB    LOAD_HDMI_FILTER, 1\n                MOVE    PCE_BRAM_AUTO, R8", "                MOVE    PCE_BRAM_AUTO, R8"),
     ("limit_hi_wrong", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0030"),
     ("limit_hi_p1", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0008"),
     ("limit_hi_one_less", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0027"),
@@ -239,14 +270,27 @@ MUTANTS = [
     ("eject_without_carry", "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n                OR      0x0004, SR              ; Carry = 1\n",
      "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n                AND     0xFFFB, SR\n"),
     ("eject_missing", "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n", "UNLOAD_CRTROM   NOP\n"),
+    # P2B
+    ("no_bram_auto", "                RSUB    SC$SESSION, 1\n", ""),
+    ("bram_auto_other_routine", "                MOVE    PCE_BRAM_AUTO, R8       ; R8: routine of the session",
+     "                MOVE    PCE_BRAM_DIR, R8"),
+    ("bram_size_not_checked", "                CMP     CTX_MOUNT_DISKIMG, R9   ; backup RAM file?\n                RBRA    _PLI_BRAM, Z\n", ""),
+    ("bram_any_low_word", "                CMP     PCE_BRAM_SIZE, @R0      ; low word: 2048\n                RBRA    _PLI_OK, Z\n",
+     "                RBRA    _PLI_OK, 1\n"),
+    ("bram_high_word_ignored", "                CMP     0, @R1                  ; high word of the size: 0\n                RBRA    _PLI_BSIZE, !Z\n", ""),
+    ("bram_size_1k", "PCE_BRAM_SIZE   .EQU    0x0800", "PCE_BRAM_SIZE   .EQU    0x0400"),
+    ("bram_wrong_message", "                MOVE    PCE_S_BRAM_SIZE, R9\n", "                MOVE    PCE_S_EMPTY, R9\n"),
+    ("filter_sav_missing", "                MOVE    PCE_EXT_SAV, R9         ; backup RAM file: .SAV\n                CMP     CTX_MOUNT_DISKIMG, R10\n                RBRA    _FF_CHECK, Z\n", ""),
+    ("filter_sav_wrong_ext", "                MOVE    PCE_EXT_SAV, R9         ; backup RAM file: .SAV\n", "                MOVE    PCE_EXT_PCE, R9\n"),
 ]
 
 
 def run_all(mutant=None):
-    # PREP_START: the saved HDMI filter is applied, nothing else
+    # PREP_START: the saved HDMI filter is applied, then PCE_BRAM_AUTO runs in a menu session
     r = run_case("                RSUB    PREP_START, 1", "", mutant)
-    check(r is not None and r[0] == 0 and r[1] == 0 and [t for t, _ in r[3]] == ["H"],
-          "PREP_START: LOAD_HDMI_FILTER once, R8 = R9 = 0")
+    check(r is not None and r[0] == 0 and r[1] == 0 and [t for t, _ in r[3]] == ["H", "S"]
+          and r[3][1][1] == r[4]["auto"],
+          "PREP_START: LOAD_HDMI_FILTER, then SC$SESSION with PCE_BRAM_AUTO, R8 = R9 = 0")
     # PREP_LOAD_IMAGE: sizes around the limits, for both HuCard lines
     for g in GROUPS:
         for size, ok in SIZES:
@@ -257,8 +301,17 @@ def run_all(mutant=None):
             r8, r9, c, log, addr = r
             good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["empty" if size == 0 else "big"])
             check(good, f"PREP_LOAD_IMAGE {g:6s} {size:#8x} bytes: {'accepted' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X})")
-    r = run_case(*size_case("HUCARD", 0x400000, "CTX_MOUNT_DISKIMG"), mutant)   # 4 MB: above the limit
+    r = run_case(*size_case("HUCARD", 0x400000, CTX_OTHER), mutant)   # 4 MB: above the limit
     check(r is not None and r[0] == 0, "PREP_LOAD_IMAGE: other contexts are not checked")
+    # P2B: PREP_LOAD_IMAGE, backup RAM files: exactly 2048 bytes
+    for size, ok in BRAM_SIZES:
+        r = run_case(*size_case("BRAM", size, "CTX_MOUNT_DISKIMG"), mutant)
+        if r is None:
+            check(False, f"PREP_LOAD_IMAGE backup RAM {size:#x}: the testbed did not finish")
+            continue
+        r8, r9, c, log, addr = r
+        good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["bram"])
+        check(good, f"PREP_LOAD_IMAGE backup RAM file {size:#10x} bytes: {'accepted' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X})")
     # FILTER_FILES: the extensions of the line, folders, other contexts
     for g, exts in GROUPS.items():
         for name in ["GAME" + e for e in EXTS] + ["GAME.TXT", "GAMEPCE", "GAME.PC"]:
@@ -267,8 +320,15 @@ def run_all(mutant=None):
             check(r is not None and r[0] == hidden and r[1] == 0, f"FILTER_FILES {g:6s} {name:9s}: {'hidden' if hidden else 'shown'}")
         r = run_case(*filter_case(g, "SUBFOLDER", 1), mutant)
         check(r is not None and r[0] == 0 and r[1] == 1, f"FILTER_FILES {g:6s}: folders are shown")
-        r = run_case(*filter_case(g, "GAME.TXT", 0, "CTX_MOUNT_DISKIMG"), mutant)
+        r = run_case(*filter_case(g, "GAME.TXT", 0, CTX_OTHER), mutant)
         check(r is not None and r[0] == 0, f"FILTER_FILES {g:6s}: other contexts are not filtered")
+    # P2B: FILTER_FILES, the context of mounting (the backup RAM file): *.SAV and folders only
+    for name in ["BRAM.SAV", "GAME.SAV", "A.SAV", "BRAM.SAV.BAK", "BRAM.SA", "BRAMSAV", "GAME.PCE", "GAME.SGX", "GAME.TXT"]:
+        hidden = 0 if name.endswith(".SAV") else 1
+        r = run_case(*filter_case("BRAM", name, 0, "CTX_MOUNT_DISKIMG"), mutant)
+        check(r is not None and r[0] == hidden and r[1] == 0, f"FILTER_FILES backup RAM {name:12s}: {'hidden' if hidden else 'shown'}")
+    r = run_case(*filter_case("BRAM", "SAVES", 1, "CTX_MOUNT_DISKIMG"), mutant)
+    check(r is not None and r[0] == 0 and r[1] == 1, "FILTER_FILES backup RAM: folders are shown")
     # a line that is no HuCard line (not in the menu today): its files are not filtered
     r = run_case(*filter_case("PAUSE", "GAME.TXT"), mutant)
     check(r is not None and r[0] == 0 and r[1] == 0, "FILTER_FILES other line GAME.TXT: shown")
@@ -284,7 +344,12 @@ def instruction_counts():
     counter), without the testbed: the call setup (MOVEs, RSUB) is included."""
     base = run_case("")[4]["ins"]
     cases = [
-        ("PREP_START (LOAD_HDMI_FILTER stubbed)", ("                RSUB    PREP_START, 1", "")),
+        ("PREP_START (LOAD_HDMI_FILTER and SC$SESSION stubbed)", ("                RSUB    PREP_START, 1", "")),
+        ("PREP_LOAD_IMAGE backup RAM file 2048 bytes: accepted", size_case("BRAM", 0x800, "CTX_MOUNT_DISKIMG")),
+        ("PREP_LOAD_IMAGE backup RAM file 2047 bytes: rejected", size_case("BRAM", 0x7FF, "CTX_MOUNT_DISKIMG")),
+        ("PREP_LOAD_IMAGE backup RAM file 64 KB + 2048: rejected", size_case("BRAM", 0x10800, "CTX_MOUNT_DISKIMG")),
+        ("FILTER_FILES backup RAM BRAM.SAV: shown", filter_case("BRAM", "BRAM.SAV", 0, "CTX_MOUNT_DISKIMG")),
+        ("FILTER_FILES backup RAM GAME.PCE: hidden", filter_case("BRAM", "GAME.PCE", 0, "CTX_MOUNT_DISKIMG")),
         ("PREP_LOAD_IMAGE HuCard 512 KB: accepted", size_case("HUCARD", 0x80000)),
         ("PREP_LOAD_IMAGE HuCard 512 KB + header: accepted", size_case("HUCARD", 0x80200)),
         ("PREP_LOAD_IMAGE HuCard 2.5 MB: accepted", size_case("HUCARD", 0x280000)),

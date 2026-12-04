@@ -89,6 +89,9 @@ constant VRAM_ADDR_WIDTH      : natural := f_log2(CHAR_MEM_SIZE);
 -- both orders (PCE_CR_*).
 constant C_DEV_PCE_HUCARD     : std_logic_vector(15 downto 0) := x"0100";     -- HuCard (*.pce, *.bin), ioctl index 0
 constant C_DEV_PCE_SGX        : std_logic_vector(15 downto 0) := x"0101";     -- SuperGrafx HuCard (*.sgx), ioctl index 1
+-- P2B: the backup RAM file (one virtual drive: pce_bram_sd.vhd in main.vhd, its mount buffer in mega65.vhd)
+constant C_DEV_PCE_VDRIVES    : std_logic_vector(15 downto 0) := x"0102";     -- vdrives.vhd of the backup RAM
+constant C_DEV_PCE_MOUNT      : std_logic_vector(15 downto 0) := x"0103";     -- mount buffer of the backup RAM file (2 KB)
 constant C_DEV_VFILTERS       : std_logic_vector(15 downto 0) := x"010B";     -- HDMI filter coefficients (read-only BRAM, video_filters.vhd)
 
 ----------------------------------------------------------------------------------------------------------
@@ -102,10 +105,12 @@ constant C_DEV_VFILTERS       : std_logic_vector(15 downto 0) := x"010B";     --
 --    C_VD_BUFFER    is (x"EEEE", x"EEEE")
 -- Otherwise make sure that you wire C_VD_DEVICE in the qnice_ramrom_devices process and that you
 -- have as many appropriately sized RAM buffers for disk images as you have drives
+-- P2B: drive 0 is the backup RAM file (2048 bytes, the menu line "Backup RAM"; the Shell mounts
+-- /pce/bram.sav at the start, see PCE_BRAM_AUTO in m2m-rom.asm)
 type vd_buf_array is array(natural range <>) of std_logic_vector;
-constant C_VDNUM              : natural := 0;                                          -- amount of virtual drives; maximum is 15
-constant C_VD_DEVICE          : std_logic_vector(15 downto 0) := x"EEEE";              -- device number of vdrives.vhd device
-constant C_VD_BUFFER          : vd_buf_array := (  x"EEEE",
+constant C_VDNUM              : natural := 1;                                          -- amount of virtual drives; maximum is 15
+constant C_VD_DEVICE          : std_logic_vector(15 downto 0) := C_DEV_PCE_VDRIVES;    -- device number of vdrives.vhd device
+constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_PCE_MOUNT,
                                                    x"EEEE");                           -- Always finish the array using x"EEEE"
 
 ----------------------------------------------------------------------------------------------------------

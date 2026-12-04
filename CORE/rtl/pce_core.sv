@@ -3,13 +3,14 @@
 //
 //  Based on TurboGrafx16.sv of the MiSTer core (MiSTer-devel/TurboGrafx16_MiSTer 827d45f)
 //  and on pce_p0_top.sv of the P0 study. This file keeps the logic of TurboGrafx16.sv for
-//  what P1 and P2 support and drops the rest:
+//  what P1, P2 and P2B support and drops the rest:
 //
 //    kept     pce_top (CPU, VCE, VDC, SuperGrafx VDC + VPC, RAM, Populous RAM), the HuCard
 //             download (512-byte header, SuperGrafx by the file type, Populous detection,
-//             ROM Data Swap), the backup RAM (2 KB, open at page F7 as upstream does without
-//             the CD unit), the palette RAM, color_mix, the PSG low-pass filter, the audio
-//             mixer and the Master Audio Boost compressor, pad 1 (2 buttons)
+//             ROM Data Swap), the palette RAM, color_mix, the PSG low-pass filter, the audio
+//             mixer and the Master Audio Boost compressor, the input logic of the pads (P2B:
+//             pads 1 and 2, the 6-button pads of the "Controller: 6 Buttons" option and the
+//             Turbo Tap of the "Turbo Tap" option, as upstream)
 //    changed  P2: the HuCard ROM is in the SDRAM of the R6 board (rtl/sdram.v of the fork,
 //             MEGA65 version, on clk_ram as upstream), up to 2.5 MB plus a header (Street
 //             Fighter II); the download comes as bytes (pce_load.vhd) and is put together
@@ -18,9 +19,11 @@
 //             the ROM reads FFh (the CPU then only reads, the VCE keeps the video timing);
 //             the video runs on clk_sys (upstream: CLK_VIDEO = 2 x clk_sys), the pixel
 //             enable is VIDEO_CE_FS itself; pause holds the CPU (CPU_PAUSE_EN) and mutes the
-//             audio
-//    dropped  CD-ROM unit, Arcade Card, cheats, MB128, backup RAM saving, Turbo Tap, 6-button
-//             pads, turbo buttons, mouse, pachinko, XE-1AP, SNAC, DDR3, OSD button
+//             audio; P2B: the backup RAM (2 KB, open at page F7 as upstream does without the
+//             CD unit) is outside (vhdl/pce_bram_sd.vhd: one file on the SD card for all
+//             HuCards), the bram_* ports are BRM_* of pce_top
+//    dropped  CD-ROM unit, Arcade Card, cheats, MB128, turbo buttons, mouse, pachinko,
+//             XE-1AP, SNAC, DDR3, OSD button
 //
 //  Every name is declared before its first use (Vivado Synth 8-3848, xsim implicit nets).
 //
@@ -45,8 +48,18 @@ module pce_core
 	input   [1:0] audio_boost,      // Master Audio Boost: 0 no, 1 2x, 2 4x [19:18]
 	input         rom_swap,         // ROM Data Swap (bit-reversed dumps) [3]
 
-	// pad 1, active high, MiSTer order: 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run
-	input   [7:0] joy_0,
+	// pads 1 and 2, active high, MiSTer order: 0 right, 1 left, 2 down, 3 up, 4 I, 5 II,
+	// 6 Select, 7 Run, 8 III, 9 IV, 10 V, 11 VI (III-VI: 6-button pads)
+	input  [11:0] joy_0,
+	input  [11:0] joy_1,
+	input         six_button,       // Controller: 6 Buttons [30:29] = 2
+	input         turbotap,         // Turbo Tap [2]: pad 2 (and none as pads 3-5) after pad 1
+
+	// backup RAM (pce_top BRM_*): outside, vhdl/pce_bram_sd.vhd
+	output [10:0] bram_addr,
+	output  [7:0] bram_data,
+	output        bram_wr,
+	input   [7:0] bram_q,
 
 	// HuCard download from pce_load.vhd: bytes in order from offset 0 (hps_io ioctl, 8 bit)
 	input         ioctl_download,
@@ -115,18 +128,14 @@ wire        rom_rdy;                // the SDRAM controller's rd_rdy (clk_ram)
 wire  [7:0] rom_dout;               // the SDRAM controller's dout (clk_ram)
 wire  [7:0] rom_data;
 
-// backup RAM
-integer     i;
-wire [10:0] bram_addr;
-wire  [7:0] bram_data;
-reg   [7:0] bram_q = 8'h00;
-wire        bram_wr;
-
-// pad
+// pads
 wire  [1:0] joy_out;
 wire  [3:0] joy_in;
-wire [15:0] joy_data;
+reg  [15:0] joy_data;
 reg   [3:0] joy_latch = 4'h0;
+reg   [2:0] joy_port = 3'd0;
+reg   [1:0] last_gp = 2'b00;
+reg         high_buttons = 1'b0;
 
 // video
 wire  [2:0] r, g, b;
@@ -348,32 +357,40 @@ assign rom_data = ~card_loaded ? 8'hFF : rom_dout;
 assign ioctl_wait = ioctl_wait_r;
 
 //////////////////////////////////////////////////////////////////////////////
-// Backup RAM: 2 KB at page F7 (not saved in P1)
+// Pads (TurboGrafx16.sv input logic: 2 or 6 buttons, Turbo Tap; no turbo buttons, mouse,
+// pachinko, XE-1AP)
+//
+// The CPU writes SEL (joy_out[0]) and CLR (joy_out[1]) and reads 4 bits, active low: SEL 1
+// up, right, down, left; SEL 0 I, II, Select, Run. CLR high starts a scan: the Turbo Tap at
+// pad 1 again, and a 6-button pad switches between its two halves on every CLR (high_buttons):
+// in the second half SEL 1 reads 0000 (all directions at once: how a game finds the pad) and
+// SEL 0 reads III, IV, V, VI. The Turbo Tap goes to the next pad on every rising edge of SEL
+// while CLR is low: pad 1, pad 2, then pads 3-5 (none plugged in: nothing pressed). Without
+// the Turbo Tap every read is pad 1, as with a pad in the port of the console.
 //////////////////////////////////////////////////////////////////////////////
 
-reg [7:0] bram [0:2047];
-
-initial begin
-	for (i = 0; i < 2048; i = i + 1)
-		bram[i] = 8'h00;
+always @(*) begin
+	case (joy_port)
+		3'd0:    joy_data = ~{4'hF, joy_0[11:8], joy_0[1], joy_0[2], joy_0[0], joy_0[3], joy_0[7:6], joy_0[5:4]};
+		3'd1:    joy_data = ~{4'hF, joy_1[11:8], joy_1[1], joy_1[2], joy_1[0], joy_1[3], joy_1[7:6], joy_1[5:4]};
+		default: joy_data = 16'h0FFF;    // pads 3-5 (none plugged in) and beyond
+	endcase
 end
 
 always @(posedge clk_sys) begin
-	if (bram_wr)
-		bram[bram_addr] <= bram_data;
-	bram_q <= bram[bram_addr];
-end
+	if (core_reset | cart_download | ~six_button)
+		high_buttons <= 1'b0;
 
-//////////////////////////////////////////////////////////////////////////////
-// Pad 1 (TurboGrafx16.sv input logic for port 0, 2 buttons, no Turbo Tap)
-//////////////////////////////////////////////////////////////////////////////
+	joy_latch <= joy_data[{high_buttons, joy_out[0], 2'b00} +: 4];
+	last_gp   <= joy_out;
 
-assign joy_data = ~{4'hF, 4'h0, joy_0[1], joy_0[2], joy_0[0], joy_0[3], joy_0[7:6], joy_0[5:4]};
-
-always @(posedge clk_sys) begin
-	joy_latch <= joy_data[{1'b0, joy_out[0], 2'b00} +: 4];
-	if (joy_out[1])
+	if (joy_out[1]) begin
+		joy_port  <= 3'd0;
 		joy_latch <= 4'h0;
+		if (~last_gp[1] && six_button)
+			high_buttons <= ~high_buttons;
+	end else if (joy_out[0] && ~last_gp[0] && turbotap)
+		joy_port <= joy_port + 3'd1;
 end
 
 assign joy_in = joy_latch;

@@ -6,10 +6,12 @@
 ; The execution starts at the label START_FIRMWARE.
 ;
 ; done by sy2002 in 2023 and licensed under GPL v3
-; PC Engine port by Paolo Pisati in 2026, from SMS-MEGA65 P1: no virtual
-; drives. The HuCards (PC Engine, SuperGrafx) are files on the SD card that
-; the Shell streams into the HuCard memory of the core (CRT/ROM loader
-; protocol, CORE/vhdl/pce_load.vhd); there are no auto-loaded files.
+; PC Engine port by Paolo Pisati in 2026, from SMS-MEGA65 P1. The HuCards
+; (PC Engine, SuperGrafx) are files on the SD card that the Shell streams
+; into the HuCard memory of the core (CRT/ROM loader protocol,
+; CORE/vhdl/pce_load.vhd); there are no auto-loaded files. P2B: one virtual
+; drive, the file of the backup RAM (CORE/vhdl/pce_bram_sd.vhd): PREP_START
+; mounts /pce/bram.sav, the menu line Backup RAM picks another file.
 ; ****************************************************************************
 
 ; If the define RELEASE is defined, then the ROM will be a self-contained and
@@ -84,13 +86,17 @@ SUBMENU_SUMMARY XOR     R8, R8                  ; R8 = 0 = no custom string
 ;   R8: 0=do not filter file, i.e. show file
 ; PCE: in the context of loading a file, show only the files of the menu
 ; item: *.PCE and *.BIN for a HuCard, *.SGX for a SuperGrafx HuCard (as the
-; MiSTer core). Folders are always shown.
+; MiSTer core). P2B: in the context of mounting (the only virtual drive is
+; the file of the backup RAM) only *.SAV files. Folders are always shown.
 FILTER_FILES    INCRB
                 MOVE    R9, R0                  ; R0: save R9
 
                 CMP     1, R9                   ; do not filter directories
                 RBRA    _FF_SHOW, Z
-                CMP     CTX_LOAD_ROM, R10       ; only filter in this context
+                MOVE    PCE_EXT_SAV, R9         ; backup RAM file: .SAV
+                CMP     CTX_MOUNT_DISKIMG, R10
+                RBRA    _FF_CHECK, Z
+                CMP     CTX_LOAD_ROM, R10       ; only filter in these contexts
                 RBRA    _FF_SHOW, !Z
 
                 MOVE    PCE_EXT_SGX, R9
@@ -135,9 +141,13 @@ _FF_RET         MOVE    R0, R9
 ; 512 byte header of a copier (that the core skips, as the MiSTer core)
 ; may be 512 bytes longer: up to 2.5 MB + 512 bytes exactly, because the
 ; core finds the header by the odd 512 bytes of the size and the SF2 mapper
-; by the size of 2.5 MB. Empty files are rejected.
+; by the size of 2.5 MB. Empty files are rejected. P2B: a backup RAM file
+; (the context of mounting) has exactly 2048 bytes, the size of the backup
+; RAM: the core copies it from and to the first 2048 bytes of the mount buffer.
 PREP_LOAD_IMAGE INCRB
 
+                CMP     CTX_MOUNT_DISKIMG, R9   ; backup RAM file?
+                RBRA    _PLI_BRAM, Z
                 CMP     CTX_LOAD_ROM, R9
                 RBRA    _PLI_OK, !Z
 
@@ -164,6 +174,18 @@ _PLI_BIG        MOVE    1, R8
                 RBRA    _PLI_RET, 1
 _PLI_EMPTY      MOVE    1, R8
                 MOVE    PCE_S_EMPTY, R9
+                RBRA    _PLI_RET, 1
+
+_PLI_BRAM       MOVE    R8, R1
+                ADD     FAT32$FDH_SIZE_HI, R1
+                CMP     0, @R1                  ; high word of the size: 0
+                RBRA    _PLI_BSIZE, !Z
+                MOVE    R8, R0
+                ADD     FAT32$FDH_SIZE_LO, R0
+                CMP     PCE_BRAM_SIZE, @R0      ; low word: 2048
+                RBRA    _PLI_OK, Z
+_PLI_BSIZE      MOVE    1, R8
+                MOVE    PCE_S_BRAM_SIZE, R9
                 RBRA    _PLI_RET, 1
 
 _PLI_OK         XOR     R8, R8                  ; OK, image type 0
@@ -207,10 +229,112 @@ UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1
 ; framework has loaded its default into the ascal polyphase RAM and
 ; HELP_MENU_INIT the saved settings into M2M$CFM_DATA; the default in
 ; config.vhd is Scanlines, the same pair as the framework default.
+; P2B: then mount the backup RAM file /pce/bram.sav (PCE_BRAM_AUTO) in an
+; invisible menu session, as if the user had picked it in the menu. Whatever
+; the result, the core starts: without the file the backup RAM is not saved.
 PREP_START      INCRB
                 RSUB    LOAD_HDMI_FILTER, 1
+                MOVE    PCE_BRAM_AUTO, R8       ; R8: routine of the session
+                XOR     R9, R9                  ; R9: its argument (unused)
+                RSUB    SC$SESSION, 1
                 XOR     R8, R8
                 XOR     R9, R9
+                DECRB
+                RET
+
+; PCE_BRAM_AUTO: mount the backup RAM file /pce/bram.sav (P2B)
+;
+; Runs once at the start inside the invisible menu session of PREP_START
+; (SC$SESSION): HANDLE_MOUNTING mounts the file as drive 0 just as if the
+; user had picked it on the menu line Backup RAM (preselected file,
+; HM_PRESELECT, like VD_NEXT_DISK in vdrives.asm), and the line shows it as
+; mounted. Without an SD card, without the file or with a file of another
+; size nothing happens and nothing is shown: the backup RAM works as in P2,
+; only it is not saved, until the user picks a file in the menu.
+;
+; The checks below keep HANDLE_MOUNTING away from its error windows, which
+; wait for a key (a failed mount of the SD card, a rejected file), and from
+; its FATAL error for a preselected file that cannot be opened.
+;
+; The name in the menu line is the preselected name bram.sav, so the folder
+; /pce becomes the active directory of HANDLE_DEV first (FAT32 FILE_OPEN
+; keeps the active directory, also for a path).
+;
+; Input:  R8: unused (the argument of SC$SESSION)
+; Output: R8: 0 = mounted, 1 = no SD card, 2 = no usable file /pce/bram.sav,
+;             3 = HANDLE_MOUNTING did not mount it
+;         R9 .. R12: not preserved (SC$IN_SESSION restores them)
+PCE_BRAM_AUTO   INCRB
+                MOVE    1, R6                   ; R6: status: no SD card
+
+                ; the SD card of HANDLE_DEV, as in HANDLE_MOUNTING: after a
+                ; change of the card it needs a new mount
+                MOVE    SD_CHANGED, R0
+                CMP     0, @R0
+                RBRA    _PBA_MNT, Z
+                MOVE    0, @R0
+                MOVE    HANDLE_DEV, R0
+                MOVE    0, @R0
+                RSUB    FB_RE_INIT, 1
+_PBA_MNT        MOVE    HANDLE_DEV, R8
+                CMP     0, @R8                  ; SD card mounted already?
+                RBRA    _PBA_CD, !Z             ; yes
+                RSUB    WAIT_FOR_SD, 1          ; (done by HELP_MENU_INIT)
+                MOVE    1, R9                   ; partition 1
+                SYSCALL(f32_mnt_sd, 1)
+                MOVE    VD_SDGEN, R0            ; a new mount of the card
+                ADD     1, @R0
+                CMP     0, R9                   ; R9: error code, 0 = OK
+                RBRA    _PBA_CD, Z
+                MOVE    HANDLE_DEV, R0          ; failed: not mounted
+                MOVE    0, @R0
+                RBRA    _PBA_RET, 1
+
+                ; /pce/bram.sav with exactly 2048 bytes?
+_PBA_CD         MOVE    2, R6                   ; R6: status: no usable file
+                MOVE    HANDLE_DEV, R8
+                MOVE    PCE_BRAM_DIR, R9
+                XOR     R10, R10                ; separator: /
+                SYSCALL(f32_cd, 1)              ; R9: error code, 0 = OK
+                CMP     0, R9
+                RBRA    _PBA_RET, !Z
+                MOVE    HANDLE_DEV, R8
+                MOVE    _DIRBR_FH, R9           ; the scratch file handle
+                MOVE    PCE_BRAM_NAME, R10      ; (as LOAD_IMAGE)
+                XOR     R11, R11
+                SYSCALL(f32_fopen, 1)           ; R10: error code, 0 = OK
+                CMP     0, R10
+                RBRA    _PBA_RET, !Z
+                MOVE    R9, R8                  ; R8: file handle
+                MOVE    CTX_MOUNT_DISKIMG, R9   ; R9: context
+                MOVE    PCE_OPTM_G_BRAM, R10    ; R10: menu group
+                RSUB    PREP_LOAD_IMAGE, 1
+                CMP     0, R8
+                RBRA    _PBA_RET, !Z
+
+                ; mount it like a file picked in the file browser
+                MOVE    3, R6                   ; R6: status: not mounted
+                MOVE    HM_PRESELECT, R0
+                MOVE    PCE_BRAM_NAME, @R0
+                XOR     R8, R8                  ; R8: drive 0
+                XOR     R9, R9                  ; R9: no Space
+                XOR     R10, R10                ; R10: virtual drive mode
+                RSUB    HANDLE_MOUNTING, 1
+                MOVE    0, @R0                  ; the preselection is used up
+                XOR     R8, R8
+                RSUB    VD_MOUNTED, 1           ; Carry = 1: drive 0 mounted
+                RBRA    _PBA_RET, !C
+
+                ; select the menu line and set its menu bit, as the menu does
+                ; for a mount by the user
+                RSUB    VD_MENGRP, 1            ; R9: menu index of drive 0
+                RBRA    _PBA_RET, !C
+                MOVE    R9, R8
+                MOVE    1, R9
+                RSUB    M2M$FORCE_MENU, 1
+                XOR     R6, R6                  ; R6: status: mounted
+
+_PBA_RET        MOVE    R6, R8
                 DECRB
                 RET
 
@@ -501,9 +625,16 @@ PCE_HDR_LO      .EQU    0x0200
 PCE_EXT_PCE     .ASCII_W ".PCE"
 PCE_EXT_BIN     .ASCII_W ".BIN"
 PCE_EXT_SGX     .ASCII_W ".SGX"
+PCE_EXT_SAV     .ASCII_W ".SAV"
 
 PCE_S_TOO_BIG   .ASCII_W "\n\nThe file is too big: a\nHuCard has up to 2.5 MB.\n"
 PCE_S_EMPTY     .ASCII_W "\n\nThe file is empty.\n"
+PCE_S_BRAM_SIZE .ASCII_W "\n\nA backup RAM file has\nexactly 2048 bytes.\n"
+
+; P2B: the backup RAM file: its size, the file that PREP_START mounts
+PCE_BRAM_SIZE   .EQU    0x0800
+PCE_BRAM_DIR    .ASCII_W "/pce"
+PCE_BRAM_NAME   .ASCII_W "bram.sav"
 
 ; This needs to be the last thing before the "Variables" sections starts
 END_OF_ROM      .DW 0
@@ -530,14 +661,15 @@ END_OF_ROM      .DW 0
 ; Example: If your HEAP_SIZE would be 30208, then you write 30208-2624=27584
 ; instead, but when doing the sanity check calculations, you use 30208
 ;
-; Budget 1 = 22 + 1112 + 4 * 103 = 1546 words (record header + item
+; Budget 1 = 22 + 1155 + 4 * 106 = 1601 words (record header + item
 ; string + the groups/stdsel/lines/dependency arrays, one word per item each).
 ; Budget 2 = (2 * VDRIVES_NUM + submenus + CRTROM_MAN_NUM) * OSM width =
-; (0 + 7 + 2) x 26 = 234 words for the "%s" replacement strings. Peak use
-; is 1780 words; MENU_HEAP_SIZE leaves 396 words of headroom (see
+; (2 + 7 + 2) x 26 = 286 words for the "%s" replacement strings and the
+; parking slot of the drive. Peak use is 1887 words (P2B: one drive, three
+; more lines); MENU_HEAP_SIZE leaves 289 words of headroom (see
 ; LOG_HEAP1/LOG_HEAP2 on the serial console for the live numbers).
 ; The OPTM_ITEMS string is read through a 4K window of config.vhd, so it must
-; stay below 4096 characters (1112 now, pce_menu_check.py checks it).
+; stay below 4096 characters (1155 now, pce_menu_check.py checks it).
 MENU_HEAP_SIZE  .EQU 2176
 
 #ifndef RELEASE
@@ -560,7 +692,7 @@ HEAP            .BLOCK 1
 ; it from FF00 because this is at the moment the highest address that we
 ; can use as RAM: 0xFEE0
 ; Mind the menu: OPTM_RUN and OPTM_SHOW each reserve one stack word per menu
-; line (103 lines today), so a much larger menu needs a larger stack.
+; line (106 lines today), so a much larger menu needs a larger stack.
 
                 .ORG    0xFEE0                  ; @TODO: automate calculation
 #endif

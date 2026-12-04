@@ -12,7 +12,8 @@
 #   ./run_core.sh run +sd_dq_stuck=5 / +sd_t_in=4.5    (P2: board mutants, must FAIL)
 #   FULLPATH=1 ./run_core.sh all +cart=../work/testcard/testcard.pce  (pce_load.vhd + main.vhd,
 #                 QNICE bus like the Shell; own work directory work_full); +cart2=<file>: eject,
-#                 then load the second HuCard (reload)
+#                 then load the second HuCard (reload); P2B: with vdrives.vhd and pce_bram_sd.vhd
+#                 (BRAM_SD=<file> / MAIN_VHD=<file>: a mutant of them instead)
 #   SUBST="<name>=<file> ..."  compile <file> instead of the source file <name> (mutants, see
 #                 mutate_core.sh)
 set -e
@@ -53,7 +54,8 @@ if [ "$MODE" = compile ] || [ "$MODE" = all ]; then
     if [ -n "$FULLPATH" ]; then
         nice xvhdl --2008 --relax "$M2M/QNICE/vhdl/tools.vhd" "$M2M/vhdl/controllers/HDMI/types_pkg.vhd" \
             "$M2M/vhdl/av_pipeline/video_modes_pkg.vhd" "$M2M/vhdl/QNICE/qnice_globals.vhd" \
-            "$CORE/vhdl/globals.vhd" "$CORE/vhdl/pce_load.vhd" "$CORE/vhdl/main.vhd" \
+            "$CORE/vhdl/globals.vhd" "$CORE/vhdl/pce_load.vhd" "$M2M/vhdl/vdrives.vhd" \
+            "${BRAM_SD:-$CORE/vhdl/pce_bram_sd.vhd}" "${MAIN_VHD:-$CORE/vhdl/main.vhd}" \
             > xvhdl_full.log 2>&1 || { grep -E "ERROR" xvhdl_full.log | head -20; exit 1; }
         DEF="-d FULLPATH"
     fi

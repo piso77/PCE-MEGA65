@@ -12,6 +12,9 @@ trap 'rm -rf "$TMP"' EXIT
 "$CORE/sim/core_files.sh" | grep -v "/M2M/" > "$TMP/all.txt"
 for k in sv v vhdl vhdl93; do awk -v k=$k '$1 == k {print $2}' "$TMP/all.txt" > "$TMP/$k.txt"; done
 echo "$CORE/vhdl/pce_load.vhd" >> "$TMP/vhdl.txt"
+# P2B: the backup RAM file (main.vhd): the framework's virtual drives and pce_bram_sd.vhd
+echo "$CORE/../M2M/vhdl/vdrives.vhd" >> "$TMP/vhdl.txt"
+echo "$CORE/vhdl/pce_bram_sd.vhd" >> "$TMP/vhdl.txt"
 source "$VIVADO_SETTINGS" > /dev/null
 cd "$CORE"
 vivado -mode batch -nojournal -nolog -notrace -source "$X/update_xpr.tcl" \

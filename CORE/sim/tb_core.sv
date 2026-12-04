@@ -1,10 +1,25 @@
-// tb_core.sv: xsim bench of pce_core alone (PC Engine for MEGA65, P1, P2)
+// tb_core.sv: xsim bench of pce_core alone (PC Engine for MEGA65, P1, P2, P2B)
 //
 // Downloads a HuCard through the ioctl port like the MiSTer framework does (one byte after the
 // other), runs the core and checks the screen of the test HuCard (testcard/testcard.s): the
 // status block of every automatic test green (or red where a mutant must fail), the sprite, the
 // SuperGrafx row; measures the PSG tone; presses all 8 pad inputs and checks the PAD row.
 // Frames as PPM in the work directory (converted to PNG by run_core.sh).
+//
+// P2B: the backup RAM is outside pce_core (vhdl/pce_bram_sd.vhd on the full path, a model with
+// the same port here), checked through the card: the BACKUP RAM row (a pattern test), the boot
+// record (one more at every start of the card) and the input log it keeps there. Then the pads:
+// E the 6-button pad (E1 option off: III-VI are not seen; E2 on: III, IV, V, VI one after the
+// other, the log after each), F the Turbo Tap (F1 off: pad 2 is not read; F2 on: up, right,
+// down, left, I of pad 2 one after the other). At the end every byte of the backup RAM is
+// compared with what it must hold.
+// On the full path the backup RAM has its file: a model of the Shell (VD_STROBE_IM, HANDLE_IO
+// with HANDLE_DRV_RD, HANDLE_DRV_WR and FLUSH_CACHE, register by register) mounts file A before
+// the HuCard, serves the requests of pce_bram_sd.vhd through vdrives.vhd and writes the mount
+// buffer into the file; the bench checks the file after every phase (E2 and F2: after every
+// press, through the keys C A S D and joystick port 2), then R: file B mounted while the card
+// runs (the PC Engine waits in reset while it loads, then the card starts again and counts on
+// in file B), U: Space on the menu line (size 0): a new start of the card is not saved any more.
 //
 // P2: the HuCard ROM is in the SDRAM. The core's controller (rtl/sdram.v of the fork) talks to
 // sdr_sdram_model.sv (the chip with its protocol and timing checker) over a model of the R6
@@ -24,6 +39,8 @@
 //   +run_frames=n  frames after the download for +nocheck (default 60)
 //   +verdict_frames=n  wait at most n frames for the verdict block (default 40)
 //   +only_a        check A (the screen after the load) only, then the result (mutants)
+//   +bram_count=n  (core alone) the backup RAM starts with the boot record of the card (count
+//                  n) and marker bytes, else formatted and empty
 //   board (as tb_sdram.sv): +sd_phase=<deg> +sd_t_out=<ns> +sd_t_clk_out=<ns> +sd_t_in=<ns>
 //   +sd_dq_stuck=<bit>  the FPGA reads DQ<bit> as 0 while the chip drives (mutant)
 //   debug (core alone): +trace=<n> the first n ROM reads of the CPU after a download;
@@ -52,7 +69,10 @@ initial begin
 end
 
 reg         reset = 1'b1;
-reg   [7:0] joy_0 = 8'd0;                  // 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run
+reg  [11:0] joy_0 = 12'd0;                 // 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run,
+reg  [11:0] joy_1 = 12'd0;                 // 8 III, 9 IV, 10 V, 11 VI (joy_1: pad 2)
+reg         six_button = 1'b0, turbotap = 1'b0;
+reg         soft_rst = 1'b0;               // the reset of the M2M framework (full path)
 reg         ioctl_download = 1'b0;
 reg   [7:0] ioctl_index = 8'd0;
 reg         ioctl_wr = 1'b0;
@@ -82,12 +102,21 @@ wire        sd_dqml, sd_dqmh, sd_ncs, sd_nwe, sd_nras, sd_ncas, sd_cke;
 reg         qclk = 1'b0;
 always #10 qclk = ~qclk;                   // 50 MHz
 reg         q_rst = 1'b1;
-integer     q_dev = 0;
+integer     q_dev = 0;                     // 0 / 1: pce_load (HuCard / SuperGrafx), DEV_VD: vdrives
 reg  [27:0] q_addr = 28'd0;
 reg  [15:0] q_wdata = 16'd0;
 reg         q_ce = 1'b0, q_we = 1'b0;
-wire [15:0] q_rdata;
-wire        q_wait;
+reg         q_busy = 1'b0;                 // one access at a time (the Shell model runs beside)
+wire [15:0] q_rdata, ld_rdata, vd_rdata;
+wire        q_wait, ld_wait;
+localparam integer DEV_VD = 2;             // the device of vdrives.vhd (mega65.vhd: C_DEV_PCE_VDRIVES)
+wire        ld_sel = (q_dev < 2);
+integer     ld_dev;                        // the device number of pce_load (an integer port: no expression)
+always @(*) ld_dev = ld_sel ? q_dev : 0;
+assign q_rdata = ld_sel ? ld_rdata : vd_rdata;
+assign q_wait  = ld_sel ? ld_wait : 1'b0;
+wire        m_led;
+wire [23:0] m_led_col;
 wire        m_download, m_wr, m_wait, m_eject;
 wire  [7:0] m_index, m_dout;
 wire [31:0] m_ext;
@@ -97,36 +126,39 @@ always @(posedge qclk) if (q_ce && q_wait) q_waits = q_waits + 1;
 
 pce_load load
 (
-	.qnice_clk_i(qclk), .qnice_rst_i(q_rst), .qnice_dev_i(q_dev), .qnice_addr_i(q_addr),
-	.qnice_data_i(q_wdata), .qnice_ce_i(q_ce), .qnice_we_i(q_we), .qnice_data_o(q_rdata),
-	.qnice_wait_o(q_wait),
+	.qnice_clk_i(qclk), .qnice_rst_i(q_rst), .qnice_dev_i(ld_dev), .qnice_addr_i(q_addr),
+	.qnice_data_i(q_wdata), .qnice_ce_i(q_ce && ld_sel), .qnice_we_i(q_we && ld_sel),
+	.qnice_data_o(ld_rdata), .qnice_wait_o(ld_wait),
 	.main_clk_i(clk), .main_rst_i(reset), .main_download_o(m_download), .main_index_o(m_index),
 	.main_file_ext_o(m_ext), .main_wr_o(m_wr), .main_addr_o(m_addr), .main_dout_o(m_dout),
 	.main_wait_i(m_wait), .main_eject_o(m_eject)
 );
 
-// keyboard scan: one key number per clock; Z = II, Space = Select, Return = Run
+// keyboard scan: one key number per clock; Z = II, Space = Select, Return = Run, C A S D = III-VI
 integer     kb_num = 0;
 always @(posedge clk) kb_num <= (kb_num == 79) ? 0 : kb_num + 1;
-wire        kb_pressed_n = !((kb_num == 12 && joy_0[5]) || (kb_num == 60 && joy_0[6]) || (kb_num == 1 && joy_0[7]));
+wire        kb_pressed_n = !((kb_num == 12 && joy_0[5]) || (kb_num == 60 && joy_0[6]) || (kb_num == 1 && joy_0[7]) ||
+                             (kb_num == 20 && joy_0[8]) || (kb_num == 10 && joy_0[9]) || (kb_num == 13 && joy_0[10]) ||
+                             (kb_num == 18 && joy_0[11]));
 wire signed [15:0] a_left, a_right;
 integer     a_volume = 20;                 // 100%
 assign audio_l = a_left;
 assign audio_r = a_right;
 
-main dut
+main #(.G_BRAM_QUIET_BITS(12)) dut      // quiet time 82 us instead of 0.34 s
 (
 	.clk_main_i(clk), .rst_main_i(reset),
 	.clk_sdram_i(clk_ram), .clk_sdram_dq_i(clk_ram_dq), .rst_sdram_i(sdram_init),
-	.reset_soft_i(1'b0), .reset_hard_i(1'b0), .pause_i(1'b0),
+	.reset_soft_i(soft_rst), .reset_hard_i(1'b0), .pause_i(1'b0),
 	.video_retro15khz_i(1'b0), .overscan_i(1'b0), .border_black_i(1'b0), .sprites_extra_i(1'b0),
 	.raw_rgb_i(1'b0), .audio_boost_i(2'b00), .rom_swap_i(1'b0),
+	.six_button_i(six_button), .turbotap_i(turbotap),
 	.kb_key_num_i(kb_num), .kb_key_pressed_n_i(kb_pressed_n),
 	.joy_1_up_n_i(~joy_0[3]), .joy_1_down_n_i(~joy_0[2]), .joy_1_left_n_i(~joy_0[1]),
 	.joy_1_right_n_i(~joy_0[0]), .joy_1_fire_n_i(~joy_0[4]),
 	.joy_1_up_n_o(), .joy_1_down_n_o(), .joy_1_left_n_o(), .joy_1_right_n_o(), .joy_1_fire_n_o(),
-	.joy_2_up_n_i(1'b1), .joy_2_down_n_i(1'b1), .joy_2_left_n_i(1'b1), .joy_2_right_n_i(1'b1),
-	.joy_2_fire_n_i(1'b1),
+	.joy_2_up_n_i(~joy_1[3]), .joy_2_down_n_i(~joy_1[2]), .joy_2_left_n_i(~joy_1[1]),
+	.joy_2_right_n_i(~joy_1[0]), .joy_2_fire_n_i(~joy_1[4]),
 	.joy_2_up_n_o(), .joy_2_down_n_o(), .joy_2_left_n_o(), .joy_2_right_n_o(), .joy_2_fire_n_o(),
 	.video_ce_o(ce_pix), .video_ce_ovl_o(), .video_red_o(vid_r), .video_green_o(vid_g),
 	.video_blue_o(vid_b), .video_vs_o(vid_vs), .video_hs_o(vid_hs), .video_hblank_o(vid_hblank),
@@ -135,6 +167,9 @@ main dut
 	.ioctl_download_i(m_download), .ioctl_index_i(m_index),
 	.ioctl_wr_i(m_wr), .ioctl_addr_i(m_addr), .ioctl_dout_i(m_dout), .ioctl_wait_o(m_wait),
 	.eject_i(m_eject),
+	.clk_qnice_i(qclk), .rst_qnice_i(q_rst), .qnice_bram_addr_i(q_addr), .qnice_bram_data_i(q_wdata),
+	.qnice_bram_data_o(vd_rdata), .qnice_bram_ce_i(q_ce && q_dev == DEV_VD),
+	.qnice_bram_we_i(q_we && q_dev == DEV_VD), .drive_led_o(m_led), .drive_led_col_o(m_led_col),
 	.sdram_cke_o(sd_cke), .sdram_cs_n_o(sd_ncs), .sdram_ras_n_o(sd_nras), .sdram_cas_n_o(sd_ncas),
 	.sdram_we_n_o(sd_nwe), .sdram_ba_o(sd_ba), .sdram_a_o(sd_a), .sdram_dqml_o(sd_dqml),
 	.sdram_dqmh_o(sd_dqmh), .sdram_dq_io(sd_dq_fpga)
@@ -144,19 +179,25 @@ localparam [15:0] CSR = 16'hFFFF;          // the CSR window of a CRT/ROM device
 
 task automatic qwrite(input integer dev, input [27:0] a, input [15:0] d);
 	@(posedge qclk);
+	while (q_busy) @(posedge qclk);
+	q_busy = 1'b1;
 	q_dev <= dev; q_addr <= a; q_wdata <= d; q_ce <= 1'b1; q_we <= 1'b1;
 	@(posedge qclk);
 	while (q_wait) @(posedge qclk);
 	q_ce <= 1'b0; q_we <= 1'b0;
+	q_busy = 1'b0;
 endtask
 
 task automatic qread(input integer dev, input [27:0] a, output [15:0] d);
 	@(posedge qclk);
+	while (q_busy) @(posedge qclk);
+	q_busy = 1'b1;
 	q_dev <= dev; q_addr <= a; q_ce <= 1'b1; q_we <= 1'b0;
 	@(posedge qclk);
 	while (q_wait) @(posedge qclk);
 	d = q_rdata;
 	q_ce <= 1'b0;
+	q_busy = 1'b0;
 endtask
 
 // wait until PARSEST of the device is st (polled like the Shell), at most n reads
@@ -172,7 +213,154 @@ task automatic qwait_status(input integer dev, input [15:0] st, input integer n,
 	end else
 		$display("  ok: %s: PARSEST %0d after %0d reads", what, v, k);
 endtask
+
+// ---------------------------------------------------------------- the Shell and the backup RAM file (P2B)
+// The Shell side of virtual drive 0 (M2M/rom/vdrives.asm, shell.asm), register by register:
+// VD_STROBE_IM (size, read-only, type, then the strobe of img_mounted), HANDLE_IO with
+// HANDLE_DRV_RD (sd_rd: acknowledge, the mount buffer byte by byte into the backup RAM, end of
+// the acknowledge), HANDLE_DRV_WR (sd_wr: the backup RAM byte by byte into the mount buffer, then
+// the acknowledge) and FLUSH_CACHE (once vdrives.vhd allows it after its anti-thrashing delay:
+// the mount buffer into the file, here at once, then cache_dirty 0). The bench sets the delay to
+// 1 ms (config.vhd: 2000 ms). The loop rests while the Shell loads a HuCard (sh_on 0), as the
+// Shell does not run HANDLE_IO then.
+localparam [27:0] VD_W1 = {16'h0001, 12'h000};      // window 1: drive 0
+reg   [7:0] sh_mbuf [0:2047];              // the mount buffer (mega65.vhd)
+reg   [7:0] sh_file [0:2047];              // the file on the SD card
+integer     sh_loads = 0, sh_saves = 0, sh_flushes = 0, sh_bad = 0;
+reg         sh_on = 1'b0;
+integer     led_green = 0, led_yellow = 0; // clk_sys with the drive LED on, green / yellow
+always @(posedge clk) if (m_led === 1'b1) begin
+	if (m_led_col == 24'hFFFF00) led_yellow = led_yellow + 1;
+	else if (m_led_col == 24'h00FF00) led_green = led_green + 1;
+end
+
+task automatic vd_strobe(input [31:0] size);
+	reg [15:0] v;
+	qwrite(DEV_VD, 28'h0000002, size[15:0]);
+	qwrite(DEV_VD, 28'h0000003, size[31:16]);
+	qwrite(DEV_VD, 28'h0000001, 16'h0000);
+	qwrite(DEV_VD, 28'h0000004, 16'h0000);
+	qread(DEV_VD, 28'h0000000, v);
+	qwrite(DEV_VD, 28'h0000000, v | 16'h0001);
+	qwrite(DEV_VD, 28'h0000000, v & 16'hFFFE);
+endtask
+
+// the request of the drive: one request for the whole file (2048 bytes from LBA 0)
+function automatic [15:0] known(input [15:0] v);
+	for (int i = 0; i < 16; i++) known[i] = (v[i] === 1'b1);
+endfunction
+
+task automatic sh_request(input string what, output integer n);
+	reg [15:0] r, bh, bl, win, offs;
+	qread(DEV_VD, VD_W1 | 28'h4, bh);
+	qread(DEV_VD, VD_W1 | 28'h3, bl);
+	qread(DEV_VD, VD_W1 | 28'h5, r);
+	qread(DEV_VD, VD_W1 | 28'h6, win);
+	qread(DEV_VD, VD_W1 | 28'h7, offs);
+	// vdrives.vhd leaves bits 31-15 of the byte count (VD_SIZEB) without a driver: 0 in the FPGA,
+	// X in xsim; the Shell reads them as 0 like the FPGA gives them
+	bh = known(bh); bl = known(bl); r = known(r); win = known(win); offs = known(offs);
+	n = r;
+	if (bh != 0 || bl != 0 || r != 2048 || win != 0 || offs != 0) begin
+		sh_bad = sh_bad + 1;
+		$display("%0t ns: ERROR: Shell: %s request: byte %04x%04x, %0d bytes, window %0d offset %0d (expected the whole file)",
+		         $time, what, bh, bl, r, win, offs);
+		n = 0;
+	end
+endtask
+
+task automatic sh_drv_rd();
+	integer n;
+	sh_request("sd_rd", n);
+	qwrite(DEV_VD, VD_W1 | 28'hA, 16'h0001);                   // VD_ACK 1
+	for (int k = 0; k < n; k++) begin
+		qwrite(DEV_VD, 28'h0000005, k[15:0]);                    // VD_B_ADDR
+		qwrite(DEV_VD, 28'h0000006, {8'h00, sh_mbuf[k]});        // VD_B_DOUT
+		qwrite(DEV_VD, 28'h0000007, 16'h0001);                   // VD_B_WREN
+		qwrite(DEV_VD, 28'h0000007, 16'h0000);
+	end
+	qwrite(DEV_VD, VD_W1 | 28'hA, 16'h0000);                   // VD_ACK 0
+	sh_loads = sh_loads + 1;
+	$display("%0t ns: Shell: sd_rd served (%0d bytes into the backup RAM)", $time, n);
+endtask
+
+task automatic sh_drv_wr();
+	integer n;
+	reg [15:0] d;
+	sh_request("sd_wr", n);
+	for (int k = 0; k < n; k++) begin
+		qwrite(DEV_VD, 28'h0000005, k[15:0]);                    // VD_B_ADDR
+		qread(DEV_VD, VD_W1 | 28'hB, d);                         // VD_B_DIN
+		sh_mbuf[k] = d[7:0];
+	end
+	qwrite(DEV_VD, VD_W1 | 28'hA, 16'h0001);                   // VD_ACK 1, 0
+	qwrite(DEV_VD, VD_W1 | 28'hA, 16'h0000);
+	sh_saves = sh_saves + 1;
+	$display("%0t ns: Shell: sd_wr served (%0d bytes into the mount buffer)", $time, n);
+endtask
+
+task automatic sh_flush();
+	qwrite(DEV_VD, VD_W1 | 28'hD, 16'h0001);                   // VD_CACHE_FLUSHING
+	for (int k = 0; k < 2048; k++) sh_file[k] = sh_mbuf[k];
+	qwrite(DEV_VD, VD_W1 | 28'hC, 16'h0000);                   // VD_CACHE_DIRTY 0
+	sh_flushes = sh_flushes + 1;
+	$display("%0t ns: Shell: the mount buffer written into the file", $time);
+endtask
+
+initial begin : shell_loop
+	reg [15:0] r;
+	wait (sh_on);
+	qwrite(DEV_VD, VD_W1 | 28'hF, 16'd1);                      // anti-thrashing delay: 1 ms
+	forever begin
+		if (!sh_on) wait (sh_on);
+		qread(DEV_VD, VD_W1 | 28'h8, r);                         // VD_RD
+		if (r[0]) sh_drv_rd();
+		qread(DEV_VD, VD_W1 | 28'h9, r);                         // VD_WR
+		if (r[0]) sh_drv_wr();
+		qread(DEV_VD, VD_W1 | 28'hC, r);                         // VD_CACHE_DIRTY
+		if (r[0]) begin
+			qread(DEV_VD, VD_W1 | 28'hE, r);                     // VD_CACHE_FLUSH_ST
+			if (r[0]) sh_flush();
+		end
+		repeat (50) @(posedge qclk);
+	end
+end
+
+// LOAD_IMAGE: the file into the mount buffer, then the strobe; wait until the drive asked for it
+// and the Shell copied it into the backup RAM (the PC Engine waits in reset meanwhile: the LED is
+// green)
+task automatic vd_mount_file(input string what);
+	integer n0, g0, t;
+	n0 = sh_loads;
+	g0 = led_green;
+	for (int k = 0; k < 2048; k++) sh_mbuf[k] = sh_file[k];
+	vd_strobe(32'd2048);
+	for (t = 0; t < 5000 && sh_loads == n0; t = t + 1) #1000;
+	repeat (100) @(posedge clk);
+	checks = checks + 1;
+	if (sh_loads != n0 + 1 || led_green == g0) begin
+		errors = errors + 1;
+		$display("ERROR: %s: %0d loads (expected 1), the LED green for %0d clk_sys", what, sh_loads - n0, led_green - g0);
+	end else
+		$display("  ok: %s: loaded into the backup RAM after %0d us, the drive LED green for %0d clk_sys meanwhile",
+		         what, t, led_green - g0);
+endtask
 `else
+// ---------------------------------------------------------------- backup RAM (core alone, P2B)
+// pce_bram_sd.vhd on the full path; here a model with its port A: one clk_sys from the address
+// to the data
+reg   [7:0] bram_m [0:2047];
+reg  [10:0] bram_a_reg = 11'd0;
+wire [10:0] bram_a;
+wire  [7:0] bram_d;
+wire        bram_we;
+wire  [7:0] bram_q;
+always @(posedge clk) begin
+	if (bram_we) bram_m[bram_a] <= bram_d;
+	bram_a_reg <= bram_a;
+end
+assign bram_q = bram_m[bram_a_reg];
+
 pce_core dut
 (
 	.clk_sys(clk),
@@ -188,6 +376,13 @@ pce_core dut
 	.audio_boost(2'b00),
 	.rom_swap(1'b0),
 	.joy_0(joy_0),
+	.joy_1(joy_1),
+	.six_button(six_button),
+	.turbotap(turbotap),
+	.bram_addr(bram_a),
+	.bram_data(bram_d),
+	.bram_wr(bram_we),
+	.bram_q(bram_q),
 	.ioctl_download(ioctl_download),
 	.ioctl_index(ioctl_index),
 	.ioctl_wr(ioctl_wr),
@@ -510,7 +705,7 @@ endtask
 // ---------------------------------------------------------------- the run
 localparam ROW_CPU = 5, ROW_BLOCK = 6, ROW_SPEED = 7, ROW_RAM = 8, ROW_ROM = 9, ROW_DMA = 10,
            ROW_VBL = 11, ROW_TIMER = 12, ROW_VCE = 13, ROW_SGX = 14, ROW_PAD = 15, ROW_SF2 = 17,
-           ROW_VERDICT = 18;
+           ROW_VERDICT = 18, ROW_BRAM = 19, ROW_BOOT = 20, ROW_SIX = 21, ROW_TAP = 22;
 
 reg  [7:0] cart [0:(1<<22)-1];             // up to 4 MB (the Shell takes 2.5 MB + 512)
 integer    cart_size, fd, i, run_frames, v, vc, vdone, f0, big;
@@ -521,6 +716,188 @@ string     cart_name, cart2_name, vname;
 reg        nocheck;
 integer    verdict_frames = 40;            // +verdict_frames=n: wait at most n frames for the verdict
 reg        only_a;                         // +only_a: check A only (mutants: no audio, pad, eject)
+
+// ---------------------------------------------------------------- backup RAM images (P2B)
+reg  [7:0] img_new [0:2047];               // made by make_image
+reg  [7:0] img_ref [0:2047];               // the backup RAM (the file) as it started
+integer    boot_base = -1;                 // the count of the boot record at the start (-1: none)
+integer    boots = 0;                      // starts of the card since then
+string     s_boot = "M65BRM", s_log = "M65PAD";
+
+// formatted (header "HUBM", end 8800h, next free 8010h, zeros); mark != 0: marker bytes at
+// 100h-1FFh and in the pattern area 7C0h-7CFh (k xor mark: the card must put them back); count
+// >= 0: the boot record of the card with that count
+task automatic make_image(input integer count, input [7:0] mark);
+	for (int k = 0; k < 2048; k++) img_new[k] = 8'h00;
+	img_new[0] = "H"; img_new[1] = "U"; img_new[2] = "B"; img_new[3] = "M";
+	img_new[4] = 8'h00; img_new[5] = 8'h88; img_new[6] = 8'h10; img_new[7] = 8'h80;
+	if (mark != 8'h00) begin
+		for (int k = 'h100; k < 'h200; k++) img_new[k] = k[7:0] ^ mark;
+		for (int k = 'h7C0; k < 'h7D0; k++) img_new[k] = k[7:0] ^ mark;
+	end
+	if (count >= 0) begin
+		for (int k = 0; k < 6; k++) img_new['h7F0 + k] = s_boot[k];
+		img_new['h7F6] = count[7:0];
+		img_new['h7F7] = count[15:8];
+		img_new['h7F8] = count[7:0] ^ count[15:8] ^ 8'hA5;
+		img_new['h7F9] = 8'h5A;
+	end
+endtask
+
+// a byte of the backup RAM (core alone) or of its file (full path)
+function automatic [7:0] img_byte(input integer k);
+`ifdef FULLPATH
+	img_byte = sh_file[k];
+`else
+	img_byte = bram_m[k];
+`endif
+endfunction
+
+// every byte of the backup RAM (core alone) or of the file (full path) against img_ref: the card
+// may only have changed its boot record (count boot_base + boots, or boots without a record at
+// the start), its input log (pad 1, III-VI, pad 2) and its SF2 record (big card, check_record)
+task automatic check_image(input string what, input [7:0] log_pad, input [7:0] log_six, input [7:0] log_tap);
+	integer   n_bad, cnt, o;
+	reg [7:0] e;
+	string    first;
+	n_bad = 0;
+	first = "";
+	cnt = (boot_base >= 0 ? boot_base : 0) + boots;
+	for (int k = 0; k < 2048; k++) begin
+		e = img_ref[k];
+		if (k >= 'h7E0 && k < 'h7F0) begin
+			o = k - 'h7E0;
+			if (o < 6) e = s_log[o];
+			else if (o == 6) e = log_pad;
+			else if (o == 7) e = log_six;
+			else if (o == 8) e = log_tap;
+			else if (o == 15) e = 8'hA5;
+			else e = 8'h00;
+		end
+		if (k >= 'h7F0 && k < 'h7FA) begin
+			o = k - 'h7F0;
+			if (o < 6) e = s_boot[o];
+			else if (o == 6) e = cnt[7:0];
+			else if (o == 7) e = cnt[15:8];
+			else if (o == 8) e = cnt[7:0] ^ cnt[15:8] ^ 8'hA5;
+			else e = 8'h5A;
+		end
+		if (!(big && k >= 'h7D0 && k < 'h7E0) && img_byte(k) !== e) begin
+			if (n_bad < 4) first = {first, $sformatf(" %03x: %02x, expected %02x;", k, img_byte(k), e)};
+			n_bad = n_bad + 1;
+		end
+	end
+	checks = checks + 1;
+	if (n_bad != 0) begin
+		errors = errors + 1;
+		$display("ERROR: %s: %0d bytes of the backup RAM%s wrong:%s", what, n_bad,
+`ifdef FULLPATH
+		         " file",
+`else
+		         "",
+`endif
+		         first);
+	end else
+		$display("  ok: %s: all 2048 bytes as expected (boot count %04x, log %02x %02x %02x)", what, cnt,
+		         log_pad, log_six, log_tap);
+endtask
+
+// pad 1 (keys and joystick port 1 on the full path) or pad 2 (joystick port 2): press for 2
+// frames, release for 1, then byte idx of the input log (0 pad 1, 1 III-VI, 2 pad 2) must be val
+task automatic press_check(input integer pad, input [11:0] bits, input integer idx, input [7:0] val, input string what);
+	reg [7:0] got;
+	if (pad == 0) joy_0 <= bits; else joy_1 <= bits;
+	wait_frames(2);
+	joy_0 <= 12'd0;
+	joy_1 <= 12'd0;
+	wait_frames(1);
+	got = img_byte('h7E6 + idx);
+	checks = checks + 1;
+	if (got !== val) begin
+		errors = errors + 1;
+		$display("ERROR: %s: log byte %0d %02x, expected %02x", what, idx, got, val);
+	end else
+		$display("  ok: %s: log byte %0d %02x", what, idx, got);
+endtask
+
+// E: the 6-button pad, F: the Turbo Tap
+task automatic pads_ef();
+	string six_name [0:3];
+	string tap_name [0:4];
+	reg [11:0] tap_bit [0:4];
+	six_name[0] = "III (key C)"; six_name[1] = "IV (key A)"; six_name[2] = "V (key S)"; six_name[3] = "VI (key D)";
+	tap_name[0] = "up"; tap_name[1] = "right"; tap_name[2] = "down"; tap_name[3] = "left"; tap_name[4] = "I (fire)";
+	tap_bit[0] = 12'h008; tap_bit[1] = 12'h001; tap_bit[2] = 12'h004; tap_bit[3] = 12'h002; tap_bit[4] = 12'h010;
+`ifndef FULLPATH
+	six_button <= 1'b0;
+	press_check(0, 12'hF00, 1, 8'h00, "E1: option off, III-VI pressed: a 2-button pad, nothing seen");
+`endif
+	six_button <= 1'b1;
+	wait_frames(1);
+	for (int k = 0; k < 4; k++)
+		press_check(0, 12'h100 << k, 1, (8'h02 << k) - 8'h01, {"E2: 6-button pad, ", six_name[k]});
+`ifndef FULLPATH
+	turbotap <= 1'b0;
+	press_check(1, 12'h01A, 2, 8'h00, "F1: no Turbo Tap, pad 2 up, left, I pressed: not read");
+`endif
+	turbotap <= 1'b1;
+	wait_frames(1);
+	for (int k = 0; k < 5; k++)
+		press_check(1, tap_bit[k], 2, (8'h02 << k) - 8'h01, {"F2: Turbo Tap, pad 2 ", tap_name[k]});
+	next_frame();
+	dump_ppm($sformatf("%s_EF.ppm", frames_prefix));
+	$display("check EF (frame %0d):", frame_no);
+	expect_row(ROW_SIX, C_GREEN, "6-BUTTON (III-VI seen)");
+	expect_row(ROW_TAP, C_GREEN, "TURBO TAP (pad 2 seen)");
+	expect_row(ROW_PAD, C_GREEN, "PAD (still)");
+	expect_row(ROW_VERDICT, C_GREEN, "verdict (still)");
+endtask
+
+`ifdef FULLPATH
+// R: file B while the card runs: the PC Engine waits in reset while it loads, then the card starts
+// again and counts on from the record of file B
+task automatic phase_r();
+	make_image('h1233, 8'hC3);
+	for (int k = 0; k < 2048; k++) begin sh_file[k] = img_new[k]; img_ref[k] = img_new[k]; end
+	boot_base = 'h1233;
+	boots = 0;
+	vd_mount_file("R: file B mounted while the card runs");
+	boots = 1;
+	wait_frames(4);
+	check_image("R: file B after the new start of the card", 8'h00, 8'h00, 8'h00);
+	next_frame();
+	dump_ppm($sformatf("%s_R.ppm", frames_prefix));
+	expect_row(ROW_PAD, C_YELLOW, "R: PAD (the card started again)");
+	expect_row(ROW_BOOT, C_GREEN, "R: BOOT COUNT (the record of file B)");
+endtask
+
+// U: Space on the menu line: the strobe with size 0; a new start of the card (the reset of the
+// framework) writes its boot record into the backup RAM, but nothing into the file
+task automatic phase_u();
+	integer s0, n_bad, y0;
+	vd_strobe(32'd0);
+	#20000;
+	s0 = sh_saves;
+	y0 = led_yellow;
+	for (int k = 0; k < 2048; k++) img_ref[k] = sh_file[k];
+	soft_rst <= 1'b1;
+	repeat (200) @(posedge clk);
+	soft_rst <= 1'b0;
+	wait_frames(3);
+	next_frame();
+	dump_ppm($sformatf("%s_U.ppm", frames_prefix));
+	expect_row(ROW_PAD, C_YELLOW, "U: PAD (the card started again after the reset)");
+	n_bad = 0;
+	for (int k = 0; k < 2048; k++) if (sh_file[k] !== img_ref[k]) n_bad = n_bad + 1;
+	checks = checks + 1;
+	if (sh_saves != s0 || n_bad != 0 || led_yellow != y0 || m_led !== 1'b0) begin
+		errors = errors + 1;
+		$display("ERROR: U: after Space on the menu line: %0d saves, %0d bytes of the file changed, LED yellow for %0d clk_sys, LED %b",
+		         sh_saves - s0, n_bad, led_yellow - y0, m_led);
+	end else
+		$display("  ok: U: after Space on the menu line the new start of the card is not saved (no sd_wr, file unchanged, LED off)");
+endtask
+`endif
 
 task automatic read_cart(input string name);
 	fd = $fopen(name, "rb");
@@ -590,6 +967,7 @@ endtask
 task automatic download();
 `ifdef FULLPATH
 	// the Shell: status "loading", the bytes window by window, the size, status "OK", poll
+	sh_on = 1'b0;
 	qwrite(sgx_i, {CSR, 12'h000}, 16'h0001);
 	for (i = 0; i < cart_size; i = i + 1) begin
 		if (i == 2) begin t_dl0 = $realtime; q_waits0 = q_waits; end
@@ -601,6 +979,7 @@ task automatic download();
 	qwrite(sgx_i, {CSR, 12'h002}, cart_size[31:16]);
 	qwrite(sgx_i, {CSR, 12'h000}, 16'h0003);
 	qwait_status(sgx_i, 16'h0002, 1000, "load: the core took the HuCard");
+	sh_on = 1'b1;
 	$display("QNICE: %0d bytes, %0d wait cycles (%.2f per byte after the first word), %.1f ns per byte",
 	         cart_size, q_waits, real'(q_waits - q_waits0) / (cart_size - 2),
 	         (t_dl1 - t_dl0) / (cart_size - 2));
@@ -627,6 +1006,7 @@ task automatic download();
 	         cart_size, dl_wait, real'(dl_wait - dl_wait0) / (cart_size - 2), (t_dl1 - t_dl0) / (cart_size - 2));
 `endif
 	$display("download done at %0t", $time);
+	boots = boots + 1;                     // the card starts
 	check_sdram_image();
 `ifndef FULLPATH
 	trace_left = trace_n;
@@ -680,6 +1060,11 @@ task automatic check_screen(input string tag);
 	if (big) expect_row(ROW_SF2, C_GREEN, "SF2 BANKS 64-319");
 	else     expect_row(ROW_SF2, C_BLUE, "SF2 BANKS (none: 512 KB card)");
 	expect_row(ROW_VERDICT, bad_i ? C_RED : C_GREEN, "verdict");
+	expect_row(ROW_BRAM,  C_GREEN, "BACKUP RAM");
+	if (boot_base >= 0 || boots > 1) expect_row(ROW_BOOT, C_GREEN, "BOOT COUNT (the record was there)");
+	else                             expect_row(ROW_BOOT, C_YELLOW, "BOOT COUNT (a new record: 1)");
+	expect_row(ROW_SIX,   C_YELLOW, "6-BUTTON (no input yet)");
+	expect_row(ROW_TAP,   C_YELLOW, "TURBO TAP (no input yet)");
 	expect_bg(3*8+3, 3*8+2, C_WHITE, "title text (M)");
 	expect_bg(3*8+7, 3*8+2, C_BLUE, "title text (gap)");
 	expect_bg(28*8, 4, C_BLUE, "background");
@@ -691,14 +1076,14 @@ task automatic check_screen(input string tag);
 endtask
 
 `ifndef FULLPATH
-// the result record of the SF2 card in the backup RAM (testcard.s, write_rec): "M65SF2", banks
+// the result record of the SF2 card in the backup RAM at 7D0h (testcard.s, write_rec): "M65SF2", banks
 // checked (319), bad banks, first bad bank (FFFF: none), ROM BANKS and SF2 BANKS results (1 pass),
 // failed tests, 0, A5h
 task automatic check_record();
 	reg [7:0] r [0:15];
 	string    magic;
 	integer   n_chk, n_bad, first;
-	for (int k = 0; k < 16; k++) r[k] = dut.bram[k];
+	for (int k = 0; k < 16; k++) r[k] = bram_m['h7D0 + k];
 	magic = "";
 	for (int k = 0; k < 6; k++) magic = $sformatf("%s%c", magic, r[k]);
 	n_chk = {r[7], r[6]};
@@ -734,6 +1119,21 @@ initial begin
 
 	read_cart(cart_name);
 
+	// P2B: the backup RAM at the start: core alone formatted (+bram_count: with a boot record),
+	// full path file A with a boot record (41h) and marker bytes
+`ifdef FULLPATH
+	make_image('h41, 8'h3C);
+	boot_base = 'h41;
+	for (int k = 0; k < 2048; k++) begin sh_file[k] = img_new[k]; img_ref[k] = img_new[k]; end
+`else
+	if ($value$plusargs("bram_count=%d", v)) begin
+		make_image(v, 8'h3C);
+		boot_base = v;
+	end else
+		make_image(-1, 8'h00);
+	for (int k = 0; k < 2048; k++) begin bram_m[k] = img_new[k]; img_ref[k] = img_new[k]; end
+`endif
+
 	repeat (100) @(posedge clk);
 	reset <= 1'b0;
 	repeat (100) @(posedge clk);
@@ -741,6 +1141,9 @@ initial begin
 	repeat (20) @(posedge qclk);
 	q_rst <= 1'b0;
 	repeat (20) @(posedge qclk);
+	// P2B: the Shell mounts the backup RAM file at the start (PREP_START), before any HuCard
+	sh_on = 1'b1;
+	vd_mount_file("A: file A mounted at the start");
 `endif
 	download();
 
@@ -754,6 +1157,7 @@ initial begin
 	end
 
 	check_screen("A");
+	check_image("A: after the start of the card", 8'h00, 8'h00, 8'h00);
 	if (only_a) begin
 		finish_run();
 		$finish;
@@ -796,6 +1200,24 @@ initial begin
 	$display("check B (frame %0d):", frame_no);
 	expect_row(ROW_PAD, C_GREEN, "PAD (all 8 inputs seen)");
 	expect_row(ROW_CPU, C_GREEN, "CPU (still)");
+	check_image("B: after the pad test", 8'hFF, 8'h00, 8'h00);
+`ifdef FULLPATH
+	checks = checks + 1;
+	if (led_yellow == 0 || m_led !== 1'b0) begin
+		errors = errors + 1;
+		$display("ERROR: B: the drive LED: yellow for %0d clk_sys while saving, now %b (expected off: saved)", led_yellow, m_led);
+	end else
+		$display("  ok: B: the drive LED was yellow while saving (%0d clk_sys), now off", led_yellow);
+`endif
+
+	// E, F: the 6-button pad and the Turbo Tap
+	pads_ef();
+	check_image("EF: after the 6-button and Turbo Tap tests", 8'hFF, 8'h0F, 8'h1F);
+`ifdef FULLPATH
+	// R: another file, U: no file
+	phase_r();
+	phase_u();
+`endif
 
 `ifdef FULLPATH
 	// C: Space on the menu line: status "idle", the core forgets the HuCard and restarts: the VDC
@@ -819,6 +1241,9 @@ initial begin
 		read_cart(cart2_name);
 		download();
 		check_screen("D");
+`ifndef FULLPATH
+		check_image("D: after the start of the second HuCard", 8'h00, 8'h00, 8'h00);
+`endif
 	end
 
 	finish_run();
@@ -849,6 +1274,15 @@ task automatic finish_run();
 	if (rom_waited != 0 || rom_cycles == 0) begin
 		errors = errors + 1;
 		$display("ERROR: %0d of %0d ROM reads of the CPU waited for the SDRAM", rom_waited, rom_cycles);
+	end
+`endif
+`ifdef FULLPATH
+	$display("tb_core: Shell: %0d loads, %0d saves, %0d writes into the file, %0d bad requests; drive LED green %0d, yellow %0d clk_sys",
+	         sh_loads, sh_saves, sh_flushes, sh_bad, led_green, led_yellow);
+	checks = checks + 1;
+	if (sh_bad != 0 || sh_saves == 0 || sh_flushes == 0) begin
+		errors = errors + 1;
+		$display("ERROR: the Shell saw bad requests or never saved");
 	end
 `endif
 	if (errors == 0) vname = "PASS"; else vname = "FAIL";

@@ -5,7 +5,9 @@
 --
 -- pce_core.sv holds the core itself (the machine, the HuCard download and the HuCard ROM). This
 -- file adds what the MiSTer framework gives the core on the MiSTer:
---   * pad 1: the MEGA65 joystick port 1 and keys (keyboard mapping below)
+--   * pad 1: the MEGA65 joystick port 1 and keys, pad 2: joystick port 2 (keyboard mapping below)
+--   * the backup RAM with its file on the SD card (pce_bram_sd.vhd, a virtual drive of the
+--     framework; its QNICE side comes in through the qnice_bram_* ports) and the drive LED
 --   * the HuCard download (ioctl) comes from pce_load.vhd (outside: it spans the QNICE and the
 --     core clock domain)
 --   * video and audio in the form the M2M framework expects
@@ -23,6 +25,11 @@ library work;
    use work.globals.all;
 
 entity main is
+   generic (
+      -- P2B: the quiet time of the backup RAM after a write of the CPU before it is saved:
+      -- 2^G_BRAM_QUIET_BITS QNICE clocks (pce_bram_sd.vhd; the xsim bench takes less)
+      G_BRAM_QUIET_BITS      : natural := 24
+   );
    port (
       clk_main_i             : in    std_logic;    -- 42.954545 MHz
       rst_main_i             : in    std_logic;    -- MMCM not locked, synchronized to clk_main_i
@@ -48,6 +55,8 @@ entity main is
       raw_rgb_i              : in    std_logic;    -- Colors: raw RGB instead of the original palette
       audio_boost_i          : in    std_logic_vector(1 downto 0);   -- Master Audio Boost: 0 no, 1 2x, 2 4x
       rom_swap_i             : in    std_logic;    -- ROM Data Swap (bit-reversed dumps)
+      six_button_i           : in    std_logic;    -- pads with 6 buttons (Avenue Pad 6)
+      turbotap_i             : in    std_logic;    -- Turbo Tap: pad 2 is joystick port 2
 
       ---------------------------
       -- PC Engine I/O ports
@@ -105,6 +114,19 @@ entity main is
       ioctl_wait_o           : out   std_logic;
       eject_i                : in    std_logic;
 
+      -- P2B: the backup RAM and its file (pce_bram_sd.vhd): QNICE clock domain
+      clk_qnice_i            : in    std_logic;
+      rst_qnice_i            : in    std_logic;
+      qnice_bram_addr_i      : in    std_logic_vector(27 downto 0);
+      qnice_bram_data_i      : in    std_logic_vector(15 downto 0);
+      qnice_bram_data_o      : out   std_logic_vector(15 downto 0);
+      qnice_bram_ce_i        : in    std_logic;
+      qnice_bram_we_i        : in    std_logic;    -- only while the device is selected
+
+      -- drive LED (core clock domain): green while a backup RAM file loads, yellow until it is saved
+      drive_led_o            : out   std_logic;
+      drive_led_col_o        : out   std_logic_vector(23 downto 0);
+
       -- P2: the SDRAM (R6: IS42S16320F, 32M x 16) with the HuCard ROM; the chip clock comes from
       -- the wrapper (mega65.vhd)
       sdram_cke_o            : out   std_logic;
@@ -126,7 +148,11 @@ architecture synthesis of main is
    constant C_KEY_RETURN     : natural := 1;
    constant C_KEY_HORZ_CRSR  : natural := 2;    -- cursor right (left: with shift)
    constant C_KEY_VERT_CRSR  : natural := 7;    -- cursor down (up: with shift)
+   constant C_KEY_A          : natural := 10;
    constant C_KEY_Z          : natural := 12;
+   constant C_KEY_S          : natural := 13;
+   constant C_KEY_D          : natural := 18;
+   constant C_KEY_C          : natural := 20;
    constant C_KEY_X          : natural := 23;
    constant C_KEY_SPACE      : natural := 60;
    constant C_KEY_UP_CRSR    : natural := 73;   -- the cursor up key of the MEGA65 (also gives vert_crsr)
@@ -134,9 +160,19 @@ architecture synthesis of main is
 
    signal   key_up, key_down, key_left, key_right : std_logic := '0';
    signal   key_i, key_ii, key_select, key_run    : std_logic := '0';
+   signal   key_iii, key_iv, key_v, key_vi        : std_logic := '0';
    signal   key_vert, key_horz                    : std_logic := '0';
-   signal   joy_0                                 : std_logic_vector(7 downto 0);
+   signal   joy_0, joy_1                          : std_logic_vector(11 downto 0);
    signal   core_reset                            : std_logic;
+
+   -- backup RAM (pce_top BRM_*) and its file
+   signal   bram_addr                             : std_logic_vector(10 downto 0);
+   signal   bram_data                             : std_logic_vector(7 downto 0);
+   signal   bram_wr                               : std_logic;
+   signal   bram_q                                : std_logic_vector(7 downto 0);
+   signal   bram_hold                             : std_logic;
+   signal   bram_led                              : std_logic;
+   signal   bram_led_yellow                       : std_logic;
 
    -- core video and audio
    signal   vid_r, vid_g, vid_b       : std_logic_vector(7 downto 0);
@@ -173,7 +209,14 @@ architecture synthesis of main is
          raw_rgb        : in  std_logic;
          audio_boost    : in  std_logic_vector(1 downto 0);
          rom_swap       : in  std_logic;
-         joy_0          : in  std_logic_vector(7 downto 0);
+         joy_0          : in  std_logic_vector(11 downto 0);
+         joy_1          : in  std_logic_vector(11 downto 0);
+         six_button     : in  std_logic;
+         turbotap       : in  std_logic;
+         bram_addr      : out std_logic_vector(10 downto 0);
+         bram_data      : out std_logic_vector(7 downto 0);
+         bram_wr        : out std_logic;
+         bram_q         : in  std_logic_vector(7 downto 0);
          ioctl_download : in  std_logic;
          ioctl_index    : in  std_logic_vector(7 downto 0);
          ioctl_wr       : in  std_logic;
@@ -220,16 +263,21 @@ begin
    joy_2_fire_n_o  <= '1';
 
    --------------------------------------------------------------------------------------------------
-   -- Keyboard and joystick port 1: pad 1
+   -- Keyboard and joystick port 1: pad 1; joystick port 2: pad 2
    --
    --   cursor keys        D-pad
    --   X                  button I          Z          button II
    --   Space              Select            Return     Run
+   --   C  A  S  D         buttons III, IV, V, VI (6-button pads: "6-button pad" in the menu)
    --   joystick port 1    D-pad, fire = button I ("Flip joystick ports" in the menu: port 2)
+   --   joystick port 2    pad 2: D-pad, fire = button I; the PC Engine reads it only through
+   --                      the Turbo Tap ("Turbo Tap" in the menu), as on the real console with
+   --                      its single pad port
    --
-   -- The cursor up and left keys of the MEGA65 also press the vertical and horizontal cursor
-   -- key (with shift, as on the C64), so down and right only count without them. Joystick port 2
-   -- has no use without a Turbo Tap (P1 has none).
+   -- The keys of III-VI: Z X C is the bottom row of the Avenue Pad 6 (II, I and III next to
+   -- them), A S D the top row (IV, V, VI). The cursor up and left keys of the MEGA65 also press
+   -- the vertical and horizontal cursor key (with shift, as on the C64), so down and right only
+   -- count without them.
    --------------------------------------------------------------------------------------------------
 
    keyboard_proc : process (clk_main_i)
@@ -239,7 +287,11 @@ begin
             when C_KEY_RETURN    => key_run    <= not kb_key_pressed_n_i;
             when C_KEY_HORZ_CRSR => key_horz   <= not kb_key_pressed_n_i;
             when C_KEY_VERT_CRSR => key_vert   <= not kb_key_pressed_n_i;
+            when C_KEY_A         => key_iv     <= not kb_key_pressed_n_i;
             when C_KEY_Z         => key_ii     <= not kb_key_pressed_n_i;
+            when C_KEY_S         => key_v      <= not kb_key_pressed_n_i;
+            when C_KEY_D         => key_vi     <= not kb_key_pressed_n_i;
+            when C_KEY_C         => key_iii    <= not kb_key_pressed_n_i;
             when C_KEY_X         => key_i      <= not kb_key_pressed_n_i;
             when C_KEY_SPACE     => key_select <= not kb_key_pressed_n_i;
             when C_KEY_UP_CRSR   => key_up     <= not kb_key_pressed_n_i;
@@ -252,8 +304,13 @@ begin
    key_down  <= key_vert and not key_up;
    key_right <= key_horz and not key_left;
 
-   -- pce_core (MiSTer order): 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run (active high)
-   joy_0 <= key_run &
+   -- pce_core (MiSTer order): 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run, 8 III,
+   -- 9 IV, 10 V, 11 VI (active high)
+   joy_0 <= key_vi &
+            key_v &
+            key_iv &
+            key_iii &
+            key_run &
             key_select &
             key_ii &
             (key_i     or not joy_1_fire_n_i) &
@@ -262,7 +319,16 @@ begin
             (key_left  or not joy_1_left_n_i) &
             (key_right or not joy_1_right_n_i);
 
-   core_reset <= rst_main_i or reset_soft_i or reset_hard_i;
+   joy_1 <= "0000" &                -- III-VI
+            "000" &                 -- Run, Select, II
+            (not joy_2_fire_n_i) &
+            (not joy_2_up_n_i) &
+            (not joy_2_down_n_i) &
+            (not joy_2_left_n_i) &
+            (not joy_2_right_n_i);
+
+   -- P2B: the PC Engine also waits in reset while a backup RAM file loads
+   core_reset <= rst_main_i or reset_soft_i or reset_hard_i or bram_hold;
 
    i_pce_core : pce_core
       port map (
@@ -279,6 +345,13 @@ begin
          audio_boost    => audio_boost_i,
          rom_swap       => rom_swap_i,
          joy_0          => joy_0,
+         joy_1          => joy_1,
+         six_button     => six_button_i,
+         turbotap       => turbotap_i,
+         bram_addr      => bram_addr,
+         bram_data      => bram_data,
+         bram_wr        => bram_wr,
+         bram_q         => bram_q,
          ioctl_download => ioctl_download_i,
          ioctl_index    => ioctl_index_i,
          ioctl_wr       => ioctl_wr_i,
@@ -308,6 +381,35 @@ begin
          SDRAM_nCAS     => sdram_cas_n_o,
          SDRAM_CKE      => sdram_cke_o
       ); -- i_pce_core
+
+   --------------------------------------------------------------------------------------------------
+   -- Backup RAM with its file on the SD card (P2B)
+   --------------------------------------------------------------------------------------------------
+
+   i_pce_bram_sd : entity work.pce_bram_sd
+      generic map (
+         G_QUIET_BITS   => G_BRAM_QUIET_BITS
+      )
+      port map (
+         clk_sys_i      => clk_main_i,
+         bram_addr_i    => bram_addr,
+         bram_data_i    => bram_data,
+         bram_wr_i      => bram_wr,
+         bram_q_o       => bram_q,
+         hold_o         => bram_hold,
+         led_o          => bram_led,
+         led_yellow_o   => bram_led_yellow,
+         clk_qnice_i    => clk_qnice_i,
+         rst_qnice_i    => rst_qnice_i,
+         qnice_addr_i   => qnice_bram_addr_i,
+         qnice_data_i   => qnice_bram_data_i,
+         qnice_data_o   => qnice_bram_data_o,
+         qnice_ce_i     => qnice_bram_ce_i,
+         qnice_we_i     => qnice_bram_we_i
+      ); -- i_pce_bram_sd
+
+   drive_led_o     <= bram_led;
+   drive_led_col_o <= x"FFFF00" when bram_led_yellow = '1' else x"00FF00";
 
    --------------------------------------------------------------------------------------------------
    -- Video output for the M2M framework
