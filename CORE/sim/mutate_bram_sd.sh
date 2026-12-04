@@ -32,6 +32,9 @@ MUTANTS=(
             pending <= '0';@@            pending <= '0';@@a new file does not withdraw a waiting sd_wr"
 "hold_released_early@@                  sd_rd <= '0';@@                  sd_rd <= '0';
                   hold  <= '0';@@the PC Engine is released at the start of the copy"
+"not_formatted@@      r(0) := x\"48\";  r(1) := x\"55\";  r(2) := x\"42\";  r(3) := x\"4D\";   -- \"HUBM\"@@      null;@@the backup RAM starts without the HUBM header (pce_bram_sd_ram)"
+"cpu_writes_lost@@         wren_a    => bram_wr_i,@@         wren_a    => '0',@@the writes of the CPU do not reach the RAM (pce_bram_sd_ram port A)"
+"port_b_no_enable@@         clen_b    => '1',@@         clen_b    => '0',@@port B of the RAM is never enabled: the Shell can neither load nor save"
 )
 
 caught=0; total=0

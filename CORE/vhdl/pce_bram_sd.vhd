@@ -42,6 +42,81 @@ library ieee;
    use ieee.std_logic_1164.all;
    use ieee.numeric_std.all;
 
+-- The RAM: true dual port, one clock per port, 2048 x 8, starts formatted. Written as the template
+-- of M2M/vhdl/tdp_ram.vhd, which Vivado maps to a block RAM (one RAMB18): a clock enable per port,
+-- and no initial value on the address registers. The first version of this module (one process,
+-- two clocks, no enables) became 16,384 flip-flops (Synth 8-4767, "No valid clock found for write
+-- to RAM"); with the enables but address registers that start at 0 Vivado stops ("Unsupported RAM
+-- template", Synth 8-2914: the read port would start with the non-zero word 0). The initial value
+-- of the RAM is the header of an empty backup RAM, so no init file is needed.
+entity pce_bram_sd_ram is
+   port (
+      clock_a   : in  std_logic;
+      clen_a    : in  std_logic;
+      address_a : in  std_logic_vector(10 downto 0);
+      data_a    : in  std_logic_vector(7 downto 0);
+      wren_a    : in  std_logic;
+      q_a       : out std_logic_vector(7 downto 0);
+
+      clock_b   : in  std_logic;
+      clen_b    : in  std_logic;
+      address_b : in  std_logic_vector(10 downto 0);
+      data_b    : in  std_logic_vector(7 downto 0);
+      wren_b    : in  std_logic;
+      q_b       : out std_logic_vector(7 downto 0)
+   );
+end entity pce_bram_sd_ram;
+
+architecture synthesis of pce_bram_sd_ram is
+
+   type t_ram is array (0 to 2047) of std_logic_vector(7 downto 0);
+
+   -- an empty, formatted backup RAM
+   function init_ram return t_ram is
+      variable r : t_ram := (others => (others => '0'));
+   begin
+      r(0) := x"48";  r(1) := x"55";  r(2) := x"42";  r(3) := x"4D";   -- "HUBM"
+      r(4) := x"00";  r(5) := x"88";                                   -- end of the backup RAM: 8800h
+      r(6) := x"10";  r(7) := x"80";                                   -- next free byte: 8010h
+      return r;
+   end function init_ram;
+
+   signal ram           : t_ram := init_ram;
+   signal address_a_reg : std_logic_vector(10 downto 0);   -- no initial value (see above)
+   signal address_b_reg : std_logic_vector(10 downto 0);
+
+begin
+
+   ram_proc : process (clock_a, clock_b)
+   begin
+      if rising_edge(clock_a) then
+         if clen_a = '1' then
+            if wren_a = '1' then
+               ram(to_integer(unsigned(address_a))) <= data_a;
+            end if;
+            address_a_reg <= address_a;
+         end if;
+      end if;
+
+      if rising_edge(clock_b) then
+         if clen_b = '1' then
+            if wren_b = '1' then
+               ram(to_integer(unsigned(address_b))) <= data_b;
+            end if;
+            address_b_reg <= address_b;
+         end if;
+      end if;
+   end process ram_proc;
+
+   q_a <= ram(to_integer(unsigned(address_a_reg)));
+   q_b <= ram(to_integer(unsigned(address_b_reg)));
+
+end architecture synthesis;
+
+library ieee;
+   use ieee.std_logic_1164.all;
+   use ieee.numeric_std.all;
+
 library work;
    use work.vdrives_pkg.all;
 
@@ -76,25 +151,7 @@ end entity pce_bram_sd;
 
 architecture synthesis of pce_bram_sd is
 
-   constant C_SIZE      : natural := 2048;     -- bytes of the backup RAM and of its file
-
-   type t_ram is array (0 to C_SIZE - 1) of std_logic_vector(7 downto 0);
-
-   -- an empty, formatted backup RAM
-   function init_ram return t_ram is
-      variable r : t_ram := (others => (others => '0'));
-   begin
-      r(0) := x"48";  r(1) := x"55";  r(2) := x"42";  r(3) := x"4D";   -- "HUBM"
-      r(4) := x"00";  r(5) := x"88";                                   -- end of the backup RAM: 8800h
-      r(6) := x"10";  r(7) := x"80";                                   -- next free byte: 8010h
-      return r;
-   end function init_ram;
-
-   signal   ram          : t_ram := init_ram;
-   attribute ram_style   : string;
-   attribute ram_style of ram : signal is "block";
-   signal   addr_a_reg   : std_logic_vector(10 downto 0) := (others => '0');
-   signal   addr_b_reg   : std_logic_vector(10 downto 0) := (others => '0');
+   constant C_SIZE      : natural := 2048;     -- bytes of the backup RAM and of its file (pce_bram_sd_ram)
 
    -- clk_sys
    signal   sys_wr_tgl   : std_logic := '0';   -- toggles with every write of the CPU
@@ -137,24 +194,21 @@ begin
    -- The backup RAM: port A for the CPU (clk_sys), port B for the Shell (QNICE clock)
    --------------------------------------------------------------------------------------------------
 
-   ram_proc : process (clk_sys_i, clk_qnice_i)
-   begin
-      if rising_edge(clk_sys_i) then
-         if bram_wr_i = '1' then
-            ram(to_integer(unsigned(bram_addr_i))) <= bram_data_i;
-         end if;
-         addr_a_reg <= bram_addr_i;
-      end if;
-      if rising_edge(clk_qnice_i) then
-         if buff_we = '1' then
-            ram(to_integer(unsigned(buff_addr(10 downto 0)))) <= buff_dout;
-         end if;
-         addr_b_reg <= buff_addr(10 downto 0);
-      end if;
-   end process ram_proc;
-
-   bram_q_o <= ram(to_integer(unsigned(addr_a_reg)));
-   ram_q_b  <= ram(to_integer(unsigned(addr_b_reg)));
+   i_ram : entity work.pce_bram_sd_ram
+      port map (
+         clock_a   => clk_sys_i,
+         clen_a    => '1',
+         address_a => bram_addr_i,
+         data_a    => bram_data_i,
+         wren_a    => bram_wr_i,
+         q_a       => bram_q_o,
+         clock_b   => clk_qnice_i,
+         clen_b    => '1',
+         address_b => buff_addr(10 downto 0),
+         data_b    => buff_dout,
+         wren_b    => buff_we,
+         q_b       => ram_q_b
+      ); -- i_ram
 
    -- the Shell writes only while it serves a load that this module asked for
    buff_we  <= buff_wr and vd_ack(0) when state = S_LOAD else '0';
