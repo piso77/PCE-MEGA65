@@ -1,0 +1,79 @@
+
+****** xsim v2025.2 (64-bit)
+  **** SW Build 6299465 on Fri Nov 14 12:34:56 MST 2025
+  **** IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+  **** SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+  **** Start of session at: Fri Dec  4 13:51:57 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source xsim.dir/tb_core/xsim_script.tcl
+# xsim {tb_core} -testplusarg cart=/home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/work/testcard/testcard.pce -testplusarg full -testplusarg verdict_frames=30 -testplusarg frames=mut_control_full -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+tb_core: SDRAM model, chip clock 200.455 deg + 3.50 ns, pins 3.50 ns, back 1.00 ns
+HuCard /home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/work/testcard/testcard.pce: 524288 bytes, PC Engine
+  512 KB at 73375312000
+ioctl: 524288 bytes, ioctl_wait high 2103069 clk_sys (4.00 per byte after the first word), 139.7 ns per byte
+download done at 73375685000
+  ok: the SDRAM holds the 524288 bytes of the file
+  frame 5 (270 x 231), origin (8,-4), verdict block blue
+  frame 10 (270 x 231), origin (8,-4), verdict block blue
+check A (frame 14, 270 x 231, BG origin at (8,-4)):
+  ok: CPU at BG (196,44): green
+  ok: BLOCK MOVES at BG (196,52): green
+  ok: CPU SPEED at BG (196,60): green
+  ok: WORK RAM at BG (196,68): green
+  ok: ROM BANKS at BG (196,76): green
+  ok: VRAM DMA at BG (196,84): green
+  ok: VBL + RASTER IRQ at BG (196,92): green
+  ok: TIMER IRQ at BG (196,100): green
+  ok: VCE PALETTE at BG (196,108): green
+  ok: SUPERGRAFX (none) at BG (196,116): blue
+  ok: PAD (no input yet) at BG (196,124): yellow
+  ok: SF2 BANKS (none: 512 KB card) at BG (196,140): blue
+  ok: verdict at BG (196,148): green
+  ok: BACKUP RAM at BG (196,156): green
+  ok: BOOT COUNT (a new record: 1) at BG (196,164): yellow
+  ok: 6-BUTTON (no input yet) at BG (196,172): yellow
+  ok: TURBO TAP (no input yet) at BG (196,180): yellow
+  ok: title text (M) at BG (27,26): white
+  ok: title text (gap) at BG (31,26): blue
+  ok: background at BG (224,4): blue
+  ok: sprite at BG (232,184): magenta
+  ok: right of the sprite at BG (244,184): blue
+  ok: A: after the start of the card: all 2048 bytes as expected (boot count 0001, log 00 00 00)
+audio: min -1621 max 1620, 30 crossings in 2 frames (440 Hz: about 29), 0 unknown samples
+  PSG out (left) -5462 .. 5461, filter out -5187 .. 5186
+check B (frame 24):
+  ok: PAD (all 8 inputs seen) at BG (196,124): green
+  ok: CPU (still) at BG (196,44): green
+  ok: B: after the pad test: all 2048 bytes as expected (boot count 0001, log ff 00 00)
+  ok: E1: option off, III-VI pressed: a 2-button pad, nothing seen: log byte 1 00
+  ok: E2: 6-button pad, III (key C): log byte 1 01
+  ok: E2: 6-button pad, IV (key A): log byte 1 03
+  ok: E2: 6-button pad, V (key S): log byte 1 07
+  ok: E2: 6-button pad, VI (key D): log byte 1 0f
+  ok: F1: no Turbo Tap, pad 2 up, left, I pressed: not read: log byte 2 00
+  ok: F2: Turbo Tap, pad 2 up: log byte 2 01
+  ok: F2: Turbo Tap, pad 2 right: log byte 2 03
+  ok: F2: Turbo Tap, pad 2 down: log byte 2 07
+  ok: F2: Turbo Tap, pad 2 left: log byte 2 0f
+  ok: F2: Turbo Tap, pad 2 I (fire): log byte 2 1f
+check EF (frame 60):
+  ok: 6-BUTTON (III-VI seen) at BG (196,172): green
+  ok: TURBO TAP (pad 2 seen) at BG (196,180): green
+  ok: PAD (still) at BG (196,124): green
+  ok: verdict (still) at BG (196,148): green
+  ok: EF: after the 6-button and Turbo Tap tests: all 2048 bytes as expected (boot count 0001, log ff 0f 1f)
+sdram: 4484586 ACTIVE, 4222442 READ, 262144 WRITE, 4484587 PRECHARGE, 182428 AUTO REFRESH (CL2, BL1), 262144 words used
+sdram: refresh: longest gap 7.14 us, average 5.876 us (at most 7.8125)
+sdram: 0 protocol / timing errors
+tb_core: SDRAM: 262144 writes, 4222442 reads, 182428 refreshes (longest gap 7135.3 ns), 4222442 reads captured, 0 bench errors, 0 chip model errors, 0 contentions
+tb_core: controller: 0 clkref edges lost; CPU: 4222442 ROM read cycles (4188897 at 7.16 MHz, 33545 at 1.79 MHz), 0 of them waited for the SDRAM (0 clk_sys in all, longest 0)
+RESULT: 49 checks, 0 errors: PASS
+$finish called at time : 1072006974160 ps : File "/home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/tb_core.sv" Line 1250
+run: Time (s): cpu = 00:00:00.12 ; elapsed = 00:13:28 . Memory (MB): peak = 1587.738 ; gain = 0.000 ; free physical = 21887 ; free virtual = 214061
+exit
+INFO: xsimkernel Simulation Memory Usage: 532796 KB (Peak: 564768 KB), Simulation CPU Usage: 807210 ms
+INFO: [Common 17-206] Exiting xsim at Fri Dec  4 14:05:27 2026...

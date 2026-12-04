@@ -1,0 +1,76 @@
+python3 CORE/m2m-rom/tests/pce_menu_check.py (2026-12-04, P2B)
+  ok    OPTM_ITEMS: 106 lines, OPTM_SIZE 106
+  ok    OPTM_GROUPS: 106 entries, OPTM_SIZE 106
+  ok    exactly one OPTM_G_START
+  ok    every line fits OPTM_DX = 24
+  ok    radio group OPTM_G_BOOST: 3 items, one default
+  ok    radio group OPTM_G_HDMI_FILTER: 8 items, one default
+  ok    radio group OPTM_G_HDMI_MODES: 7 items, one default
+  ok    radio group OPTM_G_OSM_MODE: 9 items, one default
+  ok    radio group OPTM_G_STEREO_MIX: 4 items, one default
+  ok    radio group OPTM_G_VGA_MODES: 3 items, one default
+  ok    radio group OPTM_G_VOLUME: 11 items, one default
+  ok    main menu: 24 lines, OPTM_DY 24
+  ok    submenu 'Audio Boost: %s': 7 lines, OPTM_DY 24
+  ok    submenu 'Volume: %s': 17 lines, OPTM_DY 24
+  ok    submenu 'Stereo: %s': 8 lines, OPTM_DY 24
+  ok    submenu 'HDMI: %s': 15 lines, OPTM_DY 24
+  ok    submenu 'Filter: %s': 12 lines, OPTM_DY 24
+  ok    submenu 'VGA: %s': 10 lines, OPTM_DY 24
+  ok    submenu 'OSM: %s': 13 lines, OPTM_DY 24
+  ok    CRT/ROM lines in order: ['HuCard:%s', 'SuperGrafx:%s']
+  ok    C_CRTROMS_MAN: HuCard, SuperGrafx (the order of the menu lines)
+  ok    OPTM_G_MOUNT_DRV lines: ['Backup RAM:%s']
+  ok    C_VDNUM = 1: one drive per mount line
+  ok    ' Backup RAM:' + OPTM_S_MOUNT '<Not saved>': 23 characters, OPTM_DX 24
+  ok    ' Backup RAM:' + OPTM_S_SAVING '<Saving>': 20 characters, OPTM_DX 24
+  ok    mega65.vhd: the expected C_MENU_* constants
+  ok    C_MENU_BOOST_2X = 14: '2x'
+  ok    C_MENU_BOOST_4X = 15: '4x'
+  ok    C_MENU_BOOST_NO = 13: 'No'
+  ok    C_MENU_BORDER_BLACK = 7: 'Border: Black'
+  ok    C_MENU_FLIP_JOYS = 21: 'Flip joystick ports'
+  ok    C_MENU_HDMI_16_9_50 = 53: '16:9 720p 50 Hz'
+  ok    C_MENU_HDMI_16_9_60 = 54: '16:9 720p 60 Hz'
+  ok    C_MENU_HDMI_4_3_50 = 55: '4:3  576p 50 Hz'
+  ok    C_MENU_HDMI_5_4_50 = 56: '5:4  576p 50 Hz'
+  ok    C_MENU_HDMI_640_60 = 57: '4:3  480p 60 Hz'
+  ok    C_MENU_HDMI_720_5994 = 58: '3:2  480p 59.94 Hz'
+  ok    C_MENU_HDMI_800_60 = 59: '4:3  600p 60 Hz'
+  ok    C_MENU_HDMI_DVI = 62: 'HDMI: DVI (no sound)'
+  ok    C_MENU_HDMI_FF = 61: 'HDMI: Flicker-free'
+  ok    C_MENU_HDMI_FLT_BICUBIC = 68: 'Bicubic'
+  ok    C_MENU_HDMI_FLT_CRT_COMPOSITE = 73: 'CRT (Composite)'
+  ok    C_MENU_HDMI_FLT_CRT_SVIDEO = 72: 'CRT (S-Video)'
+  ok    C_MENU_HDMI_FLT_LANCZOS = 70: 'Lanczos'
+  ok    C_MENU_HDMI_FLT_NO_FILTER = 66: 'No Filter'
+  ok    C_MENU_HDMI_FLT_SCANLINES = 71: 'Scanlines'
+  ok    C_MENU_HDMI_FLT_SHARP = 67: 'Sharp Bilinear'
+  ok    C_MENU_HDMI_FLT_SMOOTH = 69: 'Smooth'
+  ok    C_MENU_OVERSCAN = 6: 'Overscan visible'
+  ok    C_MENU_PAUSE = 22: 'Pause when menu open'
+  ok    C_MENU_RAW_RGB = 9: 'Colors: Raw RGB'
+  ok    C_MENU_ROM_SWAP = 18: 'ROM Data Swap'
+  ok    C_MENU_SIX_BUTTON = 19: '6-button pad'
+  ok    C_MENU_SPRITES = 8: 'Sprites: No limit'
+  ok    C_MENU_STEREO_MIX_FULL = 41: 'Full Stereo'
+  ok    C_MENU_STEREO_MIX_MONO = 44: 'Mono'
+  ok    C_MENU_STEREO_MIX_NARROW = 43: 'Narrow Stereo'
+  ok    C_MENU_STEREO_MIX_WIDE = 42: 'Wide Stereo'
+  ok    C_MENU_TURBOTAP = 20: 'Turbo Tap'
+  ok    C_MENU_VGA_15KHZCS = 86: '15 kHz with CSYNC'
+  ok    C_MENU_VGA_15KHZHSVS = 85: '15 kHz with HS/VS'
+  ok    C_MENU_VGA_STD = 81: 'Standard'
+  ok    C_MENU_VOLUME_100 = 26: '100%'
+  ok    C_MENU_VOLUME: the 11 lines of OPTM_G_VOLUME, '100%' first
+  ok    c_menu_osm_scaling: the 9 lines of OPTM_G_OSM_MODE, '100%' first
+  ok    C_MENU_BOOST_*: the lines [13, 14, 15] of OPTM_G_BOOST
+  ok    OPTM_ITEMS: 1155 characters (below 4096)
+  ok    help pages ['HELP_1', 'HELP_2', 'HELP_3'], WHS_MAX_PAGES 3, page_count 3
+  ok    HELP_1: page counter (1 of 3)
+  ok    HELP_1: 25 lines (max 26), 29 columns (max 30), no < >
+  ok    HELP_2: page counter (2 of 3)
+  ok    HELP_2: 20 lines (max 26), 28 columns (max 30), no < >
+  ok    HELP_3: page counter (3 of 3)
+  ok    HELP_3: 18 lines (max 26), 29 columns (max 30), no < >
+RESULT: PASS

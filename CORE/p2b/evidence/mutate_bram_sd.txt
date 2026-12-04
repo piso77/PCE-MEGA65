@@ -1,0 +1,47 @@
+control ok: control: no fault (must PASS): RESULT: 39 checks, 0 errors: PASS
+caught: quiet_not_restarted: a write of the CPU does not start the quiet time again: RESULT: 39 checks, 9 errors: FAIL
+    833589000 ns: ERROR: T4 one save, -20.12 us after the last write (quiet time 20.48 us)
+    2062589000 ns: ERROR: T4 exactly one save
+caught: pending_kept: pending stays set after a save: saves without end: RESULT: 39 checks, 8 errors: FAIL
+    2977589000 ns: ERROR: T4 written into the file -0.71 ms after the save, LED off
+    2977589000 ns: ERROR: T4: the file holds the backup RAM (2048 bytes wrong, first 0)
+caught: no_hold: the PC Engine is not held in reset while a file loads: RESULT: 39 checks, 1 errors: FAIL
+    491802000 ns: ERROR: T2 during the copy: held 0, LED 0, yellow 0 (expected 1 1 0)
+caught: rd_kept: sd_rd is not taken back at the acknowledge: the file loads again and again: RESULT: 39 checks, 16 errors: FAIL
+    899589000 ns: ERROR: T4 one save, 130.88 us after the last write (quiet time 20.48 us)
+    3001589000 ns: ERROR: T4 written into the file -0.82 ms after the save, LED off
+caught: no_port_b_write: the Shell cannot write into the backup RAM: nothing loads: RESULT: 39 checks, 10 errors: FAIL
+    587158000 ns: ERROR: T2 after the load: the backup RAM holds what it must (2040 bytes wrong, first 0)
+    1877589000 ns: ERROR: T4: the file holds the backup RAM (2030 bytes wrong, first 0)
+caught: any_size: a file of any size is loaded and saved: RESULT: 39 checks, 3 errors: FAIL
+    4522630000 ns: ERROR: T8 2049 bytes: not loaded, not held
+    4851650000 ns: ERROR: T8 4096 and 1024 bytes: not loaded
+caught: saves_unmounted: saves without a mounted file: RESULT: 39 checks, 17 errors: FAIL
+    162326000 ns: ERROR: T1 a write without a file: no save, LED off
+    2162817000 ns: ERROR: T2 mount A: loaded once (0 loads)
+caught: led_never_yellow: the drive LED is never yellow: RESULT: 39 checks, 3 errors: FAIL
+    670312000 ns: ERROR: T4 LED yellow after the first write
+    699589000 ns: ERROR: T4 half the quiet time after the last write: not saved yet, LED yellow
+caught: led_yellow_loading: the drive LED is yellow while a file loads: RESULT: 39 checks, 1 errors: FAIL
+    491802000 ns: ERROR: T2 during the copy: held 1, LED 1, yellow 1 (expected 1 1 0)
+caught: reset_ignored: the QNICE reset leaves a waiting save: RESULT: 39 checks, 1 errors: FAIL
+    5740279000 ns: ERROR: T9 file A after the reset: the backup RAM holds what it must (1230 bytes wrong, first 811)
+caught: writes_not_seen: the writes of the CPU do not reach the QNICE clock domain: RESULT: 39 checks, 14 errors: FAIL
+    670312000 ns: ERROR: T4 LED yellow after the first write
+    699589000 ns: ERROR: T4 half the quiet time after the last write: not saved yet, LED yellow
+caught: mount_keeps_pending: a new file keeps the waiting write of the old one: RESULT: 39 checks, 10 errors: FAIL
+    491802000 ns: ERROR: T2 after the copy: released, LED off
+    669158000 ns: ERROR: T3 no write of the CPU: no save
+caught: mount_keeps_wr: a new file does not withdraw a waiting sd_wr: RESULT: 39 checks, 1 errors: FAIL
+    5688690000 ns: ERROR: T10 after the strobe: sd_wr 1 (expected 0), sd_rd 1 (expected 1)
+caught: hold_released_early: the PC Engine is released at the start of the copy: RESULT: 39 checks, 1 errors: FAIL
+    491802000 ns: ERROR: T2 during the copy: held 0, LED 0, yellow 0 (expected 1 1 0)
+caught: not_formatted: the backup RAM starts without the HUBM header (pce_bram_sd_ram): RESULT: 39 checks, 1 errors: FAIL
+    96182000 ns: ERROR: T1 formatted at power-up: the backup RAM holds what it must (4 bytes wrong, first 0)
+caught: cpu_writes_lost: the writes of the CPU do not reach the RAM (pce_bram_sd_ram port A): RESULT: 39 checks, 6 errors: FAIL
+    1877589000 ns: ERROR: T4: the file holds the backup RAM (10 bytes wrong, first 256)
+    3352747000 ns: ERROR: T5: the file holds the backup RAM (12 bytes wrong, first 10)
+caught: port_b_no_enable: port B of the RAM is never enabled: the Shell can neither load nor save: RESULT: 39 checks, 10 errors: FAIL
+    587158000 ns: ERROR: T2 after the load: the backup RAM holds what it must (2040 bytes wrong, first 0)
+    1877589000 ns: ERROR: T4: the file holds the backup RAM (2040 bytes wrong, first 0)
+17 of 17 mutants caught

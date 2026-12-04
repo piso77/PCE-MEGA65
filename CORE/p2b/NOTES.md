@@ -1,0 +1,420 @@
+# PC Engine P2B (saves and controls): notes
+
+Plan: port-studies/pcengine/NOTES.md section 7, the P2 row ("backup RAM + MB128 save vdrive,
+menu (6-button, Turbo Tap ...)"): what P2 left out. Done on 2026-12-04 by an agent while Paolo
+was away, after P2 (`main-583e116a`) had passed every hardware test; every decision that is
+Paolo's took the recommended option and is listed below. R6 only. Nothing pushed anywhere.
+
+## State
+
+- Commits fc99d91 (the code, the benches and the Shell tests) and 0371417 (the backup RAM as a
+  block RAM, see "The first build" below); these notes, the evidence and sim/mutate_full.sh in
+  the commit after them. Build `main-03714179` (see "Vivado"). The fork
+  CORE/TurboGrafx16_MiSTer is not changed (still 350e87d).
+- **The first build** (`main-fc99d91c`) was stopped after its synthesis: the 2 KB backup RAM of
+  pce_bram_sd.vhd had become 16,384 flip-flops (Synth 8-4767, "No valid clock found for write
+  to RAM"). It was written as one process with two clocks and no clock enables: xsim runs it
+  correctly, Vivado cannot map it. 0371417 writes the RAM as the template of the framework's
+  tdp_ram (the entity pce_bram_sd_ram: a clock enable per port, no start value on the address
+  registers; with start values Vivado stops, Synth 8-2914, because the formatted word 0 would
+  have to be on the read port at power-up). Out-of-context syntheses of the module
+  (ooc_bram_sd.txt): before 57,306 LUTs, 33,817 flip-flops, no block RAM; after 253 LUTs, 359
+  flip-flops (mostly vdrives.vhd) and one RAMB18 whose INIT_00 holds the HUBM header.
+  ~/builds/pce/build.sh now warns about any Synth 8-4767. The stopped build was deleted.
+- **Backup RAM saved to the SD card:** CORE/vhdl/pce_bram_sd.vhd (new) holds the 2 KB backup
+  RAM (page F7, open without the CD unit, as upstream) in a dual-clock block RAM (one RAMB18):
+  port A for the CPU (clk_sys), port B for the Shell (QNICE clock), which is also the buffer of
+  the virtual drive 0 of the framework (vdrives.vhd inside, the MiSTer "SD" protocol: one
+  request of 2048 bytes at LBA 0). How it works:
+  - **Load:** the Shell mounts a file of 2048 bytes (img_mounted), pce_bram_sd asks for it
+    (sd_rd) and the Shell copies its mount buffer into the backup RAM (HANDLE_DRV_RD). The PC
+    Engine is held in reset from the mount to the end of the copy, then starts again (as
+    upstream with bk_loading): a game finds the new file from its start. The drive LED is green
+    meanwhile.
+  - **Save:** every write of the CPU into the backup RAM starts a quiet time of 2^24 QNICE
+    clocks (0.34 s) again; after it pce_bram_sd asks the Shell to take the 2 KB (sd_wr,
+    HANDLE_DRV_WR into the mount buffer), the Shell's write cache is dirty, and after its
+    anti-thrashing delay (2 s, VD_ANTI_THRASHING_DELAY) FLUSH_CACHE writes the buffer into the
+    file, 100 bytes per main loop iteration. The drive LED is yellow from the first write until
+    the file is up to date. A write of the CPU during the copy starts the next save.
+  - **No file** (no SD card, no /pce/bram.sav, or Space on the menu line): the backup RAM works
+    as in P2, only nothing is saved. It starts formatted (the header of an empty backup RAM:
+    "HUBM", end 8800h, next free byte 8010h, what "Format Backup RAM" of the MiSTer core
+    writes), so that a game can save at once.
+- **Shell (m2m-rom.asm):** PREP_START mounts /pce/bram.sav after the HDMI filter
+  (PCE_BRAM_AUTO in a menu session, SC$SESSION: the file browser's own mount path with the
+  name preselected, HM_PRESELECT, as the framework's "Next disk" does; then the menu line shows
+  the file). PREP_LOAD_IMAGE takes exactly 2048 bytes for the drive ("A backup RAM file has
+  exactly 2048 bytes."), FILTER_FILES shows only *.sav files (and folders) there. ROM 19,276 of
+  28,672 words, strings 8,175 of 16,384.
+- **Menu (config.vhd):** "Backup RAM:%s" (the drive line; "<Not saved>" without a file, Space
+  stops the saving), "6-button pad", "Turbo Tap"; help page 1 with the new keys, page 2 (new,
+  2 of 3) about the saves and the drive LED. CORE_VERSION "P2B": a new settings file
+  /pce/pcemega65-P2B.cfg (OPTM_SIZE 106).
+- **mega65.vhd / globals.vhd:** the devices C_DEV_PCE_VDRIVES (0102h, vdrives in
+  pce_bram_sd) and C_DEV_PCE_MOUNT (0103h, the mount buffer: a 2 KB BRAM on the QNICE clock, as
+  the disk buffers of the C64 / C16 / MSX1 cores); C_VDNUM 1; the drive LED from main.vhd.
+- **Controls (rtl/pce_core.sv, main.vhd):** the input logic of TurboGrafx16.sv: the 6-button
+  pad (Avenue Pad 6: every CLR switches between the two halves; the second half reads 0000 on
+  SEL 1, how a game finds the pad, and III, IV, V, VI on SEL 0) and the Turbo Tap (CLR: pad 1,
+  every rising edge of SEL with CLR low: the next pad; pads 3-5 are empty). Keys: C A S D =
+  III, IV, V, VI (Z X C is the bottom row of the Avenue Pad 6: II, I, III; A S D the top row:
+  IV, V, VI). Pad 2 is joystick port 2 (fire = I), read only through the Turbo Tap. "Flip
+  joystick ports" swaps the two joysticks as before (the framework).
+- **CORE/sd/make_bram_sav.py** writes the formatted 2048-byte file; ~/builds/pce/build.sh now
+  puts `sd/pce/bram.sav`, `sd/pce/test/test.sav` and `sd/pce/test/wrong_size.sav` (1024 bytes)
+  on the SD folder (the Shell cannot create files).
+- CORE-R6.xpr: vdrives.vhd and pce_bram_sd.vhd (xilinx/update_xpr.sh; check_units.py: 128
+  design units with pce_bram_sd_ram, none twice).
+
+### What the MiSTer core does, and why this design
+
+- **MiSTer TurboGrafx16** (TurboGrafx16.sv): the MiSTer main program mounts one save file per
+  game (saves/TGFX16/<game>.sav, created by the HPS) at the end of every HuCard download; the
+  core then loads it through hps_io's sd_* (4 blocks of 512 bytes, the core in reset while it
+  loads: bk_loading), and saves it only with "Save Backup RAM" or, with "Autosave" on, when the
+  OSD is opened after a write. "Format Backup RAM" writes the HUBM header. With the MB128 on,
+  the same file grows by 128 KB (sd_lba from 4 on).
+- **M2M cores** write data back through vdrives.vhd: the C64 / C16 / MSX1 disk drives (a mount
+  buffer, sd_wr into it, a dirty write cache, the anti-thrashing delay, FLUSH_CACHE in steps of
+  VD_ITERATION_SIZE, the drive LED). The Shell cannot create files (QNICE FAT32), so a file per
+  game would need a file per game prepared on the card.
+- So: **one file for all HuCards, a vdrive with write-back, mounted at the start.** It is the
+  real hardware's way (the backup RAM of a Tennokoe Bank, a Turbo Booster-Plus or the CD unit
+  is shared, every game keeps its entries in the directory of the backup RAM; BRAMTool shows
+  them), it needs one prepared file, and it uses the framework's write-back path unchanged
+  (the same code that saves the C64's disks). The save is automatic (no menu item to forget):
+  the core decides when (quiet time), the Shell when the SD card is written (2 s delay).
+
+## Evidence
+
+All xsim runs with nice and `ulimit -v 8000000`; evidence in CORE/p2b/evidence (logs as .txt,
+screens as .png).
+
+### pce_bram_sd alone (tb_bram_sd.sv, run_bram_sd.sh, mutate_bram_sd.sh)
+
+pce_bram_sd.vhd with vdrives.vhd and a model of the Shell (HANDLE_DRV_RD / HANDLE_DRV_WR /
+FLUSH_CACHE as the QNICE bus sees them: the falling-edge writes, the anti-thrashing delay
+register set to 1 ms), a quiet time of 2^10 QNICE clocks (20.48 us) and a CPU model. Tests T1-T11:
+the start (formatted, a write without a file saves nothing), mount A (held in reset, LED green,
+the contents), no write = no save, a burst of writes = one save at the end of the quiet time,
+the LED yellow until the file is written, a write during the copy = a second save, unmount
+(Space), a mount with a write still waiting, the sizes 2049 / 4096 / 1024 (refused), the QNICE
+reset, a mount while sd_wr waits, a block move of 64 bytes.
+With the block RAM of 0371417: **39 checks PASS** (6 loads, 4 saves, 3 writes into the file;
+tb_bram_sd.txt; the same as with fc99d91). Mutants (mutate_bram_sd.txt): the control passes,
+**17 of 17 caught**: the quiet time not restarted by a write, pending kept after a save, no
+reset hold, sd_rd kept after the ack, port B never written, any file size taken, saves without
+a file, the LED never yellow, the LED yellow while loading, the QNICE reset ignored, the CPU
+writes not seen in the QNICE domain, a new file keeps the waiting write of the old one, a new
+file keeps a waiting sd_wr, the hold released at the start of the copy; new with 0371417: the
+RAM starts without the HUBM header, the CPU port of the RAM never written, port B of the RAM
+never enabled.
+
+### The whole core (tb_core.sv, run_core.sh) with the extended test HuCard
+
+The test HuCard (sim/testcard/testcard.s) has four new rows: BACKUP RAM (a pattern test at
+67C0-67CF), BOOT COUNT (a record at 67F0-67FF counts the starts of the card: green when the
+record was there, yellow when new), 6-BUTTON (III-VI of pad 1 seen) and TURBO TAP (up, right,
+down, left and I of pad 2 seen); it logs what it saw at 67E0-67EF (the bench reads the log
+from the backup RAM, or from the file in FULLPATH). It uses only the last 64 bytes of the
+backup RAM. The SF2 record moved to 67D0.
+
+| Run | Result | Evidence |
+|---|---|---|
+| core alone, testcard.pce (A, the pad test B, the 6-button and Turbo Tap phases E and F) | **49 checks PASS**; E1: with the option off III-VI give nothing; E2: III / IV / V / VI (keys C, A, S, D) one by one: log 01 / 03 / 07 / 0F; F1: without the Turbo Tap pad 2 is not read; F2: pad 2 up / right / down / left / I: log 01 / 03 / 07 / 0F / 1F; every byte of the 2 KB backup RAM checked after A, B and EF | core_testcard.txt, core_testcard_EF.png (the run control_full of mutate_core.sh: +full, +verdict_frames=30) |
+| FULLPATH: main.vhd (keys, joystick port 2, pce_bram_sd, vdrives) and the Shell model on the QNICE bus | **57 checks PASS** (run again with the block RAM of 0371417: the same results, 1366 s of xsim): file A (boot count 41h) mounted before the HuCard: loaded in 329 us of the model, LED green meanwhile, the card counts 42h; the saves of the pad, 6-button and Turbo Tap phases land in the file (all 2048 bytes compared each time; LED yellow while saving, off after); R: file B (count 1233h) mounted while the card runs: the PC Engine restarts with it, count 1234h; U: Space on the menu line, then a reset: the start is not saved (file unchanged, LED off); eject. Shell model: 2 loads, 13 saves, 13 writes into the file, 0 bad requests | core_full_path.txt, core_full_path_EF.png, core_full_path_R.png |
+
+### Mutants of the whole core (mutate_core.sh)
+
+The mutants of P2 (the ROM bytes, the SDRAM board model, the SF2 mapper, the copier header,
+the integration bug of P2, the loader's back pressure) run again on the P2B core, with 9 new
+ones (2 of the backup RAM port of pce_core, 3 of the 6-button pad, 4 of the Turbo Tap and pad
+2) and 2 new controls (the 2.5 MB card; the whole bench). The core alone: pce_bram_sd is a
+model here. The pad mutants and control_full run the whole bench (+full), the others check A
+(the screen after the load). Every mutant must end in FAIL, every control in PASS: **18 of
+18 caught, 4 of 4 controls PASS** (mutate_core.txt; three groups at once, 13:12-14:53, on
+fc99d91: 0371417 changes only pce_bram_sd.vhd, which is not in this bench).
+
+| Mutant | What is wrong | Verdict | Result | Time (s) |
+|---|---|---|---|---:|
+| control_512k | no fault (must PASS with the same options) | control ok | PASS (28 checks) | 226 |
+| control_hdr | no fault, the card with a header (must PASS) | control ok | PASS (28 checks) | 237 |
+| control_sf2 | P2B: no fault, the 2.5 MB card (must PASS; the control of the SF2 mutants) | control ok | PASS (29 checks) | 435 |
+| rom_byte_512k | one byte of bank 37 of the 512 KB card changed | caught | FAIL, 2 of 28 checks failed | 235 |
+| rom_byte_sf2 | one byte of bank 291 (SF2 page 3) of the 2.5 MB card changed | caught | FAIL, 3 of 29 checks failed | 438 |
+| dq_stuck | the read data: DQ5 stuck at 0 on the board | caught | FAIL, 24 of 28 checks failed | 440 |
+| read_late | the read data 4.5 ns late at the FPGA (board timing) | caught | FAIL, 25 of 28 checks failed | 371 |
+| control_full | P2B: no fault, the whole bench (must PASS) | control ok | PASS (49 checks) | 810 |
+| sf2_bank_not_written | the SF2 bank register is never written | caught | FAIL, 3 of 29 checks failed | 441 |
+| sf2_bank_bits_swapped | the SF2 bank register takes A1 and A0 swapped | caught | FAIL, 3 of 29 checks failed | 436 |
+| header_not_skipped | the 512-byte header is not skipped | caught | FAIL, 24 of 28 checks failed | 398 |
+| rom_data_registered | a clk_sys register between the controller and the CPU (the integration bug found in P2) | caught | FAIL, 24 of 28 checks failed | 465 |
+| no_back_pressure | ioctl_wait never holds the loader | caught | FAIL, 25 of 28 checks failed | 353 |
+| bram_no_write | P2B: the writes of the CPU never reach the backup RAM | caught | FAIL, 3 of 28 checks failed | 225 |
+| bram_q_zero | P2B: the CPU reads 00 from the backup RAM | caught | FAIL, 2 of 28 checks failed | 226 |
+| six_no_toggle | P2B: a 6-button pad never shows its second half | caught | FAIL, 6 of 49 checks failed | 838 |
+| six_iii_iv_swapped | P2B: III and IV of pad 1 swapped | caught | FAIL, 1 of 49 checks failed | 841 |
+| six_no_id | P2B: the second half of the 6-button pad 1 without its ID (all four directions low) | caught | FAIL, 9 of 49 checks failed | 811 |
+| tap_no_step | P2B: the Turbo Tap never goes to the next pad | caught | FAIL, 7 of 49 checks failed | 805 |
+| tap_always | P2B: a Turbo Tap also with the option off | caught | FAIL, 5 of 49 checks failed | 815 |
+| tap_both_edges | P2B: the Turbo Tap steps on both edges of SEL | caught | FAIL, 7 of 49 checks failed | 807 |
+| pad2_is_pad1 | P2B: the Turbo Tap shows pad 1 as pad 2 | caught | FAIL, 7 of 49 checks failed | 798 |
+
+### Mutants of main.vhd on the full path (mutate_full.sh, new)
+
+What the core alone cannot see: the keys and joystick port 2 of main.vhd, and the reset hold of
+pce_bram_sd as main.vhd wires it. Each mutant runs the whole FULLPATH bench (about 23 minutes
+of xsim each; the control is the FULLPATH run above): **3 of 3 caught** (mutate_full.txt).
+
+| Mutant | What is wrong | Verdict | Result | Time (s) |
+|---|---|---|---|---:|
+| keys_c_a_swapped | the key A gives III (as C), IV has no key | caught | FAIL, 5 of 57 checks failed | 1388 |
+| no_bram_hold | the PC Engine runs on while a backup RAM file loads | caught | FAIL, 2 of 57 checks failed | 1378 |
+| pad2_up_down_swapped | joystick port 2: up and down swapped | caught | FAIL, 2 of 57 checks failed | 1377 |
+
+### Shell (QNICE emulator)
+
+- `m2m-rom/tests/pce_callbacks_test.py` (extended): **96 checks PASS, 27 of 27 mutants
+  caught**. New: PREP_START runs PCE_BRAM_AUTO in a menu session after the HDMI filter;
+  PREP_LOAD_IMAGE of a backup RAM file: 2048 bytes taken, 0 / 1 / 2047 / 2049 / 4096 / 1024 /
+  64 KB + 2048 / 128 MB + 2048 / 4 GB - 63 KB / 4 GB - 1 refused with the message;
+  FILTER_FILES in the context of mounting: *.SAV shown, BRAM.SAV.BAK / BRAM.SA / BRAMSAV /
+  .PCE / .SGX / .TXT hidden, folders shown. 9 new mutants (no auto-mount, another routine, no
+  size check, any low word, the high word ignored, 1 KB, the wrong message, no .SAV filter, the
+  wrong extension). pce_callbacks_test.txt.
+- `m2m-rom/tests/pce_bram_auto_test.py` (new): PCE_BRAM_AUTO with the real FAT32 code of the
+  monitor on FAT32 images (the builder of M2M/rom/tests/next_disk_test.py) and logging stubs of
+  the Shell: **16 cases PASS** (no SD card; /pce/bram.sav of 2048 bytes; upper case names; after
+  40 long names (a folder of several clusters); 2047, 2049, 4096 and 0 bytes; no /pce; /pce
+  without bram.sav; bram.sav a folder; /pce a file; the SD card changed (SD_CHANGED); the card
+  mounted already with another active folder; HANDLE_MOUNTING that does not mount; a stale
+  scratch handle of 2048 bytes), **14 of 14 mutants caught**. Not a mutant: the check of the
+  error code of f32_fopen (equivalent: FAT32$FILE_OPEN returns the handle 0 on an error and the
+  size check refuses what it reads there). pce_bram_auto_test.txt.
+- `m2m-rom/tests/pce_bram_writeback_test.py` (new): the real HANDLE_IO, HANDLE_DRV_RD,
+  HANDLE_DRV_WR, FLUSH_CACHE (shell.asm), VD_* (vdrives.asm) and LI_COPY (loadcopy.asm) on a
+  FAT32 image, the vdrives registers moved away from the mount buffer (the emulator has no
+  device windows) and the testbed playing vdrives.vhd: **8 checks PASS** (the mount copy, the
+  copy into the core, the copy from the core: exactly 2048 bytes, no flush before the delay, 22
+  calls of the flush, /pce/bram.sav holds the buffer afterwards, nothing else on the card
+  changed, the SD card writes each of the 4 sectors of the file once), **8 of 8 mutants
+  caught** (among them WREN left on: upstream M2M issue 52, no fflush, the flush one byte
+  short, no seek, the whole file in one call). pce_bram_writeback_test.txt.
+- `m2m-rom/tests/pce_menu_check.py`: PASS (the menu lines and C_MENU_* of mega65.vhd, the
+  three help pages fit). pce_menu_check.txt.
+
+## Performance
+
+### QNICE (instruction counts in the QNICE emulator, time at 13 MIPS: QNICE doc/MIPS.md)
+
+From pce_bram_writeback_test.py and pce_bram_auto_test.py; the emulator does not wait for the
+SD card, so the SD card's own time comes on top (each block: a read or write of 512 bytes).
+
+| Path | When | Instructions | Time |
+|---|---|---:|---:|
+| HANDLE_IO, no virtual drive (P2) | every main loop iteration | 39 | 3 us |
+| HANDLE_IO, one drive, no request (P2B) | every main loop iteration | 115 | 9 us |
+| HANDLE_IO, cache dirty, delay not over | every iteration for 2 s after a save | 145 | 11 us |
+| PCE_BRAM_AUTO: /pce/bram.sav found and mounted (with the FAT32 mount of the card) | once at the start | 14,057 | 1.1 ms |
+| PCE_BRAM_AUTO, the file after 40 long names in /pce | once at the start | 365,708 | 28 ms |
+| PCE_BRAM_AUTO, no SD card / no /pce / no bram.sav | once at the start | 190 / 4,616 / 9,695 | up to 0.75 ms |
+| LI_COPY: the file into the mount buffer (LOAD_IMAGE) | each mount | 16,740 | 1.3 ms |
+| HANDLE_DRV_RD: 2048 bytes into the backup RAM (core in reset) | each mount | 116,953 | 9.0 ms |
+| HANDLE_DRV_WR: 2048 bytes of the backup RAM into the mount buffer | each save | 78,063 | 6.0 ms |
+| FLUSH_CACHE: start (seek) / a step of 100 bytes / the last step + fflush | the 22 iterations after the delay | 1,498 / 14,373-15,831 / 7,247 | 0.1 / 1.1-1.2 / 0.6 ms |
+| the whole flush (22 iterations) | each save | 298,649 | 23 ms |
+| **one save in all: HANDLE_DRV_WR + the flush** | each save | **376,712** | **29 ms** |
+
+- The PC Engine keeps running during a save; HANDLE_DRV_WR blocks the Shell (menu, keys) for 6
+  ms at once, the flush at most 1.2 ms per iteration. The SD card: 4 block writes and 6 block
+  reads per save (the 4 sectors of the file, the FAT once).
+- A save reaches the SD card about 2.4 s after the last write of the CPU: 0.34 s quiet time,
+  2 s anti-thrashing delay, 23 ms of flush plus the SD card.
+- The callbacks: PREP_START 44 instructions with the stubs (P2: 24; the menu session itself not
+  counted), PREP_LOAD_IMAGE 16-20 for a backup RAM file and 23-29 for a HuCard (P2: 21-27: the
+  context check comes first now), FILTER_FILES 102-112 for *.sav and 120-236 for HuCards (P2:
+  117-233).
+- ROM: the Shell 19,276 of 28,672 words (P2: 19,062, so +214), the string ROM 8,175 as before.
+  The menu heap: peak 1,887 words of MENU_HEAP_SIZE 2,176 (P2: 1,780; 289 words left).
+
+### Vivado (R6 build `main-03714179` against P2 `main-583e116a`)
+
+From the reports of both builds (impl_1 mega65_r6_utilization_placed.rpt and
+mega65_r6_timing_summary_routed.rpt; first pass, no re-roll in either; ~/builds/pce/
+build-0371417.log):
+
+| | P2 `main-583e116a` | P2B `main-03714179` | change |
+|---|---:|---:|---:|
+| Slice LUTs | 28,591 | 28,948 | +357 (+1.2 %) |
+| Slice registers | 24,351 | 24,760 | +409 |
+| Block RAM tiles | 149.5 (136 RAMB36 + 27 RAMB18) | 150 (136 + 28) | +0.5 |
+| DSPs | 66 | 67 | +1 |
+| WNS / WHS, whole design | +0.366 / +0.014 ns | +0.386 / +0.032 ns | |
+| main_clk (the PC Engine) | +4.445 / +0.053 | +5.810 / +0.032 | |
+| qnice_clk | +0.504 / +0.036 | +0.682 / +0.036 | |
+| sdram_clk / hdmi_clk / hr_clk | +5.203 / +2.637 / +2.340 | +4.477 / +1.848 / +1.821 | (WNS) |
+
+- The worst setup path is still the HyperRAM's hr_rwds -> hr_clk (+0.366 -> +0.386 ns), the
+  worst hold path now main_clk (+0.032; P2: qnice_clk -> sdcard_clk +0.014). TNS and THS 0;
+  check_timing identical to P2 (no clock, unconstrained endpoints, loops: 0).
+- Block RAM: the backup RAM left pce_core (P2: one RAMB18 there) for pce_bram_sd
+  (CORE/main_inst/i_0/i_pce_bram_sd/i_ram: 2 K x 8, true dual port, in the synthesis log's final
+  mapping report), and the Shell's mount buffer (mega65.vhd, i_bram_mount_buf) is new: one
+  RAMB18 more in all. The DSP is the anti-thrashing timer of vdrives.vhd (cache_flush_de_cnt,
+  a multiplication by 50,000). The LUTs and registers: vdrives.vhd, the load/save logic and
+  its clock-domain crossings, the pad logic, the device decode.
+- Synthesis log: the same 10 Synth 8-3848, 4 Synth 8-7071 and 3 critical warnings (HUC6280
+  "explicit dontcare") as P2 (diffed), no black box, no Synth 8-4767 (RAM of flip-flops) or
+  8-2914. Methodology DRC as in P2 except one more SYNTH-6 (a block RAM without output
+  register: the backup RAM).
+
+## Decisions to review (the recommended option was taken)
+
+1. **One backup RAM file for all HuCards** (`/pce/bram.sav`), not one per game as on MiSTer:
+   authentic (Tennokoe Bank, Turbo Booster-Plus, CD unit), one prepared file instead of one per
+   game (the Shell cannot create files), and the games keep their own entries in its
+   directory. Any other 2048-byte .sav file can be picked in the menu.
+2. **A virtual drive with the framework's write-back** (vdrives.vhd, mount buffer, dirty cache,
+   anti-thrashing delay 2 s, steps of 100 bytes, drive LED): the M2M way the C64 / C16 / MSX1
+   cores save disks; no new Shell code for the saving itself.
+3. **Automatic saves**, no "Save Backup RAM" menu item: the core asks for a save 0.34 s after
+   the last write of the CPU (G_QUIET_BITS 24), the Shell writes the file 2 s after that.
+   MiSTer saves only on request or, with Autosave, when the OSD opens.
+4. **Mounted at the start from PREP_START** through a menu session (SC$SESSION, HM_PRESELECT,
+   HANDLE_MOUNTING): the file browser's own mount path, so the menu line, the settings and the
+   Space key behave as for a file picked by hand. Silent when there is no card or no file.
+5. **A mount restarts the PC Engine** (held in reset while the file loads, as MiSTer's
+   bk_loading): a game never sees the backup RAM change under it. Writes that were not saved
+   yet belong to the old file and are dropped.
+6. **Without a file the backup RAM starts formatted** (HUBM, 8800h, 8010h, zeros); MiSTer
+   starts with whatever its save file holds (zeros for a new one) and has "Format Backup RAM".
+   There is no format item here: a game or BRAMTool can format it.
+7. **The MB128 is left out** (not cheap: 128 KB more, its own serial protocol on the pad port,
+   a second, larger file and its own save logic; few HuCards use it, most of them CD games). A
+   later step if wanted (with the CD unit).
+8. **Keys C A S D for III-VI**: C next to Z (II) and X (I) in the bottom row, A S D above it
+   as the top row IV V VI of the Avenue Pad 6 (whose bottom row reads III II I from the left;
+   Z and X keep their meaning of P1).
+9. **Pad 2 only through the Turbo Tap**, as on the real console with its single pad port; pads
+   3-5 of the Turbo Tap are empty (two joystick ports). Pad 2 has one button (fire = I): the
+   framework reads no second fire button from the POT lines, so that option was skipped.
+10. **The 6-button half is cleared when the option is off** (upstream keeps it until a reset):
+    switching the option off in the menu cannot leave pad 1 stuck in its second half.
+11. **The test HuCard uses the last 64 bytes of the backup RAM** (67C0-67FF): mount
+    `test/test.sav` for it, so that bram.sav keeps only game saves.
+12. **CORE_VERSION "P2B"**: a new settings file (the P2 file is not read; build.sh writes the
+    new one, 106 bytes of FFh).
+13. **~/builds/pce/build.sh** (not a repo) writes `sd/pce/bram.sav` and `sd/pce/test/test.sav`
+    (CORE/sd/make_bram_sav.py) and `sd/pce/test/wrong_size.sav` (1024 bytes), and warns when
+    synthesis builds a RAM of flip-flops (Synth 8-4767).
+14. **The formatted start of the backup RAM is a VHDL function** (the initial value of
+    pce_bram_sd_ram), not an init file for the framework's tdp_ram (ROM_PRELOAD): no file path
+    that must resolve both in the Vivado run directory and in the work directories of the
+    benches. The price: a copy of the tdp_ram template (30 lines) in pce_bram_sd.vhd.
+
+## What is not verified
+
+- **Nothing of P2B ran on the board yet.** Everything above is xsim, the QNICE emulator and
+  Vivado.
+- The benches cannot see how Vivado maps a RAM (the first build's backup RAM of flip-flops
+  passed every bench). The block RAM of the fix is checked by synthesis only (the out-of-context
+  runs, the mapping report and the BRAM count of the build), not by a simulation of the
+  netlist.
+- mega65.vhd (the mount buffer RAM and the device decode of 0102h / 0103h) is in no bench: the
+  FULLPATH bench stops at main.vhd and models the mount buffer; synthesis only.
+- The Shell code runs in the QNICE emulator in pieces (the callbacks, PCE_BRAM_AUTO, the
+  write-back path); the Shell as a whole, the menu session at the start (SC$SESSION) and
+  HANDLE_MOUNTING itself never ran with the PC Engine (the FULLPATH bench drives the QNICE bus
+  with a model of the Shell, as in P2).
+- The SD card's own time (block reads and writes) is not in the instruction counts.
+- Real games that save into the backup RAM, the Turbo Tap with real multi-player games and the
+  6-button protocol with Street Fighter II' were not run (no game runs in xsim); the protocols
+  are checked against the upstream logic and the test HuCard only.
+- A remount or Space on the "Backup RAM" line while the drive LED is yellow: the Shell refuses
+  it while its cache is dirty (HANDLE_MOUNTING keeps the drive, no message); in the quiet time
+  before (LED yellow, cache clean) Space drops the waiting save. Paolo should wait for the LED.
+- Power off during a save (LED yellow) loses that save; the file stays what it was before (the
+  file is written in place, sector by sector: a power cut in the middle of the 23 ms of flush
+  can leave a mix of old and new sectors).
+- R3 / R4 / R5: not built.
+
+## Hardware test list (P2B, build main-03714179)
+
+Setup (the SD card in before loading the core). The new `sd/pce` holds the settings file
+pcemega65-P2B.cfg (106 bytes of FFh), **bram.sav** (the backup RAM file for the games, 2048
+bytes, formatted), in test/: **test.sav** (the backup RAM file for the test HuCard),
+**wrong_size.sav** (1024 bytes: refused), testcard.pce, testcard_hdr.pce, testcard.sgx (the
+test HuCard with the four new rows), the sf2card files as in P2, and games/ (the 22 files of
+P2 and three new ones, see games/README.txt and "HuCards for the test" below). The copy
+overwrites bram.sav on the card: once it holds saves you want to keep, copy the rest without
+it.
+
+```
+rm -rf /tmp/pce && scp -r 'nasone:builds/pce/main-03714179/sd/pce' /tmp/ && mkdir -p /media/flag/MEGA65FDISK/pce && cp -r /tmp/pce/* /media/flag/MEGA65FDISK/pce/
+scp 'nasone:builds/pce/main-03714179/pce-main-03714179-r6.bit' /tmp/ && m65 -q /tmp/pce-main-03714179-r6.bit
+```
+
+1. **Start:** the welcome screen says "PC Engine for MEGA65 P2B". At the start the drive LED is
+   green for a moment (the Shell mounts /pce/bram.sav). In the menu: "Backup RAM:" shows
+   `bram.sav`, and the new lines "6-button pad" and "Turbo Tap" (both off). Help has 3 pages:
+   page 1 lists C A S D and the two joystick ports, page 2 is about the backup RAM.
+2. **The test HuCard with its own file:** "Backup RAM" -> `test/test.sav` (the LED is green
+   for a moment: the PC Engine restarts with the file). Then "HuCard" -> `test/testcard.pce`:
+   as in P2 (green blocks CPU ... VCE PALETTE, yellow PAD, "ALL TESTS PASS", the magenta square,
+   the 440 Hz tone) plus **BACKUP RAM green, BOOT COUNT 0001 yellow** (a new record), 6-BUTTON
+   and TURBO TAP yellow. The drive LED turns yellow and goes off about 2.5 s later: the start
+   was saved into test.sav.
+3. **Pad 1 and the 6-button pad:** cursor keys, X, Z, Space, Return: PAD green. With "6-button
+   pad" off, press C, A, S, D: 6-BUTTON stays yellow. Switch "6-button pad" on, press C, A, S,
+   D again: **6-BUTTON green**. (The LED goes yellow and off after each new input: the card
+   logs what it saw into the backup RAM.)
+4. **Turbo Tap:** a joystick in port 2. With "Turbo Tap" off move it up, right, down, left and
+   press fire: TURBO TAP stays yellow. Switch "Turbo Tap" on and repeat (without touching pad
+   1): **TURBO TAP green**. Then "Flip joystick ports" on: the joystick in port 1 is pad 2 now
+   (it no longer moves pad 1); switch it off again.
+5. **The save survives the power:** wait until the drive LED is off. Switch the MEGA65 off and
+   on, load the core again (`m65 -q` as above), "Backup RAM" -> `test/test.sav`, "HuCard" ->
+   `test/testcard.pce`: **BOOT COUNT 0002, green** (the record came back from the file).
+6. **Space stops the saving:** Space on the "Backup RAM" line: it shows `<Not saved>`. Press the
+   reset button a few times: the count goes up (0003, 0004, ...) but the LED stays off. Now
+   "Backup RAM" -> `test/test.sav` again: the PC Engine restarts with the file and shows **0003**
+   (the file still had 0002; the unsaved starts are gone). While the LED is yellow the "Backup
+   RAM" line does nothing (the Shell does not unmount a drive with unsaved data): wait for it.
+7. **Wrong size:** "Backup RAM" -> `test/wrong_size.sav`: the message "A backup RAM file has
+   exactly 2048 bytes." and no hang.
+8. **A game save in bram.sav:** "Backup RAM" -> `bram.sav` (or switch off and on: it is mounted
+   at the start). Play a game that saves into the backup RAM and save: Neutopia II US
+   (games/big), Neutopia US (games/small), Dragon's Curse US or Bomberman '93 US (games/bram)
+   have backup RAM code (how each one saves was not checked here; Neutopia: probably the Book
+   of Revival in its item screen). Wait
+   for the LED, switch off and on, load the game again: it finds the save. Then
+   `games/tools/BRAMTool.pce` (Chris Covell): it lists the saved files of the games in the
+   backup RAM (bram.sav). Please note which games saved.
+9. **Turbo Tap in a game:** "Turbo Tap" on, Bomberman '93 US (games/bram) or Bomberman 94 JP
+   (games/big), battle mode with two players: player 1 on the keys or joystick 1, player 2 on
+   joystick 2. With "Turbo Tap" off the game sees one pad only.
+10. **6-button pad in a game:** "6-button pad" on, SF2 Champion Edition JP (games/sf2): the six
+    attacks on X Z C (I, II, III) and A S D (IV, V, VI). With the option off the game is in its
+    2-button mode (Select switches punches and kicks). Also a few 2-button games with the
+    option on (most games read only the first half of the pad; if one misbehaves, it is the
+    option, as on a real Avenue Pad 6 switched to 6 buttons).
+11. **No regression:** a few HuCards of P2 (SF2, a SuperGrafx game, Populous) load and run as
+    before, with the 6-button pad and the Turbo Tap off.
+
+## HuCards for the test (2026-12-04)
+
+games/ of `main-583e116a` (the 22 files of P2) copied to `main-03714179/sd/pce/games/`, plus
+three new files from Paolo's local HuCard collection,
+each checked after the copy (MD5); the files stay out of git. Picked by a scan of the images
+for backup RAM code (the "HUBM" header string and a mapping of bank F7: Bomberman '93 US,
+Dragon's Curse US, Neutopia US, Neutopia II US, Darius Plus JP, Soldier Blade US, Populous JP,
+the 240p Test Suite and BRAMTool have both; no image had the plain unlock sequence
+`LDA #$80 / STA $1807` except BRAMTool and the 240p Test Suite):
+
+- games/tools/BRAMTool.pce: Chris Covell's backup RAM tool (lists, edits, backs up the files of
+  the games in the backup RAM), 128 KB.
+- games/bram/Dragons Curse US.pce (256 KB) and games/bram/Bomberman 93 US.pce (512 KB, up to 5
+  players with a Turbo Tap).
+- Already there: Neutopia US, Neutopia II US (backup RAM), Bomberman 94 JP (Turbo Tap), SF2
+  Champion Edition JP (6-button pad).

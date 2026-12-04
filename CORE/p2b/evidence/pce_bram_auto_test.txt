@@ -1,0 +1,51 @@
+python3 CORE/m2m-rom/tests/pce_bram_auto_test.py (2026-12-04, P2B)
+  ok    no SD card: status 1 (expected 1); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    /pce/bram.sav, 2048 bytes: status 0 (expected 0); HANDLE_MOUNTING 33545, A 0, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZVGQP
+  ok    /PCE/BRAM.SAV (upper case names): status 0 (expected 0); HANDLE_MOUNTING 33545, A 0, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZVGQP
+  ok    /pce/bram.sav after 40 other files (folder of several clusters): status 0 (expected 0); HANDLE_MOUNTING 33545, A 0, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZVGQP
+  ok    /pce/bram.sav, 2047 bytes: status 2 (expected 2); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    /pce/bram.sav, 2049 bytes: status 2 (expected 2); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    /pce/bram.sav, 4096 bytes: status 2 (expected 2); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    /pce/bram.sav, empty: status 2 (expected 2); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    no /pce: status 2 (expected 2); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    /pce without bram.sav: status 2 (expected 2); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    /pce/bram.sav is a folder: status 2 (expected 2); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    /pce is a file: status 2 (expected 2); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    SD card changed (SD_CHANGED): mounted again: status 0 (expected 0); HANDLE_MOUNTING 33562, A 0, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log FWMAOZVGQP
+  ok    SD card mounted already, active directory /games: status 0 (expected 0); HANDLE_MOUNTING 33558, A 0, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 0, SD_CHANGED 0, HM_PRESELECT 0000, log MAOZVGQP
+  ok    HANDLE_MOUNTING does not mount: status 3 (expected 3); HANDLE_MOUNTING 33545, A 0, opened 0, size 2048; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZV
+  ok    /pce without bram.sav, the scratch handle holds a file of 2048 bytes: status 2 (expected 2); HANDLE_MOUNTING not called; VD_SDGEN 0, SD_CHANGED 0, HM_PRESELECT 0000, log 
+QNICE instructions of PCE_BRAM_AUTO (with the FAT32 code of the monitor, without the waits for the SD card):
+      190  no SD card
+    14057  /pce/bram.sav, 2048 bytes
+    12148  /PCE/BRAM.SAV (upper case names)
+   365708  /pce/bram.sav after 40 other files (folder of several clusters)
+     7868  /pce/bram.sav, 2047 bytes
+     7868  /pce/bram.sav, 2049 bytes
+     7868  /pce/bram.sav, 4096 bytes
+     7663  /pce/bram.sav, empty
+     4616  no /pce
+     9695  /pce without bram.sav
+     7398  /pce/bram.sav is a folder
+     3190  /pce is a file
+    14078  SD card changed (SD_CHANGED): mounted again
+    12688  SD card mounted already, active directory /games
+    12612  HANDLE_MOUNTING does not mount
+     6292  /pce without bram.sav, the scratch handle holds a file of 2048 bytes
+mutants (each must make the test fail):
+  ok    no_cd: caught by: /pce/bram.sav, 2048 bytes: status 2 (expected 0); HANDLE_MOUNTING not called, A None, opened None, size None; menu line None set to None; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    cd_error_ignored: caught by: no /pce: status 0 (expected 2); HANDLE_MOUNTING called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZVGQP
+  ok    no_size_check: caught by: /pce/bram.sav, 2047 bytes: status 0 (expected 2); HANDLE_MOUNTING called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZVGQP
+  ok    preselect_kept: caught by: /pce/bram.sav, 2048 bytes: status 0 (expected 0); HANDLE_MOUNTING 33543, A 0, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 8307, log WMAOZVGQP
+  ok    no_preselect: caught by: /pce/bram.sav, 2048 bytes: status 3 (expected 0); HANDLE_MOUNTING 0, A 0, opened None, size None; menu line None set to None; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAV
+  ok    no_force_menu: caught by: /pce/bram.sav, 2048 bytes: status 0 (expected 0); HANDLE_MOUNTING 33543, A 0, opened 0, size 2048; menu line None set to None; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZVG
+  ok    force_menu_off: caught by: /pce/bram.sav, 2048 bytes: status 0 (expected 0); HANDLE_MOUNTING 33545, A 0, opened 0, size 2048; menu line 4 set to 0; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZVGQP
+  ok    no_sdgen: caught by: no SD card: status 1 (expected 1); HANDLE_MOUNTING not called; VD_SDGEN 0, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    sd_changed_ignored: caught by: SD card changed (SD_CHANGED): mounted again: status 0 (expected 0); HANDLE_MOUNTING 33560, A 0, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 0, SD_CHANGED 1, HM_PRESELECT 0000, log MAOZVGQP
+  ok    mount_error_ignored: caught by: no SD card: status 2 (expected 1); HANDLE_MOUNTING not called; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+  ok    status_mounted_missing: caught by: /pce/bram.sav, 2048 bytes: status 3 (expected 0); HANDLE_MOUNTING 33544, A 0, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZVGQP
+  ok    wrong_drive: caught by: /pce/bram.sav, 2048 bytes: status 0 (expected 0); HANDLE_MOUNTING 33546, A 1, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZVGQP
+  ok    no_mounted_check: caught by: /pce/bram.sav, 2048 bytes: status 0 (expected 0); HANDLE_MOUNTING 33541, A 0, opened 0, size 2048; menu line 4 set to 1; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log WMAOZGQP
+  ok    wrong_folder: caught by: /pce/bram.sav, 2048 bytes: status 2 (expected 0); HANDLE_MOUNTING not called, A None, opened None, size None; menu line None set to None; VD_SDGEN 1, SD_CHANGED 0, HM_PRESELECT 0000, log W
+14 of 14 mutants caught
+RESULT: PASS

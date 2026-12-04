@@ -1,0 +1,116 @@
+
+****** xsim v2025.2 (64-bit)
+  **** SW Build 6299465 on Fri Nov 14 12:34:56 MST 2025
+  **** IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+  **** SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+  **** Start of session at: Fri Dec  4 13:57:08 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source xsim.dir/tb_core/xsim_script.tcl
+# xsim {tb_core} -testplusarg cart=../work/testcard/testcard.pce -testplusarg frames=p2b_full -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+tb_core: SDRAM model, chip clock 200.455 deg + 3.50 ns, pins 3.50 ns, back 1.00 ns
+HuCard ../work/testcard/testcard.pce: 524288 bytes, PC Engine
+334590000 ns: Shell: sd_rd served (2048 bytes into the backup RAM)
+  ok: A: file A mounted at the start: loaded into the backup RAM after 329 us, the drive LED green for 14117 clk_sys meanwhile
+  512 KB at 223607670000
+  ok: load: the core took the HuCard: PARSEST 2 after 23 reads
+QNICE: 524288 bytes, 10114967 wait cycles (19.29 per byte after the first word), 425.9 ns per byte
+download done at 223609110000
+  ok: the SDRAM holds the 524288 bytes of the file
+239779230000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+240779310000 ns: Shell: the mount buffer written into the file
+  frame 5 (270 x 231), origin (8,-4), verdict block blue
+  frame 10 (270 x 231), origin (8,-4), verdict block blue
+check A (frame 14, 270 x 231, BG origin at (8,-4)):
+  ok: CPU at BG (196,44): green
+  ok: BLOCK MOVES at BG (196,52): green
+  ok: CPU SPEED at BG (196,60): green
+  ok: WORK RAM at BG (196,68): green
+  ok: ROM BANKS at BG (196,76): green
+  ok: VRAM DMA at BG (196,84): green
+  ok: VBL + RASTER IRQ at BG (196,92): green
+  ok: TIMER IRQ at BG (196,100): green
+  ok: VCE PALETTE at BG (196,108): green
+  ok: SUPERGRAFX (none) at BG (196,116): blue
+  ok: PAD (no input yet) at BG (196,124): yellow
+  ok: SF2 BANKS (none: 512 KB card) at BG (196,140): blue
+  ok: verdict at BG (196,148): green
+  ok: BACKUP RAM at BG (196,156): green
+  ok: BOOT COUNT (the record was there) at BG (196,164): green
+  ok: 6-BUTTON (no input yet) at BG (196,172): yellow
+  ok: TURBO TAP (no input yet) at BG (196,180): yellow
+  ok: title text (M) at BG (27,26): white
+  ok: title text (gap) at BG (31,26): blue
+  ok: background at BG (224,4): blue
+  ok: sprite at BG (232,184): magenta
+  ok: right of the sprite at BG (244,184): blue
+  ok: A: after the start of the card: all 2048 bytes as expected (boot count 0042, log 00 00 00)
+490297950000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+491298030000 ns: Shell: the mount buffer written into the file
+audio: min -1621 max 1620, 30 crossings in 2 frames (440 Hz: about 29), 0 unknown samples
+540312030000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+541312110000 ns: Shell: the mount buffer written into the file
+check B (frame 24):
+  ok: PAD (all 8 inputs seen) at BG (196,124): green
+  ok: CPU (still) at BG (196,44): green
+  ok: B: after the pad test: all 2048 bytes as expected (boot count 0042, log ff 00 00)
+  ok: B: the drive LED was yellow while saving (173348 clk_sys), now off
+640162750000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+641162830000 ns: Shell: the mount buffer written into the file
+  ok: E2: 6-button pad, III (key C): log byte 1 01
+690116350000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+691116430000 ns: Shell: the mount buffer written into the file
+  ok: E2: 6-button pad, IV (key A): log byte 1 03
+740069950000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+741070030000 ns: Shell: the mount buffer written into the file
+  ok: E2: 6-button pad, V (key S): log byte 1 07
+790080670000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+791080750000 ns: Shell: the mount buffer written into the file
+  ok: E2: 6-button pad, VI (key D): log byte 1 0f
+856631550000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+857631630000 ns: Shell: the mount buffer written into the file
+  ok: F2: Turbo Tap, pad 2 up: log byte 2 01
+906585150000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+907585230000 ns: Shell: the mount buffer written into the file
+  ok: F2: Turbo Tap, pad 2 right: log byte 2 03
+956538750000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+957538830000 ns: Shell: the mount buffer written into the file
+  ok: F2: Turbo Tap, pad 2 down: log byte 2 07
+1006493470000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+1007493550000 ns: Shell: the mount buffer written into the file
+  ok: F2: Turbo Tap, pad 2 left: log byte 2 0f
+1056500830000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+1057500910000 ns: Shell: the mount buffer written into the file
+  ok: F2: Turbo Tap, pad 2 I (fire): log byte 2 1f
+check EF (frame 54):
+  ok: 6-BUTTON (III-VI seen) at BG (196,172): green
+  ok: TURBO TAP (pad 2 seen) at BG (196,180): green
+  ok: PAD (still) at BG (196,124): green
+  ok: verdict (still) at BG (196,148): green
+  ok: EF: after the 6-button and Turbo Tap tests: all 2048 bytes as expected (boot count 0042, log ff 0f 1f)
+1122661390000 ns: Shell: sd_rd served (2048 bytes into the backup RAM)
+  ok: R: file B mounted while the card runs: loaded into the backup RAM after 330 us, the drive LED green for 14131 clk_sys meanwhile
+1138832590000 ns: Shell: sd_wr served (2048 bytes into the mount buffer)
+1139832670000 ns: Shell: the mount buffer written into the file
+  ok: R: file B after the new start of the card: all 2048 bytes as expected (boot count 1234, log 00 00 00)
+  ok: R: PAD (the card started again) at BG (196,124): yellow
+  ok: R: BOOT COUNT (the record of file B) at BG (196,164): green
+  ok: U: PAD (the card started again after the reset) at BG (196,124): yellow
+  ok: U: after Space on the menu line the new start of the card is not saved (no sd_wr, file unchanged, LED off)
+  ok: eject: the device is idle: PARSEST 0 after 4 reads
+check C (frame 68, ejected):
+  ok: the test screen is gone after the eject
+sdram: 4437796 ACTIVE, 4175652 READ, 262144 WRITE, 4437797 PRECHARGE, 228727 AUTO REFRESH (CL2, BL1), 262144 words used
+sdram: refresh: longest gap 7.14 us, average 5.921 us (at most 7.8125)
+sdram: 0 protocol / timing errors
+tb_core: SDRAM: 262144 writes, 4175652 reads, 228727 refreshes (longest gap 7135.3 ns), 4175652 reads captured, 0 bench errors, 0 chip model errors, 0 contentions
+tb_core: Shell: 2 loads, 13 saves, 13 writes into the file, 0 bad requests; drive LED green 28248, yellow 721541 clk_sys
+RESULT: 57 checks, 0 errors: PASS
+$finish called at time : 1354283283040 ps : File "/home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/tb_core.sv" Line 1250
+run: Time (s): cpu = 00:00:00.21 ; elapsed = 00:22:43 . Memory (MB): peak = 1651.738 ; gain = 0.000 ; free physical = 21868 ; free virtual = 214070
+exit
+INFO: xsimkernel Simulation Memory Usage: 533128 KB (Peak: 565100 KB), Simulation CPU Usage: 1362050 ms
+INFO: [Common 17-206] Exiting xsim at Fri Dec  4 14:19:54 2026...

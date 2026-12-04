@@ -1,0 +1,19 @@
+First P2B build (commit fc99d91, ~/builds/pce/main-fc99d91c), stopped by hand after synthesis on 2026-12-04:
+the 2 KB backup RAM of vhdl/pce_bram_sd.vhd was built of flip-flops (16,384), not a block RAM.
+Excerpt of CORE-R6.runs/synth_1/mega65_r6.vds:
+
+WARNING: [Synth 8-4767] Trying to implement RAM 'ram_reg' in registers. Block RAM or DRAM implementation is not possible; see log for reasons. [CORE/vhdl/pce_bram_sd.vhd:144]
+Reason is one or more of the following :
+	1: Invalid write to RAM. 
+	2: No valid clock found for write to RAM. 
+WARNING: [Synth 8-13159] Potential Runtime issue for RAM 'ram_reg' since this is dissolved into (16384) registers bits. Consider modifying RTL as per supported RAM templates
+WARNING: [Synth 8-4767] Trying to implement RAM 'ram_reg' in registers. Block RAM or DRAM implementation is not possible; see log for reasons. [CORE/vhdl/pce_bram_sd.vhd:150]
+Reason is one or more of the following :
+	1: Invalid write to RAM. 
+	2: No valid clock found for write to RAM. 
+WARNING: [Synth 8-13159] Potential Runtime issue for RAM 'ram_reg' since this is dissolved into (16384) registers bits. Consider modifying RTL as per supported RAM templates
+
+The same log: the mount buffer of the Shell (mega65.vhd, dualport_2clk_ram -> M2M tdp_ram, 2 K x 8) is a block RAM:
+|CORE/i_0/i_bram_mount_buf/i_tdp_ram                                                                 | ram_reg
+|CORE/i_0/i_bram_mount_buf/i_tdp_ram                                                                 | ram_reg
+INFO: [Synth 8-7052] The timing for the instance CORE/i_0/i_bram_mount_buf/i_tdp_ram/ram_reg (implemented as a Block RAM

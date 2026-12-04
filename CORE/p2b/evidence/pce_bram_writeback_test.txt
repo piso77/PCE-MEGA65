@@ -1,0 +1,36 @@
+python3 CORE/m2m-rom/tests/pce_bram_writeback_test.py (2026-12-04, P2B)
+  ok    load: LI_COPY result 0, 0 of 2048 bytes of the mount buffer differ from the file, guard A5A5
+  ok    rd: the core got the last byte FA at address 7FF (expected FA at 7FF), WREN 0, ACK 0 at the end
+  ok    wr: 2048 bytes of the core in the mount buffer (expected 2048), guard A5A5, ACK 0 at the end
+  ok    wait: no flush before the delay is over (dirty 1, flushing 0)
+  ok    flush: 22 calls of HANDLE_IO until the cache is clean (expected 22: the start and 2048 bytes in steps of 100), dirty 0
+  ok    /pce/bram.sav holds the 2048 bytes of the buffer
+  ok    nothing else in the image changed
+  ok    SD card in the flush: 4 block writes (expected 4: the sectors of the file, each once), 6 block reads, no errors
+QNICE instructions (the measurement overhead of 7 removed; time at 13.0 MIPS, QNICE doc/MIPS.md,
+without the waits for the SD card):
+     16740     1.288 ms  LI_COPY, the file into the mount buffer (each mount, a part of LOAD_IMAGE)
+        39     0.003 ms  HANDLE_IO without a virtual drive (each main loop iteration before P2B)
+       115     0.009 ms  HANDLE_IO, no request (each main loop iteration)
+    116953     8.996 ms  HANDLE_IO + HANDLE_DRV_RD, 2048 bytes into the core (each mount)
+     78063     6.005 ms  HANDLE_IO + HANDLE_DRV_WR, 2048 bytes of the core (each save)
+       145     0.011 ms  HANDLE_IO, dirty, waiting for the delay (each main loop iteration)
+      1498     0.115 ms  HANDLE_IO + FLUSH_CACHE, the start (seek)
+     14373     1.106 ms  HANDLE_IO + FLUSH_CACHE, one step of 100 bytes (min)
+     15831     1.218 ms  HANDLE_IO + FLUSH_CACHE, one step of 100 bytes (max)
+      7247     0.557 ms  HANDLE_IO + FLUSH_CACHE, the last step (48 bytes + fflush)
+    298649    22.973 ms  the whole flush (22 calls)
+    376712    28.978 ms  one save: HANDLE_DRV_WR + the whole flush
+       115     0.009 ms  HANDLE_IO, no request, after the flush
+SD card in the flush: 4 block writes, 6 block reads: R 00000C6A, R 00000C6A, W 00000C6A, R 00000C6B, W 00000C6B, R 00000820, R 00000C6C, W 00000C6C, R 00000C6D, W 00000C6D
+mutants (each must make the test fail):
+  ok    rd_wren_left_on: caught by: rd: the core got the last byte FA at address 7FF (expected FA at 7FF), WREN 1, ACK 0 at the end
+  ok    wr_one_byte_short: caught by: wr: 2047 bytes of the core in the mount buffer (expected 2048), guard A5A5, ACK 0 at the end
+  ok    wr_one_byte_more: caught by: wr: 2048 bytes of the core in the mount buffer (expected 2048), guard 005A, ACK 0 at the end
+  ok    flush_before_delay: caught by: wait: no flush before the delay is over (dirty 1, flushing 1)
+  ok    flush_no_fflush: caught by: /pce/bram.sav holds the 2048 bytes of the buffer (first difference at 1536, 508 bytes)
+  ok    flush_one_byte_short: caught by: /pce/bram.sav holds the 2048 bytes of the buffer (first difference at 2047, 1 bytes)
+  ok    flush_no_seek: caught by: the testbed did not finish (FATAL, halt or timeout)
+  ok    flush_whole_file_per_call: caught by: flush: 2 calls of HANDLE_IO until the cache is clean (expected 22: the start and 2048 bytes in steps of 100), dirty 0
+8 of 8 mutants caught
+RESULT: PASS

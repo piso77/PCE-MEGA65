@@ -1,0 +1,146 @@
+python3 CORE/m2m-rom/tests/pce_callbacks_test.py (2026-12-04, P2B)
+  ok    PREP_START: LOAD_HDMI_FILTER, then SC$SESSION with PCE_BRAM_AUTO, R8 = R9 = 0
+  ok    PREP_LOAD_IMAGE HUCARD 0x280000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x280200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x27ffff bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD      0x1 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x10000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x40200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x60000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x80000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD  0x80200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x100000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x100200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x27fe00 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD 0x27fffe bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE HUCARD      0x0 bytes: rejected (R8 1, R9 8241)
+  ok    PREP_LOAD_IMAGE HUCARD 0x280001 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x280100 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x2801ff bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x280201 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x288000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x28ffff bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x290200 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x300000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x300200 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x400000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x800000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0x80000000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE HUCARD 0xffffffff bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x280000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x280200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x27ffff bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX         0x1 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x10000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x40200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x60000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x80000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX     0x80200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x100000 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x100200 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x27fe00 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX    0x27fffe bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE SGX         0x0 bytes: rejected (R8 1, R9 8241)
+  ok    PREP_LOAD_IMAGE SGX    0x280001 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x280100 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x2801ff bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x280201 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x288000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x28ffff bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x290200 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x300000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x300200 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x400000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x800000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0x80000000 bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE SGX    0xffffffff bytes: rejected (R8 1, R9 820A)
+  ok    PREP_LOAD_IMAGE: other contexts are not checked
+  ok    PREP_LOAD_IMAGE backup RAM file      0x800 bytes: accepted (R8 0, R9 0000)
+  ok    PREP_LOAD_IMAGE backup RAM file        0x0 bytes: rejected (R8 1, R9 825A)
+  ok    PREP_LOAD_IMAGE backup RAM file        0x1 bytes: rejected (R8 1, R9 825A)
+  ok    PREP_LOAD_IMAGE backup RAM file      0x7ff bytes: rejected (R8 1, R9 825A)
+  ok    PREP_LOAD_IMAGE backup RAM file      0x801 bytes: rejected (R8 1, R9 825A)
+  ok    PREP_LOAD_IMAGE backup RAM file     0x1000 bytes: rejected (R8 1, R9 825A)
+  ok    PREP_LOAD_IMAGE backup RAM file      0x400 bytes: rejected (R8 1, R9 825A)
+  ok    PREP_LOAD_IMAGE backup RAM file    0x10800 bytes: rejected (R8 1, R9 825A)
+  ok    PREP_LOAD_IMAGE backup RAM file  0x8000800 bytes: rejected (R8 1, R9 825A)
+  ok    PREP_LOAD_IMAGE backup RAM file 0xffff0800 bytes: rejected (R8 1, R9 825A)
+  ok    PREP_LOAD_IMAGE backup RAM file 0xffffffff bytes: rejected (R8 1, R9 825A)
+  ok    FILTER_FILES HUCARD GAME.PCE : shown
+  ok    FILTER_FILES HUCARD GAME.BIN : shown
+  ok    FILTER_FILES HUCARD GAME.SGX : hidden
+  ok    FILTER_FILES HUCARD GAME.TXT : hidden
+  ok    FILTER_FILES HUCARD GAMEPCE  : hidden
+  ok    FILTER_FILES HUCARD GAME.PC  : hidden
+  ok    FILTER_FILES HUCARD: folders are shown
+  ok    FILTER_FILES HUCARD: other contexts are not filtered
+  ok    FILTER_FILES SGX    GAME.PCE : hidden
+  ok    FILTER_FILES SGX    GAME.BIN : hidden
+  ok    FILTER_FILES SGX    GAME.SGX : shown
+  ok    FILTER_FILES SGX    GAME.TXT : hidden
+  ok    FILTER_FILES SGX    GAMEPCE  : hidden
+  ok    FILTER_FILES SGX    GAME.PC  : hidden
+  ok    FILTER_FILES SGX   : folders are shown
+  ok    FILTER_FILES SGX   : other contexts are not filtered
+  ok    FILTER_FILES backup RAM BRAM.SAV    : shown
+  ok    FILTER_FILES backup RAM GAME.SAV    : shown
+  ok    FILTER_FILES backup RAM A.SAV       : shown
+  ok    FILTER_FILES backup RAM BRAM.SAV.BAK: hidden
+  ok    FILTER_FILES backup RAM BRAM.SA     : hidden
+  ok    FILTER_FILES backup RAM BRAMSAV     : hidden
+  ok    FILTER_FILES backup RAM GAME.PCE    : hidden
+  ok    FILTER_FILES backup RAM GAME.SGX    : hidden
+  ok    FILTER_FILES backup RAM GAME.TXT    : hidden
+  ok    FILTER_FILES backup RAM: folders are shown
+  ok    FILTER_FILES other line GAME.TXT: shown
+  ok    UNLOAD_CRTROM id 0: ejects (Carry = 1, R8 and R9 kept)
+  ok    UNLOAD_CRTROM id 1: ejects (Carry = 1, R8 and R9 kept)
+QNICE instructions per callback (testbed overhead of 5 removed):
+     44  PREP_START (LOAD_HDMI_FILTER and SC$SESSION stubbed)
+     19  PREP_LOAD_IMAGE backup RAM file 2048 bytes: accepted
+     20  PREP_LOAD_IMAGE backup RAM file 2047 bytes: rejected
+     16  PREP_LOAD_IMAGE backup RAM file 64 KB + 2048: rejected
+    112  FILTER_FILES backup RAM BRAM.SAV: shown
+    102  FILTER_FILES backup RAM GAME.PCE: hidden
+     23  PREP_LOAD_IMAGE HuCard 512 KB: accepted
+     23  PREP_LOAD_IMAGE HuCard 512 KB + header: accepted
+     26  PREP_LOAD_IMAGE HuCard 2.5 MB: accepted
+     28  PREP_LOAD_IMAGE HuCard 2.5 MB + header: accepted
+     29  PREP_LOAD_IMAGE HuCard 2.5 MB + header + 1: too big
+     25  PREP_LOAD_IMAGE HuCard 3 MB: too big
+     24  PREP_LOAD_IMAGE SGX 0 bytes: empty
+    120  FILTER_FILES HuCard GAME.PCE: shown
+    206  FILTER_FILES HuCard GAME.BIN: shown
+    196  FILTER_FILES HuCard GAME.TXT: hidden
+    236  FILTER_FILES SGX LONGER_NAME_OF_A_GAME.SGX: shown
+     13  FILTER_FILES SGX folder: shown
+     22  UNLOAD_CRTROM (CRTROM_M_UNLD stubbed)
+mutants (each must make the test fail):
+  ok    no_hdmi_filter_at_start: caught by: PREP_START: LOAD_HDMI_FILTER, then SC$SESSION with PCE_BRAM_AUTO, R8 = R9 = 0
+  ok    limit_hi_wrong: caught by: PREP_LOAD_IMAGE HUCARD 0x280001 bytes: rejected (R8 0, R9 0000)
+  ok    limit_hi_p1: caught by: PREP_LOAD_IMAGE HUCARD 0x280000 bytes: accepted (R8 1, R9 820A)
+  ok    limit_hi_one_less: caught by: PREP_LOAD_IMAGE HUCARD 0x280000 bytes: accepted (R8 1, R9 820A)
+  ok    header_size_wrong: caught by: PREP_LOAD_IMAGE HUCARD 0x280200 bytes: accepted (R8 1, R9 820A)
+  ok    no_header_case: caught by: PREP_LOAD_IMAGE HUCARD 0x280200 bytes: accepted (R8 1, R9 8206)
+  ok    no_exact_limit: caught by: PREP_LOAD_IMAGE HUCARD 0x280000 bytes: accepted (R8 1, R9 8206)
+  ok    any_low_word: caught by: PREP_LOAD_IMAGE HUCARD 0x280001 bytes: rejected (R8 0, R9 0000)
+  ok    hi_signed: caught by: PREP_LOAD_IMAGE HUCARD 0x80000000 bytes: rejected (R8 0, R9 0000)
+  ok    empty_accepted: caught by: PREP_LOAD_IMAGE HUCARD      0x0 bytes: rejected (R8 0, R9 0000)
+  ok    other_context_checked: caught by: PREP_LOAD_IMAGE: other contexts are not checked
+  ok    filter_bin_missing: caught by: FILTER_FILES HUCARD GAME.BIN : shown
+  ok    filter_pce_missing: caught by: FILTER_FILES HUCARD GAME.PCE : shown
+  ok    filter_sgx_wrong_ext: caught by: FILTER_FILES SGX    GAME.PCE : hidden
+  ok    filter_hucard_not_checked: caught by: FILTER_FILES other line GAME.TXT: shown
+  ok    filter_folders: caught by: FILTER_FILES HUCARD: folders are shown
+  ok    eject_without_carry: caught by: UNLOAD_CRTROM id 0: ejects (Carry = 1, R8 and R9 kept)
+  ok    eject_missing: caught by: UNLOAD_CRTROM id 0: ejects (Carry = 1, R8 and R9 kept)
+  ok    no_bram_auto: caught by: PREP_START: LOAD_HDMI_FILTER, then SC$SESSION with PCE_BRAM_AUTO, R8 = R9 = 0
+  ok    bram_auto_other_routine: caught by: PREP_START: LOAD_HDMI_FILTER, then SC$SESSION with PCE_BRAM_AUTO, R8 = R9 = 0
+  ok    bram_size_not_checked: caught by: PREP_LOAD_IMAGE backup RAM file        0x0 bytes: rejected (R8 0, R9 0000)
+  ok    bram_any_low_word: caught by: PREP_LOAD_IMAGE backup RAM file        0x0 bytes: rejected (R8 0, R9 0000)
+  ok    bram_high_word_ignored: caught by: PREP_LOAD_IMAGE backup RAM file    0x10800 bytes: rejected (R8 0, R9 0000)
+  ok    bram_size_1k: caught by: PREP_LOAD_IMAGE backup RAM file      0x800 bytes: accepted (R8 1, R9 825A)
+  ok    bram_wrong_message: caught by: PREP_LOAD_IMAGE backup RAM file        0x0 bytes: rejected (R8 1, R9 8241)
+  ok    filter_sav_missing: caught by: FILTER_FILES backup RAM BRAM.SAV.BAK: hidden
+  ok    filter_sav_wrong_ext: caught by: FILTER_FILES backup RAM BRAM.SAV    : shown
+RESULT: PASS

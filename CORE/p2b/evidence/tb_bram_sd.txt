@@ -1,0 +1,69 @@
+
+****** xsim v2025.2 (64-bit)
+  **** SW Build 6299465 on Fri Nov 14 12:34:56 MST 2025
+  **** IP Build 6300035 on Fri Nov 14 10:48:45 MST 2025
+  **** SharedData Build 6298862 on Thu Nov 13 04:50:51 MST 2025
+  **** Start of session at: Fri Dec  4 14:05:47 2026
+    ** Copyright 1986-2022 Xilinx, Inc. All Rights Reserved.
+    ** Copyright 2022-2025 Advanced Micro Devices, Inc. All Rights Reserved.
+
+source xsim.dir/tb_bram_sd/xsim_script.tcl
+# xsim {tb_bram_sd} -autoloadwcfg -runall
+Time resolution is 1 ps
+run -all
+T1: power-up
+  ok: T1 formatted at power-up: the backup RAM holds what it must (0 bytes wrong, first -1)
+  ok: T1 no request, not held, LED off
+  ok: T1 a write without a file: no save, LED off
+T2: mount file A
+  ok: T2 mount A: loaded once (1 loads)
+  ok: T2 during the copy: held 1, LED 1, yellow 0 (expected 1 1 0)
+  ok: T2 after the copy: released, LED off
+  ok: T2 after the load: the backup RAM holds what it must (0 bytes wrong, first -1)
+T3: no writes
+  ok: T3 no write of the CPU: no save
+T4: a burst of writes
+  ok: T4 LED yellow after the first write
+  ok: T4 half the quiet time after the last write: not saved yet, LED yellow
+  ok: T4 one save, 21.32 us after the last write (quiet time 20.48 us)
+  ok: T4 copied, not yet in the file (anti-thrashing delay): LED yellow
+  ok: T4 written into the file 1.16 ms after the save, LED off
+  ok: T4: the file holds the backup RAM (0 bytes wrong, first -1)
+  ok: T4 exactly one save
+T5: a write during the copy
+  ok: T5 the write during the copy made another save (2 saves in T5, expected 2)
+  ok: T5: the file holds the backup RAM (0 bytes wrong, first -1)
+  ok: T5: the backup RAM holds what it must (0 bytes wrong, first -1)
+T6: Space on the menu line (size 0)
+  ok: T6 no file: the write is not saved, LED off
+  ok: T6 the RAM keeps the write: the backup RAM holds what it must (0 bytes wrong, first -1)
+T7: a new file while a write waits
+  ok: T7 mount A: loaded once (1 loads)
+  ok: T7 mount B: loaded once (1 loads)
+  ok: T7 the waiting write of the old file is not saved
+  ok: T7 the RAM is file B: the backup RAM holds what it must (0 bytes wrong, first -1)
+T8: files of other sizes
+  ok: T8 2049 bytes: not loaded, not held
+  ok: T8 2049 bytes: not mounted, the write is not saved
+  ok: T8 4096 and 1024 bytes: not loaded
+  ok: T8 the RAM is unchanged: the backup RAM holds what it must (0 bytes wrong, first -1)
+T9: the QNICE reset
+  ok: T9 mount B: loaded once (1 loads)
+  ok: T9 after the reset: no save, not held
+  ok: T9 mount A after the reset: loaded once (1 loads)
+  ok: T9 file A after the reset: the backup RAM holds what it must (0 bytes wrong, first -1)
+T10: a new file while sd_wr waits for the Shell
+  ok: T10 sd_wr waits for the Shell
+  ok: T10 after the strobe: sd_wr 0 (expected 0), sd_rd 1 (expected 1)
+  ok: T10 loaded once, no save (1 loads, 0 saves)
+  ok: T10 file B: the backup RAM holds what it must (0 bytes wrong, first -1)
+T11: a block move
+  ok: T11 one save (1)
+  ok: T11: the file holds the backup RAM (0 bytes wrong, first -1)
+  ok: the Shell saw only requests for the whole file
+tb_bram_sd: 6 loads, 4 saves, 3 writes into the file
+RESULT: 39 checks, 0 errors: PASS
+$finish called at time : 7472947480 ps : File "/home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/tb_bram_sd.sv" Line 459
+exit
+INFO: xsimkernel Simulation Memory Usage: 511444 KB (Peak: 559808 KB), Simulation CPU Usage: 1290 ms
+INFO: [Common 17-206] Exiting xsim at Fri Dec  4 14:05:50 2026...

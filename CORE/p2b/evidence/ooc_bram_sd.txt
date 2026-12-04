@@ -1,0 +1,16 @@
+Out-of-context synthesis of vhdl/pce_bram_sd.vhd (with vdrives.vhd), Vivado 2025.2, xc7a200tfbg484-2,
+2026-12-04, through ~/builds/study-vivado.sh: is the 2 KB backup RAM a block RAM?
+
+1. As committed in fc99d91 (one process, two clocks, no clock enables):
+   Synth 8-4767 x2 (RAM in registers), 57306 LUTs, 33817 flip-flops, 0 block RAM
+2. The tdp_ram template (a clock enable per port) with address registers that start at 0:
+   ERROR: [Synth 8-2914] Unsupported RAM template (synthesis stops; the same with the RAM in its own VHDL-93 file)
+3. Variants: t1 M2M tdp_ram itself (RAM of zeros, no start value on the address registers), t2 the
+   formatted RAM without start values on the address registers, t3 a RAM of zeros with them:
+   t1: 8-4767 0, 8-2914 0, RAMB18 1
+   t2: 8-4767 0, 8-2914 0, RAMB18 1
+   t3: 8-4767 0, 8-2914 0, RAMB18 1
+4. The fix (the tdp_ram template, formatted start, no start value on the address registers):
+   8-4767 0, 8-2914 0, 253 LUTs, 359 flip-flops (most of them vdrives.vhd), RAMB18 1
+   the block RAM starts formatted (bytes 0-7 = 48 55 42 4D 00 88 10 80, "HUBM", 8800h, 8010h):
+   i_ram/ram_reg RAMB18E1 INIT_00=256'h000000000000000000000000000000000000000000000000801088004D425548
