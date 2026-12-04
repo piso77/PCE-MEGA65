@@ -403,3 +403,14 @@ and by its reset vector (E000-FFFF in bank 0: the US files are in the normal byt
 - SuperGrafx: Daimakaimura, 1941 Counter Attack, Aldynes (1 MB each), Battle Ace (512 KB),
   Darius Plus SuperGrafx enhanced (768 KB).
 - Tools: 240p Test Suite 1.04, PadTest, Color test (with a copier header).
+
+## Hardware result (2026-12-04): every test passed
+
+Paolo ran the P2 list on the board with build `main-583e116a`: tests 1 to 10 passed, the
+synthetic cards (SDRAM, SuperGrafx, SF2 mapper, header, the failing and the too-big card,
+eject and reload, the soak with "Pause when menu open" and the reset that restarts the card
+from the SDRAM) and all 22 files of `games/` (Street Fighter II' Champion Edition with the SF2
+mapper, the 1 MB, 768 KB and 384 KB layouts, Populous with its card RAM, the copier header,
+the five SuperGrafx games, the 240p Test Suite, PadTest, Color test). The SDRAM settings
+borrowed from the MSX core (85.909 MHz, chip clock 200 degrees, read clock 270 degrees) work
+in this core too. The load time of the 2.5 MB card was not reported.
