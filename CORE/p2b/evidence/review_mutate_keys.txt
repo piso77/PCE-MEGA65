@@ -1,0 +1,30 @@
+CORE/sim/mutate_keys.sh (2026-12-04, after Paolo's review: commit 6c06b26): the main.vhd mutants of main_mutants.sh on tb_keys.sv
+control ok: control: main.vhd as it is: RESULT: 150 checks, 0 errors: PASS
+caught: six_ignored: the keys ignore the option: X = I, Z = II, C = III in both modes (the keys of P2B) (11 s): RESULT: 150 checks, 20 errors: FAIL
+    ERROR: X (6-button on): pad 1 I, expected II; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: Z (6-button on): pad 1 II, expected III; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: C (6-button on): pad 1 III, expected I; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+caught: six_i_ii_swapped: with the option on, I and II swapped: X = I, C = II (11 s): RESULT: 150 checks, 14 errors: FAIL
+    ERROR: X (6-button on): pad 1 I, expected II; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: C (6-button on): pad 1 II, expected I; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: C A S D together (6-button on): pad 1 II IV V VI, expected I IV V VI; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+caught: six_iii_on_c: III left on C: with the option on C gives I and III, Z nothing (11 s): RESULT: 150 checks, 13 errors: FAIL
+    ERROR: Z (6-button on): pad 1 nothing, expected III; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: C (6-button on): pad 1 I III, expected I; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: C A S D together (6-button on): pad 1 I III IV V VI, expected I IV V VI; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+caught: six_latched: I of the key C in a register that follows C only while the option is on: C held while the option goes off leaves I pressed (11 s): RESULT: 150 checks, 8 errors: FAIL
+    ERROR: T2: C held, option off, at once (6-button off): pad 1 I, expected nothing; pad 2 nothing, expected nothing; six_button 0 turbotap 0 reset 0
+    ERROR: T2: C held, option off (6-button off): pad 1 I, expected nothing; pad 2 nothing, expected nothing; six_button 0 turbotap 0 reset 0
+    ERROR: T2: C held, option off, at once (6-button off): pad 1 I, expected nothing; pad 2 nothing, expected nothing; six_button 0 turbotap 0 reset 0
+caught: fire_lost_six: the joystick fire of port 1 is lost with the option on (it must stay I in both modes) (11 s): RESULT: 150 checks, 4 errors: FAIL
+    ERROR: joystick port 1 fire (6-button on): pad 1 nothing, expected I; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: T6: joystick fire held (6-button on): pad 1 nothing, expected I; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: T6: joystick fire held, option on, at once (6-button on): pad 1 nothing, expected I; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+caught: keys_a_as_z: the key A acts as Z (III with the option on), IV has no key (11 s): RESULT: 150 checks, 7 errors: FAIL
+    ERROR: A (6-button on): pad 1 nothing, expected IV; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: C A S D together (6-button on): pad 1 I V VI, expected I IV V VI; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+    ERROR: Z X C A S D together (6-button on): pad 1 I II III V VI, expected I II III IV V VI; pad 2 nothing, expected nothing; six_button 1 turbotap 0 reset 0
+caught: pad2_up_down_swapped: joystick port 2: up and down swapped (10 s): RESULT: 150 checks, 2 errors: FAIL
+    ERROR: pad 2: joystick port 2 up (6-button off): pad 1 nothing, expected nothing; pad 2 down, expected up; six_button 0 turbotap 1 reset 0
+    ERROR: pad 2: joystick port 2 down (6-button off): pad 1 nothing, expected nothing; pad 2 up, expected down; six_button 0 turbotap 1 reset 0
+7 of 7 mutants caught

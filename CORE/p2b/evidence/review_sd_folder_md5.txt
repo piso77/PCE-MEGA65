@@ -1,0 +1,48 @@
+The SD folder of build main-6c06b264 (~/builds/pce/main-6c06b264/sd/pce), 2026-12-04 (after Paolo's review): md5sum of every file.
+build.sh wrote everything but games/; games/ copied from main-03714179/sd/pce/games (26 files, each compared with its source by MD5
+after the copy: 0 bad; not in git), then games/README.txt updated (the keys of the review).
+Against main-03714179/sd/pce (37 files each): every file identical except games/README.txt (the intended change).
+
+2c063b192787ac9e7528c0e2096fc034      2048 bram.sav
+a978500d783d6a1364d37e5d646d4627      3261 games/README.txt
+8565629a7da37f62126d36c905a423a3   1049088 games/big/1941 no-SGX hack hdr.pce
+31a21937e7bda97ee54fd49f2475b6d3   1048576 games/big/Bomberman 94 JP.pce
+f4922bc12ac5c46c29d18d21e34f910f   1048576 games/big/Bonk III US.pce
+3274eee61dae966e15822558940e5d4d    786432 games/big/Darius Plus JP.pce
+36678d3ec3b9eb534d9807be79587c8c    786432 games/big/Neutopia II US.pce
+39f5f51e066e2d7874efcff7d6f394ef   1048576 games/big/Parodius Da JP.pce
+42a5e13cbfab0c54d30f8ca6831f62ed    786432 games/big/Raiden JP.pce
+795321485b7d58701cd5b661d6ad636a    524288 games/bram/Bomberman 93 US.pce
+55153240fe1d0076c4f759b82f2d7e3e    262144 games/bram/Dragons Curse US.pce
+0d9135be3267876bfec7f588abeda5bb   2621440 games/sf2/SF2 Champion Edition JP.pce
+30686dba4795521174658de2492e0046   1048576 games/sgx/1941 Counter Attack.sgx
+8ce21667658ef9c025ad007f65147c6d   1048576 games/sgx/Aldynes.sgx
+fc0053c0c050353b87886b1b89349168    524288 games/sgx/Battle Ace.sgx
+6d9ff6f70608166c88fd2553d44ca17a   1048576 games/sgx/Daimakaimura.sgx
+3274eee61dae966e15822558940e5d4d    786432 games/sgx/Darius Plus SGX.sgx
+0088d1d20861490677edb147d2de60bd    262144 games/small/Alien Crush US.pce
+3c2f85fc7898de73a7c789033d22b8f5    393216 games/small/Blazing Lazers US.pce
+16fe78b1630a790bee6755e3c850a366    262144 games/small/Gradius JP.pce
+eb0789088fc70be42b2f994c1b66be21    393216 games/small/Neutopia US.pce
+9d599a43d2c69738f3562f58aeff8828    524288 games/small/Populous JP.pce
+59d23b7af39ea827eceb1d7e2cc363c0    524288 games/small/Soldier Blade US.pce
+2653457776577e14a88a1be1a4828d17    262144 games/tools/240p Test Suite 1.04.pce
+4773cb11d98d8870bc8a8b7abd042924    131072 games/tools/BRAMTool.pce
+52df76fa2e1044b5c17985fb8539bcde    262656 games/tools/Color test.pce
+4034b9933e75ae485065e3cd7ac5b51f     65536 games/tools/PadTest.pce
+d01387f520ceec7d4b1338763f4b6d96       106 pcemega65-P2B.cfg
+ac5917eb77523e66f98d931398deb884   2621440 test/sf2card.pce
+807279aa3aa5a877a2afa9b752522ce6   2621440 test/sf2card_bad.pce
+c61e9ff203d38a5c6997528d1692f791   2621952 test/sf2card_hdr.pce
+0ede6bd1f5ab06d9c10a260097838698   2621953 test/sf2card_toobig.pce
+2c063b192787ac9e7528c0e2096fc034      2048 test/test.sav
+053b9bf0879ffb2c8d15f3614ce41c59    524288 test/testcard.pce
+053b9bf0879ffb2c8d15f3614ce41c59    524288 test/testcard.sgx
+aa5e2d6f34554cba747e16c7086d5bb4    524800 test/testcard_hdr.pce
+33c0653e050f86cc5dd71dbc908b33e4      1024 test/wrong_size.sav
+
+diff of the two md5 lists (old <, new >):
+2c2
+< 63ff8e222e38c6f5d444d5a711347b17  ./games/README.txt
+---
+> a978500d783d6a1364d37e5d646d4627  ./games/README.txt

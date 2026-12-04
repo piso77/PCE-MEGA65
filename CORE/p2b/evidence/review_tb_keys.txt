@@ -1,0 +1,158 @@
+CORE/sim/run_keys.sh (2026-12-04, after Paolo's review: commit 6c06b26): tb_keys.sv, main.vhd with a stub of pce_core
+
+run -all
+6-button pad off:
+  ok: nothing held (6-button off): pad 1 nothing
+  ok: X (6-button off): pad 1 I
+  ok: X, released (6-button off): pad 1 nothing
+  ok: Z (6-button off): pad 1 II
+  ok: Z, released (6-button off): pad 1 nothing
+  ok: C (6-button off): pad 1 nothing
+  ok: C, released (6-button off): pad 1 nothing
+  ok: A (6-button off): pad 1 nothing
+  ok: A, released (6-button off): pad 1 nothing
+  ok: S (6-button off): pad 1 nothing
+  ok: S, released (6-button off): pad 1 nothing
+  ok: D (6-button off): pad 1 nothing
+  ok: D, released (6-button off): pad 1 nothing
+  ok: C A S D together (6-button off): pad 1 nothing
+  ok: C A S D together, released (6-button off): pad 1 nothing
+  ok: Z X C A S D together (6-button off): pad 1 I II
+  ok: Z X C A S D together, released (6-button off): pad 1 nothing
+  ok: Space (6-button off): pad 1 Select
+  ok: Space, released (6-button off): pad 1 nothing
+  ok: Return (6-button off): pad 1 Run
+  ok: Return, released (6-button off): pad 1 nothing
+  ok: cursor up (with the vertical cursor key) (6-button off): pad 1 up
+  ok: cursor up (with the vertical cursor key), released (6-button off): pad 1 nothing
+  ok: cursor down (6-button off): pad 1 down
+  ok: cursor down, released (6-button off): pad 1 nothing
+  ok: cursor left (with the horizontal cursor key) (6-button off): pad 1 left
+  ok: cursor left (with the horizontal cursor key), released (6-button off): pad 1 nothing
+  ok: cursor right (6-button off): pad 1 right
+  ok: cursor right, released (6-button off): pad 1 nothing
+  ok: joystick port 1 fire (6-button off): pad 1 I
+  ok: joystick port 1 fire, released (6-button off): pad 1 nothing
+  ok: joystick port 1 up (6-button off): pad 1 up
+  ok: joystick port 1 up, released (6-button off): pad 1 nothing
+  ok: joystick port 1 down (6-button off): pad 1 down
+  ok: joystick port 1 down, released (6-button off): pad 1 nothing
+  ok: joystick port 1 left (6-button off): pad 1 left
+  ok: joystick port 1 left, released (6-button off): pad 1 nothing
+  ok: joystick port 1 right (6-button off): pad 1 right
+  ok: joystick port 1 right, released (6-button off): pad 1 nothing
+  ok: C and joystick port 1 fire (6-button off): pad 1 I
+  ok: C and joystick port 1 fire, released (6-button off): pad 1 nothing
+6-button pad on:
+  ok: nothing held (6-button on): pad 1 nothing
+  ok: X (6-button on): pad 1 II
+  ok: X, released (6-button on): pad 1 nothing
+  ok: Z (6-button on): pad 1 III
+  ok: Z, released (6-button on): pad 1 nothing
+  ok: C (6-button on): pad 1 I
+  ok: C, released (6-button on): pad 1 nothing
+  ok: A (6-button on): pad 1 IV
+  ok: A, released (6-button on): pad 1 nothing
+  ok: S (6-button on): pad 1 V
+  ok: S, released (6-button on): pad 1 nothing
+  ok: D (6-button on): pad 1 VI
+  ok: D, released (6-button on): pad 1 nothing
+  ok: C A S D together (6-button on): pad 1 I IV V VI
+  ok: C A S D together, released (6-button on): pad 1 nothing
+  ok: Z X C A S D together (6-button on): pad 1 I II III IV V VI
+  ok: Z X C A S D together, released (6-button on): pad 1 nothing
+  ok: Space (6-button on): pad 1 Select
+  ok: Space, released (6-button on): pad 1 nothing
+  ok: Return (6-button on): pad 1 Run
+  ok: Return, released (6-button on): pad 1 nothing
+  ok: cursor up (with the vertical cursor key) (6-button on): pad 1 up
+  ok: cursor up (with the vertical cursor key), released (6-button on): pad 1 nothing
+  ok: cursor down (6-button on): pad 1 down
+  ok: cursor down, released (6-button on): pad 1 nothing
+  ok: cursor left (with the horizontal cursor key) (6-button on): pad 1 left
+  ok: cursor left (with the horizontal cursor key), released (6-button on): pad 1 nothing
+  ok: cursor right (6-button on): pad 1 right
+  ok: cursor right, released (6-button on): pad 1 nothing
+  ok: joystick port 1 fire (6-button on): pad 1 I
+  ok: joystick port 1 fire, released (6-button on): pad 1 nothing
+  ok: joystick port 1 up (6-button on): pad 1 up
+  ok: joystick port 1 up, released (6-button on): pad 1 nothing
+  ok: joystick port 1 down (6-button on): pad 1 down
+  ok: joystick port 1 down, released (6-button on): pad 1 nothing
+  ok: joystick port 1 left (6-button on): pad 1 left
+  ok: joystick port 1 left, released (6-button on): pad 1 nothing
+  ok: joystick port 1 right (6-button on): pad 1 right
+  ok: joystick port 1 right, released (6-button on): pad 1 nothing
+  ok: C and joystick port 1 fire (6-button on): pad 1 I
+  ok: C and joystick port 1 fire, released (6-button on): pad 1 nothing
+  ok: pad 2: joystick port 2, all five, and X Z on pad 1 (6-button off): pad 1 I II, pad 2 right left down up I
+  ok: pad 2: joystick port 2 fire (6-button off): pad 1 nothing, pad 2 I
+  ok: pad 2: joystick port 2 up (6-button off): pad 1 nothing, pad 2 up
+  ok: pad 2: joystick port 2 down (6-button off): pad 1 nothing, pad 2 down
+  ok: pad 2: joystick port 2 left (6-button off): pad 1 nothing, pad 2 left
+  ok: pad 2: joystick port 2 right (6-button off): pad 1 nothing, pad 2 right
+  ok: pad 2: released (6-button off): pad 1 nothing
+T: the option switched while keys are held:
+  ok: T1: X held (6-button off): pad 1 I
+  ok: T1: X held, option on, at once (6-button on): pad 1 II
+  ok: T1: X held, option on (6-button on): pad 1 II
+  ok: T1: X held, option off, at once (6-button off): pad 1 I
+  ok: T1: X held, option off (6-button off): pad 1 I
+  ok: T1: X held, option on, at once (6-button on): pad 1 II
+  ok: T1: X held, option on (6-button on): pad 1 II
+  ok: T1: X released (6-button on): pad 1 nothing
+  ok: T1: then option off, at once (6-button off): pad 1 nothing
+  ok: T1: then option off (6-button off): pad 1 nothing
+  ok: T2: C held (6-button off): pad 1 nothing
+  ok: T2: C held, option on, at once (6-button on): pad 1 I
+  ok: T2: C held, option on (6-button on): pad 1 I
+  ok: T2: C held, option off, at once (6-button off): pad 1 nothing
+  ok: T2: C held, option off (6-button off): pad 1 nothing
+  ok: T2: C held, option on, at once (6-button on): pad 1 I
+  ok: T2: C held, option on (6-button on): pad 1 I
+  ok: T2: C held, option off, at once (6-button off): pad 1 nothing
+  ok: T2: C held, option off (6-button off): pad 1 nothing
+  ok: T2: C released (6-button off): pad 1 nothing
+  ok: T2: then option on, at once (6-button on): pad 1 nothing
+  ok: T2: then option on (6-button on): pad 1 nothing
+  ok: T3: Z held (6-button on): pad 1 III
+  ok: T3: Z held, option off, at once (6-button off): pad 1 II
+  ok: T3: Z held, option off (6-button off): pad 1 II
+  ok: T3: Z held, option on, at once (6-button on): pad 1 III
+  ok: T3: Z held, option on (6-button on): pad 1 III
+  ok: T3: Z released (6-button on): pad 1 nothing
+  ok: T3: then option off, at once (6-button off): pad 1 nothing
+  ok: T3: then option off (6-button off): pad 1 nothing
+  ok: T4: A S D held (6-button off): pad 1 nothing
+  ok: T4: A S D held, option on, at once (6-button on): pad 1 IV V VI
+  ok: T4: A S D held, option on (6-button on): pad 1 IV V VI
+  ok: T4: A S D held, option off, at once (6-button off): pad 1 nothing
+  ok: T4: A S D held, option off (6-button off): pad 1 nothing
+  ok: T4: A S D held, option on, at once (6-button on): pad 1 IV V VI
+  ok: T4: A S D held, option on (6-button on): pad 1 IV V VI
+  ok: T4: A S D released (6-button on): pad 1 nothing
+  ok: T4: then option off, at once (6-button off): pad 1 nothing
+  ok: T4: then option off (6-button off): pad 1 nothing
+  ok: T5: X and C held (6-button off): pad 1 I
+  ok: T5: X and C held, option on, at once (6-button on): pad 1 I II
+  ok: T5: X and C held, option on (6-button on): pad 1 I II
+  ok: T5: C released (6-button on): pad 1 II
+  ok: T5: X held, option off, at once (6-button off): pad 1 I
+  ok: T5: X held, option off (6-button off): pad 1 I
+  ok: T5: X released (6-button off): pad 1 nothing
+  ok: T5: then option on, at once (6-button on): pad 1 nothing
+  ok: T5: then option on (6-button on): pad 1 nothing
+  ok: T6: joystick fire held (6-button on): pad 1 I
+  ok: T6: joystick fire held, option off, at once (6-button off): pad 1 I
+  ok: T6: joystick fire held, option off (6-button off): pad 1 I
+  ok: T6: joystick fire held, option on, at once (6-button on): pad 1 I
+  ok: T6: joystick fire held, option on (6-button on): pad 1 I
+  ok: T6: joystick fire released (6-button on): pad 1 nothing
+  ok: T7: C and Z held (6-button on): pad 1 I III
+  ok: T7: C and Z held, option off, at once (6-button off): pad 1 II
+  ok: T7: C and Z held, option off (6-button off): pad 1 II
+  ok: T7: released with the option off (6-button off): pad 1 nothing
+  ok: T7: then option on, at once (6-button on): pad 1 nothing
+  ok: T7: then option on (6-button on): pad 1 nothing
+RESULT: 150 checks, 0 errors: PASS
+$finish called at time : 727861840 ps : File "/home/flag/mega65_stuff/PCE-MEGA65/CORE/sim/tb_keys.sv" Line 377

@@ -1,0 +1,31 @@
+./mutate_full.sh '^<name>$' for each mutant of main_mutants.sh marked "full" (2026-12-04, after Paolo's review: the VHDL of 6c06b26, the final tb_core.sv; the 7 runs at once with the control and 9 core-alone runs)
+caught: six_ignored: the keys ignore the option: X = I, Z = II, C = III in both modes (the keys of P2B) (4210 s): RESULT: 64 checks, 4 errors: FAIL
+    ERROR: K2: option on, C = I: 2 bytes of the backup RAM file wrong: 7e6: 00, expected 10; 7e7: 01, expected 00;
+    ERROR: K3: option on, X = II: 2 bytes of the backup RAM file wrong: 7e6: 10, expected 30; 7e7: 01, expected 00;
+    ERROR: K6: option on, Z held: III: 2 bytes of the backup RAM file wrong: 7e6: 30, expected 10; 7e7: 00, expected 01;
+caught: six_i_ii_swapped: with the option on, I and II swapped: X = I, C = II (4205 s): RESULT: 64 checks, 1 errors: FAIL
+    ERROR: K2: option on, C = I: 1 bytes of the backup RAM file wrong: 7e6: 20, expected 10;
+caught: six_iii_on_c: III left on C: with the option on C gives I and III, Z nothing (4129 s): RESULT: 64 checks, 4 errors: FAIL
+    ERROR: K2: option on, C = I: 1 bytes of the backup RAM file wrong: 7e7: 01, expected 00;
+    ERROR: K3: option on, X = II: 1 bytes of the backup RAM file wrong: 7e7: 01, expected 00;
+    ERROR: K6: option on, Z held: III: 1 bytes of the backup RAM file wrong: 7e7: 00, expected 01;
+caught: six_latched: I of the key C in a register that follows C only while the option is on: C held while the option goes off leaves I pressed (4168 s): RESULT: 64 checks, 7 errors: FAIL
+    ERROR: F2: Turbo Tap, pad 2 up: log byte 2 00, expected 01
+    ERROR: F2: Turbo Tap, pad 2 right: log byte 2 00, expected 03
+    ERROR: F2: Turbo Tap, pad 2 down: log byte 2 00, expected 07
+caught: keys_a_as_z: the key A acts as Z (III with the option on), IV has no key (4214 s): RESULT: 64 checks, 5 errors: FAIL
+    ERROR: E2: 6-button pad, IV (key A): 1 bytes of the backup RAM file wrong: 7e7: 01, expected 03;
+    ERROR: E2: 6-button pad, V (key S): 1 bytes of the backup RAM file wrong: 7e7: 05, expected 07;
+    ERROR: E2: 6-button pad, VI (key D): 1 bytes of the backup RAM file wrong: 7e7: 0d, expected 0f;
+caught: no_bram_hold: the PC Engine runs on while a backup RAM file loads (4127 s): RESULT: 64 checks, 5 errors: FAIL
+    ERROR: R: file B after the new start of the card: 12 bytes of the backup RAM file wrong: 7e0: 00, expected 4d; 7e1: 00, expected 36; 7e2: 00, expected 35; 7e3: 00, expected 50;
+    ERROR: R: PAD (the card started again) at BG (196,124): green, expected yellow
+    ERROR: K5: option off, X = I: 12 bytes of the backup RAM file wrong: 7e0: 00, expected 4d; 7e1: 00, expected 36; 7e2: 00, expected 35; 7e3: 00, expected 50;
+caught: pad2_up_down_swapped: joystick port 2: up and down swapped (4263 s): RESULT: 64 checks, 2 errors: FAIL
+    ERROR: F2: Turbo Tap, pad 2 up: log byte 2 04, expected 01
+    ERROR: F2: Turbo Tap, pad 2 right: log byte 2 06, expected 03
+7 of 7 mutants caught
+
+The first run (E3 of the FULLPATH bench in its first order: the option went on again after C was released with the option off, which cleared the latch before F2):
+NOT CAUGHT: six_latched: I of the key C in a register that follows C only while the option is on: C held while the option goes off leaves I pressed (3101 s): RESULT: 64 checks, 0 errors: PASS
+(the other 6 were caught in that run too: six_ignored 4, six_i_ii_swapped 1, six_iii_on_c 4, keys_a_as_z 5, no_bram_hold 5, pad2_up_down_swapped 2 errors)

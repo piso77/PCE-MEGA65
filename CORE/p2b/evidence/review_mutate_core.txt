@@ -1,0 +1,37 @@
+./mutate_core.sh, the controls and the pad mutants on the final tb_core.sv (2026-12-04, after Paolo's review; the controls one after the other in work_m_plain, each mutant in its own work directory, all at once with the 8 FULLPATH runs)
+control ok: control_512k: no fault (must PASS with the same options) (632 s): RESULT: 28 checks, 0 errors: PASS
+control ok: control_hdr: no fault, the card with a header (must PASS) (732 s): RESULT: 28 checks, 0 errors: PASS
+control ok: control_sf2: P2B: no fault, the 2.5 MB card (must PASS; the control of the SF2 mutants) (1106 s): RESULT: 29 checks, 0 errors: PASS
+    record in the backup RAM: "M65SF2", 319 banks checked, 0 bad, first bad -1, ROM 1, SF2 1, fails 0, end a5
+control ok: control_full: P2B: no fault, the whole bench (must PASS) (932 s): RESULT: 50 checks, 0 errors: PASS
+caught: six_half_kept: review 2026-12-04: the second half of the 6-button pad 1 kept when the option goes off (upstream: until a reset) (2444 s): RESULT: 50 checks, 1 errors: FAIL
+    ERROR: E3: the option off in the second half of the 6-button pad (after 14537 clk_sys), III held: the half is 1 afterwards (expected 0)
+caught: six_no_toggle: P2B: a 6-button pad never shows its second half (2508 s): RESULT: 50 checks, 7 errors: FAIL
+    ERROR: E2: 6-button pad, III: log byte 1 00, expected 01
+    ERROR: E2: 6-button pad, IV: log byte 1 00, expected 03
+    ERROR: E2: 6-button pad, V: log byte 1 00, expected 07
+caught: six_iii_iv_swapped: P2B: III and IV of pad 1 swapped (2493 s): RESULT: 50 checks, 1 errors: FAIL
+    ERROR: E2: 6-button pad, III: log byte 1 02, expected 01
+caught: six_no_id: P2B: the second half of the 6-button pad 1 without its ID (all four directions low) (2479 s): RESULT: 50 checks, 9 errors: FAIL
+    ERROR: E2: 6-button pad, III: log byte 1 00, expected 01
+    ERROR: E2: 6-button pad, IV: log byte 1 00, expected 03
+    ERROR: E2: 6-button pad, V: log byte 1 00, expected 07
+caught: tap_no_step: P2B: the Turbo Tap never goes to the next pad (2466 s): RESULT: 50 checks, 7 errors: FAIL
+    ERROR: F2: Turbo Tap, pad 2 up: log byte 2 00, expected 01
+    ERROR: F2: Turbo Tap, pad 2 right: log byte 2 00, expected 03
+    ERROR: F2: Turbo Tap, pad 2 down: log byte 2 00, expected 07
+caught: tap_always: P2B: a Turbo Tap also with the option off (2454 s): RESULT: 50 checks, 5 errors: FAIL
+    ERROR: F1: no Turbo Tap, pad 2 up, left, I pressed: not read: log byte 2 19, expected 00
+    ERROR: F2: Turbo Tap, pad 2 up: log byte 2 19, expected 01
+    ERROR: F2: Turbo Tap, pad 2 right: log byte 2 1b, expected 03
+caught: tap_both_edges: P2B: the Turbo Tap steps on both edges of SEL (2455 s): RESULT: 50 checks, 7 errors: FAIL
+    ERROR: F2: Turbo Tap, pad 2 up: log byte 2 00, expected 01
+    ERROR: F2: Turbo Tap, pad 2 right: log byte 2 00, expected 03
+    ERROR: F2: Turbo Tap, pad 2 down: log byte 2 00, expected 07
+caught: pad2_is_pad1: P2B: the Turbo Tap shows pad 1 as pad 2 (2486 s): RESULT: 50 checks, 7 errors: FAIL
+    ERROR: F2: Turbo Tap, pad 2 up: log byte 2 00, expected 01
+    ERROR: F2: Turbo Tap, pad 2 right: log byte 2 00, expected 03
+    ERROR: F2: Turbo Tap, pad 2 down: log byte 2 00, expected 07
+8 of 8 mutants caught, 4 of 4 controls PASS
+
+Earlier runs of six_half_kept: with its first pattern (Verilog's "|" in it, the field separator of the list) mutate_core.sh checked an unchanged core with the wrong card path (no result); with the pattern fixed and F still run with the option off (a version of the bench before the final one) it was caught with 8 errors (E3 and F2).

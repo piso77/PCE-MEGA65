@@ -4,6 +4,8 @@ Plan: port-studies/pcengine/NOTES.md section 7, the P2 row ("backup RAM + MB128 
 menu (6-button, Turbo Tap ...)"): what P2 left out. Done on 2026-12-04 by an agent while Paolo
 was away, after P2 (`main-583e116a`) had passed every hardware test; every decision that is
 Paolo's took the recommended option and is listed below. R6 only. Nothing pushed anywhere.
+Paolo reviewed the decisions on 2026-12-04 ("Paolo's review" below): one change, the keys of
+the 6-button pad, in build `main-6c06b264`.
 
 ## State
 
@@ -11,6 +13,12 @@ Paolo's took the recommended option and is listed below. R6 only. Nothing pushed
   block RAM, see "The first build" below); these notes, the evidence and sim/mutate_full.sh in
   the commit after them. Build `main-03714179` (see "Vivado"). The fork
   CORE/TurboGrafx16_MiSTer is not changed (still 350e87d).
+- **After Paolo's review:** commit 6c06b26 (the keys of the Avenue Pad 6, the benches of the
+  keys); the notes, the evidence and three changes of the benches (the FULLPATH E3 reordered,
+  core alone F again with the 6-button pad on, the pattern of the mutant six_half_kept) in the
+  commit after it. Build `main-6c06b264` (from 6c06b26; the changes after it touch only
+  CORE/sim and these notes): the one to test on the board, the hardware test list below is for
+  it.
 - **The first build** (`main-fc99d91c`) was stopped after its synthesis: the 2 KB backup RAM of
   pce_bram_sd.vhd had become 16,384 flip-flops (Synth 8-4767, "No valid clock found for write
   to RAM"). It was written as one process with two clocks and no clock enables: xsim runs it
@@ -57,10 +65,12 @@ Paolo's took the recommended option and is listed below. R6 only. Nothing pushed
 - **Controls (rtl/pce_core.sv, main.vhd):** the input logic of TurboGrafx16.sv: the 6-button
   pad (Avenue Pad 6: every CLR switches between the two halves; the second half reads 0000 on
   SEL 1, how a game finds the pad, and III, IV, V, VI on SEL 0) and the Turbo Tap (CLR: pad 1,
-  every rising edge of SEL with CLR low: the next pad; pads 3-5 are empty). Keys: C A S D =
-  III, IV, V, VI (Z X C is the bottom row of the Avenue Pad 6: II, I, III; A S D the top row:
-  IV, V, VI). Pad 2 is joystick port 2 (fire = I), read only through the Turbo Tap. "Flip
-  joystick ports" swaps the two joysticks as before (the framework).
+  every rising edge of SEL with CLR low: the next pad; pads 3-5 are empty). Keys since
+  Paolo's review: "6-button pad" off X = I, Z = II, C A S D nothing; on, the keys of the real
+  Avenue Pad 6: bottom row Z X C = III II I, top row A S D = IV V VI (before 6c06b26: C A S D =
+  III-VI in both modes, X = I and Z = II always). The joystick fire is I in both modes. Pad 2
+  is joystick port 2 (fire = I), read only through the Turbo Tap. "Flip joystick ports" swaps
+  the two joysticks as before (the framework).
 - **CORE/sd/make_bram_sav.py** writes the formatted 2048-byte file; ~/builds/pce/build.sh now
   puts `sd/pce/bram.sav`, `sd/pce/test/test.sav` and `sd/pce/test/wrong_size.sav` (1024 bytes)
   on the SD folder (the Shell cannot create files).
@@ -89,7 +99,9 @@ Paolo's took the recommended option and is listed below. R6 only. Nothing pushed
 ## Evidence
 
 All xsim runs with nice and `ulimit -v 8000000`; evidence in CORE/p2b/evidence (logs as .txt,
-screens as .png).
+screens as .png). The subsections up to "Shell" are P2B as built in `main-03714179` (the keys
+of P2B: C A S D = III-VI); the runs of Paolo's review are in "After Paolo's review" at the end
+of this section (files review_*).
 
 ### pce_bram_sd alone (tb_bram_sd.sv, run_bram_sd.sh, mutate_bram_sd.sh)
 
@@ -204,6 +216,62 @@ of xsim each; the control is the FULLPATH run above): **3 of 3 caught** (mutate_
 - `m2m-rom/tests/pce_menu_check.py`: PASS (the menu lines and C_MENU_* of mega65.vhd, the
   three help pages fit). pce_menu_check.txt.
 
+### After Paolo's review (2026-12-04): the keys
+
+The benches of commit 6c06b26 with the changes of the commit after it (the FULLPATH E3
+reordered; core alone, F again with the 6-button pad on, as in P2B; the pattern of
+six_half_kept; see below). Every run below on that final state of CORE/sim and the VHDL of
+6c06b26, nice and `ulimit -v 8000000`, up to 18 runs at once (so the xsim times are long).
+
+| Run | Result | Evidence |
+|---|---|---|
+| tb_keys.sv (new; run_keys.sh: main.vhd with a stub of pce_core, which hands joy_0, joy_1 and the options to the bench) | **150 checks PASS** in 4 s of xsim. Option off and on: every key alone (X, Z, C, A, S, D, Space, Return, the four cursor keys), C A S D together, all six together, joystick port 1 (fire, the four directions, fire with C), pad 2 (joystick port 2 with the Turbo Tap on: all five inputs, then each alone). T1-T7: the option switched while X / C / Z / A S D / X and C / the joystick fire are held, and keys released while the option is off before it goes on. Each check compares all 12 buttons of both pads and six_button, turbotap, reset: at once after a switch and after the keyboard scan | review_tb_keys.txt |
+| FULLPATH (tb_core.sv: main.vhd, the real pce_core, the test HuCard, the Shell model) | **64 checks PASS** (4280 s of xsim; P2B: 57). K1 option off, C A S D held: nothing (log 00 00); K2-K4 option on: C = I (log 10), X = II (30), Z = III (30 01); B with III from K4; E2 A, S, D = IV, V, VI (log 03, 07, 0F); E3 the option switched while X, Z and C are held, C released with the option off, then F2 (option off): pad 2 is counted, so pad 1 is idle (nothing stuck); after the new start of R: K5 option off, X = I (log 10), K6 Z held: III with the option on (10 01), II after it goes off with Z still held (30 01). Each K and E2 check compares all 2048 bytes of the file. Shell model: 2 loads, 18 saves, 18 writes into the file, 0 bad requests | review_core_full_path.txt, review_core_full_path_EF.png |
+| core alone (control_full of mutate_core.sh) | **50 checks PASS** (932 s; P2B: 49): as before plus E3 (new): the option goes off while pad 1 shows its second half (white box: high_buttons) and III is held: pad 1 is back in its first half; then the option on again, F1 and F2 as in P2B | review_core_testcard.txt |
+| core alone, the other controls (check A) | control_512k **PASS (28 checks)**, control_hdr **PASS (28 checks)**, control_sf2 **PASS (29 checks)** | review_mutate_core.txt |
+
+**Mutants:** tb_keys.sv (mutate_keys.sh, 11 s each): **7 of 7 caught**, the control passes.
+The FULLPATH bench (mutate_full.sh, now on main_mutants.sh; keys_a_as_z replaces
+keys_c_a_swapped of P2B, whose keys are gone): **7 of 7 caught**. The whole core
+alone (mutate_core.sh): the new six_half_kept and the 7 pad mutants of P2B on the changed
+bench: **8 of 8 caught**. Errors per mutant (of 150 / 64 / 50 checks; - = not run
+there):
+
+| Mutant | What is wrong | tb_keys | FULLPATH | core alone |
+|---|---|---:|---:|---:|
+| six_ignored | the keys ignore the option: X = I, Z = II, C = III in both modes (the keys of P2B) | 20 | 4 | - |
+| six_i_ii_swapped | with the option on, I and II swapped: X = I, C = II | 14 | 1 | - |
+| six_iii_on_c | III left on C: with the option on C gives I and III, Z nothing | 13 | 4 | - |
+| six_latched | I of the key C in a register that follows C only while the option is on: C held while the option goes off leaves I pressed | 8 | 7 | - |
+| fire_lost_six | the joystick fire of port 1 lost with the option on (it must stay I in both modes) | 4 | - | - |
+| keys_a_as_z | the key A acts as Z (III with the option on), IV has no key | 7 | 5 | - |
+| no_bram_hold | the PC Engine runs on while a backup RAM file loads | - | 5 | - |
+| pad2_up_down_swapped | joystick port 2: up and down swapped | 2 | 2 | - |
+| six_half_kept (pce_core.sv, new) | the second half of the 6-button pad 1 kept when the option goes off (upstream: until a reset) | - | - | 1 |
+| six_no_toggle (P2B) | a 6-button pad never shows its second half | - | - | 7 |
+| six_iii_iv_swapped (P2B) | III and IV of pad 1 swapped | - | - | 1 |
+| six_no_id (P2B) | the second half of the 6-button pad 1 without its ID (all four directions low) | - | - | 9 |
+| tap_no_step (P2B) | the Turbo Tap never goes to the next pad | - | - | 7 |
+| tap_always (P2B) | a Turbo Tap also with the option off | - | - | 5 |
+| tap_both_edges (P2B) | the Turbo Tap steps on both edges of SEL | - | - | 7 |
+| pad2_is_pad1 (P2B) | the Turbo Tap shows pad 1 as pad 2 | - | - | 7 |
+
+- **The first FULLPATH E3 missed six_latched** (64 checks PASS: NOT CAUGHT, 3101 s): it let
+  the option go on again after C had been released with the option off, which cleared the
+  latch before F2. E3 now holds C last and releases it with the option off; the control and all
+  7 mutants ran again with it (the table). tb_keys.sv caught the mutant from the start (T2).
+- six_half_kept (`~six_button` taken out of the clear of high_buttons in pce_core.sv: the
+  upstream behaviour, P2B decision 10) is caught by E3's white-box check (1 error: F runs with
+  the option on again, which takes pad 1 out of the stuck half). Its first pattern held
+  Verilog's `|`, which mutate_core.sh takes as its field separator: that run checked an
+  unchanged core with the wrong card (no result); the pattern is now `~six_button)` ->
+  `1'b0)`.
+- fire_lost_six runs only in tb_keys.sv (the full path presses the joystick fire of pad 1 with
+  the option off only), no_bram_hold only on the full path (tb_keys.sv loads no backup RAM
+  file).
+- The pad mutants of P2B are caught as before, with the same errors; six_no_toggle has one more
+  (E3: the second half never comes).
+
 ## Performance
 
 ### QNICE (instruction counts in the QNICE emulator, time at 13 MIPS: QNICE doc/MIPS.md)
@@ -269,6 +337,38 @@ build-0371417.log):
   8-2914. Methodology DRC as in P2 except one more SYNTH-6 (a block RAM without output
   register: the backup RAM).
 
+### After Paolo's review: Vivado (R6 build `main-6c06b264` against `main-03714179`)
+
+From the reports of both builds (impl_1 mega65_r6_utilization_placed.rpt and
+mega65_r6_timing_summary_routed.rpt; first pass, no re-roll; ~/builds/pce/build-6c06b26.log).
+The Shell ROM did not change: make_rom.sh builds the same m2m-rom.rom and m2m-strings.rom (MD5
+identical; 19,276 of 28,672 words, strings 8,175 of 16,384), the help text is in config.vhd.
+
+| | P2B `main-03714179` | review `main-6c06b264` | change |
+|---|---:|---:|---:|
+| Slice LUTs | 28,948 | 28,940 | -8 |
+| Slice registers | 24,760 | 24,760 | 0 |
+| Block RAM tiles | 150 (136 RAMB36 + 28 RAMB18) | 150 (136 + 28) | 0 |
+| DSPs | 67 | 67 | 0 |
+| WNS / TNS, whole design | +0.386 / 0.000 ns | +0.428 / 0.000 ns | +0.042 |
+| WHS / THS, whole design | +0.032 / 0.000 ns | +0.036 / 0.000 ns | +0.004 |
+| main_clk (the PC Engine) WNS / WHS | +5.810 / +0.032 | +3.140 / +0.058 | |
+| qnice_clk WNS / WHS | +0.682 / +0.036 | +0.714 / +0.036 | |
+| sdram_clk / hdmi_clk / hr_clk (WNS) | +4.477 / +1.848 / +1.821 | +5.314 / +2.426 / +1.781 | |
+
+- The keys are 6 registers as before (key_z ... key_d instead of key_i ... key_vi) and a few
+  LUTs of multiplexers; the help text is a ROM that config.vhd synthesizes. Together: LUTs -8,
+  F7 / F8 muxes 1,833 / 602 -> 1,824 / 589; slices 12,088 -> 12,201 (placement).
+- The worst setup path is still the HyperRAM's hr_rwds -> hr_clk (+0.428 ns), the worst hold
+  path is now in qnice_clk (+0.036; before main_clk, +0.032). TNS and THS 0. main_clk lost
+  2.67 ns on a path that has nothing to do with the keys: the clock enable of the VCE
+  (CLKEN_FF, fanout 2,750) to a sprite register of VDC1, 19.5 ns of route, one LUT. The same
+  net was the worst main_clk path of P2 (+4.445 ns, 18.0 ns of route); in `main-03714179` it was
+  not among the worst (the PSG filter's DSP chain was, +5.810). Placement, not the change.
+- Synthesis log: the same warnings as `main-03714179` (diffed without file positions: 10 Synth
+  8-3848, 4 Synth 8-7071, 3 critical warnings), the black box report empty, no Synth 8-4767 or
+  8-2914. Methodology DRC identical (the same checks and counts).
+
 ## Decisions to review (the recommended option was taken)
 
 1. **One backup RAM file for all HuCards** (`/pce/bram.sav`), not one per game as on MiSTer:
@@ -295,7 +395,7 @@ build-0371417.log):
    later step if wanted (with the CD unit).
 8. **Keys C A S D for III-VI**: C next to Z (II) and X (I) in the bottom row, A S D above it
    as the top row IV V VI of the Avenue Pad 6 (whose bottom row reads III II I from the left;
-   Z and X keep their meaning of P1).
+   Z and X keep their meaning of P1). **Changed in Paolo's review** (below).
 9. **Pad 2 only through the Turbo Tap**, as on the real console with its single pad port; pads
    3-5 of the Turbo Tap are empty (two joystick ports). Pad 2 has one button (fire = I): the
    framework reads no second fire button from the POT lines, so that option was skipped.
@@ -312,6 +412,33 @@ build-0371417.log):
     pce_bram_sd_ram), not an init file for the framework's tdp_ram (ROM_PRELOAD): no file path
     that must resolve both in the Vivado run directory and in the work directories of the
     benches. The price: a copy of the tdp_ram template (30 lines) in pce_bram_sd.vhd.
+
+## Paolo's review (2026-12-04)
+
+Paolo went through the decisions above on 2026-12-04:
+
+- **Decisions 1 and 3** (one shared `/pce/bram.sav`, automatic saves): kept.
+- **Decision 8** (keys): changed. With "6-button pad" off nothing changes: X = I, Z = II (the
+  real 2-button pad reads II I from the left), C A S D do nothing. With the option on the keys
+  follow the real Avenue Pad 6: bottom row Z X C = III II I, top row A S D = IV V VI, so X
+  becomes II and C becomes I (a 2-button game then uses X and C for II and I). The joystick
+  fire stays I in both modes; Space, Return and the cursor keys do not change. A key held while
+  the option is switched moves to its new button at once and leaves nothing pressed. Commit
+  6c06b26, build `main-6c06b264` (the evidence and the Vivado numbers: "After Paolo's review"
+  in Evidence and in Performance above). The menu did not change: CORE_VERSION stays "P2B",
+  the settings file /pce/pcemega65-P2B.cfg stays valid.
+- **Joystick button II on the paddle pins** (decision 9 / the open issue of P1): postponed.
+  Nothing Paolo owns sends a second button the MEGA65 can read. His Retro Frog USB4AMI sends one
+  button in its C64 mode, the mode to use on the MEGA65. In its Amiga mode, Blue only grounds
+  pin 9, and the board has no pull-up there. Also in Amiga mode, the framework's paddle drain
+  (pins 5 and 9 low for 256 us of every 514 us) starts the adapter's CD32 handshake each time,
+  and it lets go of fire meanwhile. CD32 pads (real or emulated) cannot be read on the MEGA65:
+  the shift handshake needs pin 5 held low while pin 9 carries the data, and the board's single
+  paddle_drain pulls pins 5 and 9 of both ports low only together.
+- **After P2B passes on the board**, the plan is: the faster loader (the C16 core's LI_COPY
+  sector copy; SF2 about 27 s down to about 5 s), the MB128, and a CD-ROM2 go/no-go study. An
+  R3 build is not on the plan.
+- The remaining P1 / P2 / P2B decisions were not raised and stand as taken.
 
 ## What is not verified
 
@@ -338,8 +465,11 @@ build-0371417.log):
   file is written in place, sector by sector: a power cut in the middle of the 23 ms of flush
   can leave a mix of old and new sectors).
 - R3 / R4 / R5: not built.
+- The keys of Paolo's review (6c06b26) are checked in xsim only (tb_keys.sv and the FULLPATH
+  bench). Which attack of SF2 Champion Edition sits on which button of the real pad was not
+  checked here (hardware test 10).
 
-## Hardware test list (P2B, build main-03714179)
+## Hardware test list (P2B, build main-6c06b264)
 
 Setup (the SD card in before loading the core). The new `sd/pce` holds the settings file
 pcemega65-P2B.cfg (106 bytes of FFh), **bram.sav** (the backup RAM file for the games, 2048
@@ -351,8 +481,8 @@ overwrites bram.sav on the card: once it holds saves you want to keep, copy the 
 it.
 
 ```
-rm -rf /tmp/pce && scp -r 'nasone:builds/pce/main-03714179/sd/pce' /tmp/ && mkdir -p /media/flag/MEGA65FDISK/pce && cp -r /tmp/pce/* /media/flag/MEGA65FDISK/pce/
-scp 'nasone:builds/pce/main-03714179/pce-main-03714179-r6.bit' /tmp/ && m65 -q /tmp/pce-main-03714179-r6.bit
+rm -rf /tmp/pce && scp -r 'nasone:builds/pce/main-6c06b264/sd/pce' /tmp/ && mkdir -p /media/flag/MEGA65FDISK/pce && cp -r /tmp/pce/* /media/flag/MEGA65FDISK/pce/
+scp 'nasone:builds/pce/main-6c06b264/pce-main-6c06b264-r6.bit' /tmp/ && m65 -q /tmp/pce-main-6c06b264-r6.bit
 ```
 
 1. **Start:** the welcome screen says "PC Engine for MEGA65 P2B". At the start the drive LED is
@@ -365,10 +495,12 @@ scp 'nasone:builds/pce/main-03714179/pce-main-03714179-r6.bit' /tmp/ && m65 -q /
    the 440 Hz tone) plus **BACKUP RAM green, BOOT COUNT 0001 yellow** (a new record), 6-BUTTON
    and TURBO TAP yellow. The drive LED turns yellow and goes off about 2.5 s later: the start
    was saved into test.sav.
-3. **Pad 1 and the 6-button pad:** cursor keys, X, Z, Space, Return: PAD green. With "6-button
-   pad" off, press C, A, S, D: 6-BUTTON stays yellow. Switch "6-button pad" on, press C, A, S,
-   D again: **6-BUTTON green**. (The LED goes yellow and off after each new input: the card
-   logs what it saw into the backup RAM.)
+3. **Pad 1 and the 6-button pad, both modes:** with "6-button pad" off press C, A, S, D:
+   6-BUTTON stays yellow (the keys do nothing). Switch "6-button pad" on: the keys follow the
+   real Avenue Pad 6 (bottom row Z X C = III II I, top row A S D = IV V VI). Press Z, A, S, D:
+   **6-BUTTON green** (III, IV, V, VI). Then the cursor keys, Space, Return and X: PAD stays
+   yellow (X is II now, I is still missing); then C: **PAD green** (C = I). (The LED goes
+   yellow and off after each new input: the card logs what it saw into the backup RAM.)
 4. **Turbo Tap:** a joystick in port 2. With "Turbo Tap" off move it up, right, down, left and
    press fire: TURBO TAP stays yellow. Switch "Turbo Tap" on and repeat (without touching pad
    1): **TURBO TAP green**. Then "Flip joystick ports" on: the joystick in port 1 is pad 2 now
@@ -395,9 +527,12 @@ scp 'nasone:builds/pce/main-03714179/pce-main-03714179-r6.bit' /tmp/ && m65 -q /
    (games/big), battle mode with two players: player 1 on the keys or joystick 1, player 2 on
    joystick 2. With "Turbo Tap" off the game sees one pad only.
 10. **6-button pad in a game:** "6-button pad" on, SF2 Champion Edition JP (games/sf2): the six
-    attacks on X Z C (I, II, III) and A S D (IV, V, VI). With the option off the game is in its
-    2-button mode (Select switches punches and kicks). Also a few 2-button games with the
-    option on (most games read only the first half of the pad; if one misbehaves, it is the
+    attacks on both key rows in the real pad's order, top row A S D = IV V VI, bottom row
+    Z X C = III II I (expected with the game's own button setup: A S D the punches and Z X C the
+    kicks, light to strong from the left, as the arcade; not checked here: please note what each
+    key does). With the option off the game is in its 2-button mode (X = I, Z = II; Select
+    switches punches and kicks). Also a few 2-button games with the option on: they take II on
+    X and I on C (most games read only the first half of the pad; if one misbehaves, it is the
     option, as on a real Avenue Pad 6 switched to 6 buttons).
 11. **No regression:** a few HuCards of P2 (SF2, a SuperGrafx game, Populous) load and run as
     before, with the 6-button pad and the Turbo Tap off.
@@ -418,3 +553,8 @@ the 240p Test Suite and BRAMTool have both; no image had the plain unlock sequen
   players with a Turbo Tap).
 - Already there: Neutopia US, Neutopia II US (backup RAM), Bomberman 94 JP (Turbo Tap), SF2
   Champion Edition JP (6-button pad).
+
+For `main-6c06b264` (after Paolo's review) the same games/ was copied from
+`main-03714179/sd/pce/games/` (26 files, each compared with its source by MD5 after the copy:
+0 bad); games/README.txt then got the keys of the review. Both SD folders hold 37 files with
+the same MD5 except games/README.txt (review_sd_folder_md5.txt).

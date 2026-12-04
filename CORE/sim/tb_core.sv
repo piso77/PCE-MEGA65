@@ -24,7 +24,7 @@
 // U: Space on the menu line (size 0): a new start of the card is not saved any more.
 // The keys of pad 1 on the full path (Paolo's review of 2026-12-04; "the keys of pad 1" below):
 // K1-K4 after A (option off: C A S D nothing; on: C = I, X = II, Z = III), E2 A S D = IV V VI, E3
-// the option switched while X, C and Z are held (F2 then needs pad 1 idle), K5 and K6 after the
+// the option switched while X, Z and C are held (F2 then needs pad 1 idle), K5 and K6 after the
 // new start of R (off: X = I; Z held: on III, off II).
 //
 // P2: the HuCard ROM is in the SDRAM. The core's controller (rtl/sdram.v of the fork) talks to
@@ -840,8 +840,8 @@ endtask
 //   K3 option on:  X = II (not III: log 30 00)
 //   K4 option on:  Z = III (log 30 01)
 //   E2 option on:  A, S, D = IV, V, VI (log 03, 07, 0F)
-//   E3 the option switched while X, C and Z are held, all released with the option off; F2 then
-//      sees pad 2 only if pad 1 is idle (nothing stuck)
+//   E3 the option switched while X, Z and C are held, C last and released with the option off;
+//      F2 then sees pad 2 only if pad 1 is idle (nothing stuck)
 //   K5 option off: X = I (not II: log 10 00)
 //   K6 Z held: option on III (not II: log 10 01), then off with Z still held: II (log 30 01)
 // tb_keys.sv checks every input of pad 1 in both modes and every switch in detail (main.vhd with a
@@ -909,7 +909,9 @@ task automatic keys_k_r();
 endtask
 `endif
 
-// E: the 6-button pad, F: the Turbo Tap (both with the option off since the review)
+// E: the 6-button pad, F: the Turbo Tap. Core alone F runs with the 6-button pad on, as in P2B
+// (a 6-button pad 1 and pad 2 on the Turbo Tap at once); on the full path with the option off,
+// as the stuck check of E3 (the review of 2026-12-04)
 task automatic pads_ef();
 	string six_name [0:3];
 	string tap_name [0:4];
@@ -927,8 +929,8 @@ task automatic pads_ef();
 		press_check(0, 12'h100 << k, 1, (8'h02 << k) - 8'h01, {"E2: 6-button pad, ", six_name[k]});
 	// E3: the option goes off while pad 1 shows the second half of the 6-button pad (between the
 	// two scans of a frame; white box: high_buttons) and III is held. pce_core must clear the half
-	// (P2B decision 10), or pad 1 stays in it (all four directions low, III-VI as buttons): the card
-	// then never sees pad 1 alone again and F2 fails too
+	// (P2B decision 10), or pad 1 stays in it (all four directions low, III-VI as buttons) until the
+	// option goes on again. Then the option goes on again for F, as in P2B
 	joy_0 <= 12'h100;
 	wait_frames(1);
 	for (t = 0; t < 2000000 && dut.high_buttons !== 1'b1; t = t + 1) @(posedge clk);
@@ -943,6 +945,8 @@ task automatic pads_ef();
 		         t, dut.high_buttons);
 	end else
 		$display("  ok: E3: the option off while pad 1 showed its second half, III held: back to the first half");
+	six_button <= 1'b1;
+	wait_frames(1);
 	turbotap <= 1'b0;
 	press_check(1, 12'h01A, 2, 8'h00, "F1: no Turbo Tap, pad 2 up, left, I pressed: not read");
 `else
@@ -952,9 +956,18 @@ task automatic pads_ef();
 	key_check(keyset(K_S), 8'hFF, 8'h07, "E2: 6-button pad, V (key S)");
 	key_check(keyset(K_D), 8'hFF, 8'h0F, "E2: 6-button pad, VI (key D)");
 	// E3: steps of 20 us (the keyboard scan takes 1.9 us; the card reads the pad once per frame and
-	// its log has seen all of these buttons): X held (II, off: I, on: II), C held (I, off: nothing),
-	// Z held (II, on: III, off: II) for a frame, then released with the option off
+	// its log has seen all of these buttons): X held (option on: II, off: I, on: II), Z held (on:
+	// III, off: II, on: III), C held (on: I, off: nothing) for a frame, then released with the
+	// option still off. C comes last: a button that stays pressed after the option went off (a
+	// latch of the option-on mapping) must still be there for F2, so the option does not go on
+	// again before it
 	kb_held <= keyset(K_X);
+	#20000;
+	six_button <= 1'b0;
+	#20000;
+	six_button <= 1'b1;
+	#20000;
+	kb_held <= keyset(K_Z);
 	#20000;
 	six_button <= 1'b0;
 	#20000;
@@ -963,16 +976,10 @@ task automatic pads_ef();
 	kb_held <= keyset(K_C);
 	#20000;
 	six_button <= 1'b0;
-	#20000;
-	kb_held <= keyset(K_Z);
-	#20000;
-	six_button <= 1'b1;
-	#20000;
-	six_button <= 1'b0;
 	wait_frames(1);
 	kb_held <= 80'd0;
 	wait_frames(1);
-	$display("E3: the option switched while X, C and Z were held, all released with the option off (F2: nothing stuck)");
+	$display("E3: the option switched while X, Z and C were held, C released with the option off (F2: nothing stuck)");
 `endif
 	turbotap <= 1'b1;
 	wait_frames(1);
