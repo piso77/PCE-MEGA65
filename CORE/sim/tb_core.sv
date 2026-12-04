@@ -10,16 +10,22 @@
 // the same port here), checked through the card: the BACKUP RAM row (a pattern test), the boot
 // record (one more at every start of the card) and the input log it keeps there. Then the pads:
 // E the 6-button pad (E1 option off: III-VI are not seen; E2 on: III, IV, V, VI one after the
-// other, the log after each), F the Turbo Tap (F1 off: pad 2 is not read; F2 on: up, right,
-// down, left, I of pad 2 one after the other). At the end every byte of the backup RAM is
-// compared with what it must hold.
+// other, the log after each; E3: the option goes off while pad 1 shows the second half of the
+// 6-button pad, III held: pad 1 must be back in its first half), F the Turbo Tap (F1 off: pad 2
+// is not read; F2 on: up, right, down, left, I of pad 2 one after the other; the card counts
+// pad 2 only while pad 1 is idle). At the end every byte of the backup RAM is compared with what
+// it must hold.
 // On the full path the backup RAM has its file: a model of the Shell (VD_STROBE_IM, HANDLE_IO
 // with HANDLE_DRV_RD, HANDLE_DRV_WR and FLUSH_CACHE, register by register) mounts file A before
 // the HuCard, serves the requests of pce_bram_sd.vhd through vdrives.vhd and writes the mount
-// buffer into the file; the bench checks the file after every phase (E2 and F2: after every
-// press, through the keys C A S D and joystick port 2), then R: file B mounted while the card
-// runs (the PC Engine waits in reset while it loads, then the card starts again and counts on
-// in file B), U: Space on the menu line (size 0): a new start of the card is not saved any more.
+// buffer into the file; the bench checks the file after every phase (K, E2 and F2: after every
+// press, through the keys and joystick port 2), then R: file B mounted while the card runs (the
+// PC Engine waits in reset while it loads, then the card starts again and counts on in file B),
+// U: Space on the menu line (size 0): a new start of the card is not saved any more.
+// The keys of pad 1 on the full path (Paolo's review of 2026-12-04; "the keys of pad 1" below):
+// K1-K4 after A (option off: C A S D nothing; on: C = I, X = II, Z = III), E2 A S D = IV V VI, E3
+// the option switched while X, C and Z are held (F2 then needs pad 1 idle), K5 and K6 after the
+// new start of R (off: X = I; Z held: on III, off II).
 //
 // P2: the HuCard ROM is in the SDRAM. The core's controller (rtl/sdram.v of the fork) talks to
 // sdr_sdram_model.sv (the chip with its protocol and timing checker) over a model of the R6
@@ -134,12 +140,15 @@ pce_load load
 	.main_wait_i(m_wait), .main_eject_o(m_eject)
 );
 
-// keyboard scan: one key number per clock; Z = II, Space = Select, Return = Run, C A S D = III-VI
+// keyboard scan: one key number per clock. joy_0 (the pad test B, the option off): II, Select and
+// Run are the keys Z, Space and Return (its directions and I are joystick port 1); every other key
+// through kb_held (bit = M2M key number: the phases K, E2 and E3)
+localparam integer K_RETURN = 1, K_A = 10, K_Z = 12, K_S = 13, K_D = 18, K_C = 20, K_X = 23, K_SPACE = 60;
+reg  [79:0] kb_held = 80'd0;
 integer     kb_num = 0;
 always @(posedge clk) kb_num <= (kb_num == 79) ? 0 : kb_num + 1;
-wire        kb_pressed_n = !((kb_num == 12 && joy_0[5]) || (kb_num == 60 && joy_0[6]) || (kb_num == 1 && joy_0[7]) ||
-                             (kb_num == 20 && joy_0[8]) || (kb_num == 10 && joy_0[9]) || (kb_num == 13 && joy_0[10]) ||
-                             (kb_num == 18 && joy_0[11]));
+wire        kb_pressed_n = !(kb_held[kb_num] || (kb_num == K_Z && joy_0[5]) || (kb_num == K_SPACE && joy_0[6]) ||
+                             (kb_num == K_RETURN && joy_0[7]));
 wire signed [15:0] a_left, a_right;
 integer     a_volume = 20;                 // 100%
 assign audio_l = a_left;
@@ -820,25 +829,150 @@ task automatic press_check(input integer pad, input [11:0] bits, input integer i
 		$display("  ok: %s: log byte %0d %02x", what, idx, got);
 endtask
 
-// E: the 6-button pad, F: the Turbo Tap
+`ifdef FULLPATH
+// ---------------------------------------------------------------- the keys of pad 1 (full path)
+// The keys since Paolo's review of 2026-12-04: "6-button pad" off X = I, Z = II, C A S D nothing;
+// on (the Avenue Pad 6) C = I, X = II, Z = III, A = IV, S = V, D = VI. The card logs only what it
+// has seen since its start, so every check needs inputs that this start of the card has not seen
+// yet: K1-K4 come right after A, K5 and K6 after the new start of phase R.
+//   K1 option off: C A S D held together: nothing (log 00 00)
+//   K2 option on:  C = I (not II, not III: log 10 00)
+//   K3 option on:  X = II (not III: log 30 00)
+//   K4 option on:  Z = III (log 30 01)
+//   E2 option on:  A, S, D = IV, V, VI (log 03, 07, 0F)
+//   E3 the option switched while X, C and Z are held, all released with the option off; F2 then
+//      sees pad 2 only if pad 1 is idle (nothing stuck)
+//   K5 option off: X = I (not II: log 10 00)
+//   K6 Z held: option on III (not II: log 10 01), then off with Z still held: II (log 30 01)
+// tb_keys.sv checks every input of pad 1 in both modes and every switch in detail (main.vhd with a
+// stub of pce_core).
+
+function automatic [79:0] keyset(input integer a, input integer b = -1, input integer c = -1,
+                                 input integer d = -1);
+	keyset = 80'd0;
+	keyset[a] = 1'b1;
+	if (b >= 0) keyset[b] = 1'b1;
+	if (c >= 0) keyset[c] = 1'b1;
+	if (d >= 0) keyset[d] = 1'b1;
+endfunction
+
+// keys held for 2 frames, released for 1: the whole file (the log: pad 1, III-VI, pad 2 00) must
+// be as expected
+task automatic key_check(input [79:0] keys, input [7:0] log_pad, input [7:0] log_six, input string what);
+	kb_held <= keys;
+	wait_frames(2);
+	kb_held <= 80'd0;
+	wait_frames(1);
+	check_image(what, log_pad, log_six, 8'h00);
+endtask
+
+task automatic keys_k();
+	$display("K: the keys of pad 1 (frame %0d):", frame_no);
+	six_button <= 1'b0;
+	key_check(keyset(K_C, K_A, K_S, K_D), 8'h00, 8'h00, "K1: option off, C A S D held: nothing seen");
+	six_button <= 1'b1;
+	wait_frames(1);
+	key_check(keyset(K_C), 8'h10, 8'h00, "K2: option on, C = I");
+	key_check(keyset(K_X), 8'h30, 8'h00, "K3: option on, X = II");
+	key_check(keyset(K_Z), 8'h30, 8'h01, "K4: option on, Z = III");
+	six_button <= 1'b0;
+	wait_frames(1);
+endtask
+
+// after the new start of phase R: the card reads the pads only after its tests (about 14 frames)
+task automatic keys_k_r();
+	integer f, c;
+	c = -1;
+	for (f = 0; f < 30 && c != C_GREEN; f = f + 1) begin
+		next_frame();
+		find_origin();
+		if (ox >= 0) c = bgcls(24*8+4, ROW_VERDICT*8+4);
+	end
+	checks = checks + 1;
+	if (c != C_GREEN) begin
+		errors = errors + 1;
+		$display("ERROR: K5: the card shows no verdict after the new start of R (%0d frames)", f);
+	end else
+		$display("  ok: K5: the card ran its tests again (the verdict after %0d more frames)", f);
+	six_button <= 1'b0;
+	key_check(keyset(K_X), 8'h10, 8'h00, "K5: option off, X = I");
+	six_button <= 1'b1;
+	wait_frames(1);
+	kb_held <= keyset(K_Z);
+	wait_frames(2);
+	check_image("K6: option on, Z held: III", 8'h10, 8'h01, 8'h00);
+	six_button <= 1'b0;
+	wait_frames(2);
+	check_image("K6: then option off, Z still held: II", 8'h30, 8'h01, 8'h00);
+	kb_held <= 80'd0;
+	wait_frames(1);
+endtask
+`endif
+
+// E: the 6-button pad, F: the Turbo Tap (both with the option off since the review)
 task automatic pads_ef();
 	string six_name [0:3];
 	string tap_name [0:4];
 	reg [11:0] tap_bit [0:4];
-	six_name[0] = "III (key C)"; six_name[1] = "IV (key A)"; six_name[2] = "V (key S)"; six_name[3] = "VI (key D)";
+	integer t;
+	six_name[0] = "III"; six_name[1] = "IV"; six_name[2] = "V"; six_name[3] = "VI";
 	tap_name[0] = "up"; tap_name[1] = "right"; tap_name[2] = "down"; tap_name[3] = "left"; tap_name[4] = "I (fire)";
 	tap_bit[0] = 12'h008; tap_bit[1] = 12'h001; tap_bit[2] = 12'h004; tap_bit[3] = 12'h002; tap_bit[4] = 12'h010;
 `ifndef FULLPATH
 	six_button <= 1'b0;
 	press_check(0, 12'hF00, 1, 8'h00, "E1: option off, III-VI pressed: a 2-button pad, nothing seen");
-`endif
 	six_button <= 1'b1;
 	wait_frames(1);
 	for (int k = 0; k < 4; k++)
 		press_check(0, 12'h100 << k, 1, (8'h02 << k) - 8'h01, {"E2: 6-button pad, ", six_name[k]});
-`ifndef FULLPATH
+	// E3: the option goes off while pad 1 shows the second half of the 6-button pad (between the
+	// two scans of a frame; white box: high_buttons) and III is held. pce_core must clear the half
+	// (P2B decision 10), or pad 1 stays in it (all four directions low, III-VI as buttons): the card
+	// then never sees pad 1 alone again and F2 fails too
+	joy_0 <= 12'h100;
+	wait_frames(1);
+	for (t = 0; t < 2000000 && dut.high_buttons !== 1'b1; t = t + 1) @(posedge clk);
+	six_button <= 1'b0;
+	wait_frames(1);
+	joy_0 <= 12'd0;
+	wait_frames(1);
+	checks = checks + 1;
+	if (t >= 2000000 || dut.high_buttons !== 1'b0) begin
+		errors = errors + 1;
+		$display("ERROR: E3: the option off in the second half of the 6-button pad (after %0d clk_sys), III held: the half is %b afterwards (expected 0)",
+		         t, dut.high_buttons);
+	end else
+		$display("  ok: E3: the option off while pad 1 showed its second half, III held: back to the first half");
 	turbotap <= 1'b0;
 	press_check(1, 12'h01A, 2, 8'h00, "F1: no Turbo Tap, pad 2 up, left, I pressed: not read");
+`else
+	six_button <= 1'b1;
+	wait_frames(1);
+	key_check(keyset(K_A), 8'hFF, 8'h03, "E2: 6-button pad, IV (key A)");
+	key_check(keyset(K_S), 8'hFF, 8'h07, "E2: 6-button pad, V (key S)");
+	key_check(keyset(K_D), 8'hFF, 8'h0F, "E2: 6-button pad, VI (key D)");
+	// E3: steps of 20 us (the keyboard scan takes 1.9 us; the card reads the pad once per frame and
+	// its log has seen all of these buttons): X held (II, off: I, on: II), C held (I, off: nothing),
+	// Z held (II, on: III, off: II) for a frame, then released with the option off
+	kb_held <= keyset(K_X);
+	#20000;
+	six_button <= 1'b0;
+	#20000;
+	six_button <= 1'b1;
+	#20000;
+	kb_held <= keyset(K_C);
+	#20000;
+	six_button <= 1'b0;
+	#20000;
+	kb_held <= keyset(K_Z);
+	#20000;
+	six_button <= 1'b1;
+	#20000;
+	six_button <= 1'b0;
+	wait_frames(1);
+	kb_held <= 80'd0;
+	wait_frames(1);
+	$display("E3: the option switched while X, C and Z were held, all released with the option off (F2: nothing stuck)");
 `endif
 	turbotap <= 1'b1;
 	wait_frames(1);
@@ -1162,6 +1296,10 @@ initial begin
 		finish_run();
 		$finish;
 	end
+`ifdef FULLPATH
+	// K1-K4: the keys of pad 1 while the log of the card has seen nothing yet
+	keys_k();
+`endif
 
 	// audio: swing in 2 frames, then the crossings in the next 2 frames (440 Hz: about 29)
 	a_win1 = 1'b1;
@@ -1200,7 +1338,11 @@ initial begin
 	$display("check B (frame %0d):", frame_no);
 	expect_row(ROW_PAD, C_GREEN, "PAD (all 8 inputs seen)");
 	expect_row(ROW_CPU, C_GREEN, "CPU (still)");
+`ifdef FULLPATH
+	check_image("B: after the pad test", 8'hFF, 8'h01, 8'h00);   // III: K4
+`else
 	check_image("B: after the pad test", 8'hFF, 8'h00, 8'h00);
+`endif
 `ifdef FULLPATH
 	checks = checks + 1;
 	if (led_yellow == 0 || m_led !== 1'b0) begin
@@ -1214,8 +1356,9 @@ initial begin
 	pads_ef();
 	check_image("EF: after the 6-button and Turbo Tap tests", 8'hFF, 8'h0F, 8'h1F);
 `ifdef FULLPATH
-	// R: another file, U: no file
+	// R: another file (K5, K6: the keys again after its new start of the card), U: no file
 	phase_r();
+	keys_k_r();
 	phase_u();
 `endif
 

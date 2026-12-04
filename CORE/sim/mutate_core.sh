@@ -43,6 +43,7 @@ MUTANTS=(
 "tap_always|pce_core.sv@@	end else if (joy_out[0] && ~last_gp[0] && turbotap)@@	end else if (joy_out[0] && ~last_gp[0])|+cart=$TC/testcard.pce +full|P2B: a Turbo Tap also with the option off"
 "tap_both_edges|pce_core.sv@@	end else if (joy_out[0] && ~last_gp[0] && turbotap)@@	end else if (joy_out[0] != last_gp[0] && turbotap)|+cart=$TC/testcard.pce +full|P2B: the Turbo Tap steps on both edges of SEL"
 "pad2_is_pad1|pce_core.sv@@		3'd1:    joy_data = ~{4'hF, joy_1[11:8], joy_1[1], joy_1[2], joy_1[0], joy_1[3], joy_1[7:6], joy_1[5:4]};@@		3'd1:    joy_data = ~{4'hF, joy_0[11:8], joy_0[1], joy_0[2], joy_0[0], joy_0[3], joy_0[7:6], joy_0[5:4]};|+cart=$TC/testcard.pce +full|P2B: the Turbo Tap shows pad 1 as pad 2"
+"six_half_kept|pce_core.sv@@	if (core_reset | cart_download | ~six_button)@@	if (core_reset | cart_download)|+cart=$TC/testcard.pce +full|review 2026-12-04: the second half of the 6-button pad 1 kept when the option goes off (upstream: until a reset)"
 )
 
 src_of() {   # the path of a source file of the core by its name

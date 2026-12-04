@@ -159,8 +159,11 @@ architecture synthesis of main is
    constant C_KEY_LEFT_CRSR  : natural := 74;   -- the cursor left key of the MEGA65 (also gives horz_crsr)
 
    signal   key_up, key_down, key_left, key_right : std_logic := '0';
-   signal   key_i, key_ii, key_select, key_run    : std_logic := '0';
-   signal   key_iii, key_iv, key_v, key_vi        : std_logic := '0';
+   signal   key_select, key_run                   : std_logic := '0';
+   signal   key_z, key_x, key_c                   : std_logic := '0';   -- the keys themselves,
+   signal   key_a, key_s, key_d                   : std_logic := '0';   -- not their buttons
+   signal   btn_i, btn_ii, btn_iii                : std_logic;          -- pad 1 buttons of the keys
+   signal   btn_iv, btn_v, btn_vi                 : std_logic;
    signal   key_vert, key_horz                    : std_logic := '0';
    signal   joy_0, joy_1                          : std_logic_vector(11 downto 0);
    signal   core_reset                            : std_logic;
@@ -266,18 +269,25 @@ begin
    -- Keyboard and joystick port 1: pad 1; joystick port 2: pad 2
    --
    --   cursor keys        D-pad
-   --   X                  button I          Z          button II
    --   Space              Select            Return     Run
-   --   C  A  S  D         buttons III, IV, V, VI (6-button pads: "6-button pad" in the menu)
-   --   joystick port 1    D-pad, fire = button I ("Flip joystick ports" in the menu: port 2)
+   --   "6-button pad" off (in the menu): a 2-button pad, II I from the left
+   --     Z  X             buttons II, I     C A S D do nothing
+   --   "6-button pad" on: the Avenue Pad 6, bottom row III II I, top row IV V VI
+   --     Z  X  C          buttons III, II, I
+   --     A  S  D          buttons IV, V, VI
+   --   joystick port 1    D-pad, fire = button I in both modes ("Flip joystick ports" in the
+   --                      menu: port 2)
    --   joystick port 2    pad 2: D-pad, fire = button I; the PC Engine reads it only through
    --                      the Turbo Tap ("Turbo Tap" in the menu), as on the real console with
    --                      its single pad port
    --
-   -- The keys of III-VI: Z X C is the bottom row of the Avenue Pad 6 (II, I and III next to
-   -- them), A S D the top row (IV, V, VI). The cursor up and left keys of the MEGA65 also press
-   -- the vertical and horizontal cursor key (with shift, as on the C64), so down and right only
-   -- count without them.
+   -- With the option on, a 2-button game reads X as II and C as I, as with a real Avenue Pad 6
+   -- switched to 6 buttons. The keys are kept as keys (key_z ... key_d) and turned into buttons
+   -- after that (btn_i ... btn_vi): a key held while the option changes gives its new button at
+   -- once and leaves nothing pressed (pce_core also clears the second half of the 6-button pad
+   -- when the option goes off). The cursor up and left keys of the MEGA65 also press the vertical
+   -- and horizontal cursor key (with shift, as on the C64), so down and right only count without
+   -- them.
    --------------------------------------------------------------------------------------------------
 
    keyboard_proc : process (clk_main_i)
@@ -287,12 +297,12 @@ begin
             when C_KEY_RETURN    => key_run    <= not kb_key_pressed_n_i;
             when C_KEY_HORZ_CRSR => key_horz   <= not kb_key_pressed_n_i;
             when C_KEY_VERT_CRSR => key_vert   <= not kb_key_pressed_n_i;
-            when C_KEY_A         => key_iv     <= not kb_key_pressed_n_i;
-            when C_KEY_Z         => key_ii     <= not kb_key_pressed_n_i;
-            when C_KEY_S         => key_v      <= not kb_key_pressed_n_i;
-            when C_KEY_D         => key_vi     <= not kb_key_pressed_n_i;
-            when C_KEY_C         => key_iii    <= not kb_key_pressed_n_i;
-            when C_KEY_X         => key_i      <= not kb_key_pressed_n_i;
+            when C_KEY_A         => key_a      <= not kb_key_pressed_n_i;
+            when C_KEY_Z         => key_z      <= not kb_key_pressed_n_i;
+            when C_KEY_S         => key_s      <= not kb_key_pressed_n_i;
+            when C_KEY_D         => key_d      <= not kb_key_pressed_n_i;
+            when C_KEY_C         => key_c      <= not kb_key_pressed_n_i;
+            when C_KEY_X         => key_x      <= not kb_key_pressed_n_i;
             when C_KEY_SPACE     => key_select <= not kb_key_pressed_n_i;
             when C_KEY_UP_CRSR   => key_up     <= not kb_key_pressed_n_i;
             when C_KEY_LEFT_CRSR => key_left   <= not kb_key_pressed_n_i;
@@ -304,16 +314,24 @@ begin
    key_down  <= key_vert and not key_up;
    key_right <= key_horz and not key_left;
 
+   -- the buttons of the keys (see above): off Z X = II I; on Z X C = III II I, A S D = IV V VI
+   btn_i   <= key_c when six_button_i = '1' else key_x;
+   btn_ii  <= key_x when six_button_i = '1' else key_z;
+   btn_iii <= key_z and six_button_i;
+   btn_iv  <= key_a and six_button_i;
+   btn_v   <= key_s and six_button_i;
+   btn_vi  <= key_d and six_button_i;
+
    -- pce_core (MiSTer order): 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run, 8 III,
    -- 9 IV, 10 V, 11 VI (active high)
-   joy_0 <= key_vi &
-            key_v &
-            key_iv &
-            key_iii &
+   joy_0 <= btn_vi &
+            btn_v &
+            btn_iv &
+            btn_iii &
             key_run &
             key_select &
-            key_ii &
-            (key_i     or not joy_1_fire_n_i) &
+            btn_ii &
+            (btn_i     or not joy_1_fire_n_i) &
             (key_up    or not joy_1_up_n_i) &
             (key_down  or not joy_1_down_n_i) &
             (key_left  or not joy_1_left_n_i) &

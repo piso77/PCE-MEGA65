@@ -106,13 +106,14 @@ constant HELP_1 : string :=
 
    " Keys of pad 1:\n" &
    "  Cursor keys: D-pad\n" &
-   "  X: button I, Z: button II\n" &
    "  Space: Select, Return: Run\n" &
-   "  C A S D: buttons III-VI\n" &
-   "  (menu: 6-button pad)\n" &
-   " Joystick port 1: pad 1,\n" &
-   " port 2: pad 2 (Turbo Tap).\n" &
-   " Fire is button I.\n\n" &
+   "  X: button I, Z: button II\n" &
+   "  6-button pad on (menu):\n" &
+   "   A S D =  IV  V VI\n" &
+   "   Z X C = III II  I\n" &
+   "   2-button games: X C = II I\n" &
+   " Joystick 1: pad 1, 2: pad 2\n" &
+   " (Turbo Tap). Fire: button I.\n\n" &
 
    " Cursor right: more (1 of 3)\n" &
    " Space closes the help.";
