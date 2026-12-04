@@ -384,3 +384,22 @@ scp 'nasone:builds/pce/main-583e116a/pce-main-583e116a-r6.bit' /tmp/ && m65 -q /
 11. If 2 to 10 fail on the board but pass in xsim: the SDRAM window. The MSX core's Help menu
     SDRAM test measured it on this board with the same pins, clocks and constraints; a PCE
     build with that tester is the next step (see "Decisions to review").
+
+## Real HuCards for the hardware test (2026-12-04)
+
+Picked from Paolo's local HuCard collection and copied
+to `~/builds/pce/main-583e116a/sd/pce/games/` with short names; the files stay out of git.
+`games/README.txt` on the card lists them. 22 files, 16 MB, each checked after the copy (MD5)
+and by its reset vector (E000-FFFF in bank 0: the US files are in the normal byte order, so
+"ROM Data Swap" stays off).
+
+- SF2 mapper: Street Fighter II' Champion Edition (2.5 MB).
+- 1 MB: Bomberman '94, Parodius Da!, Bonk III (US); with a copier header: the plain
+  PC Engine hack of 1941 Counter Attack (1 MB + 512 bytes).
+- 768 KB (6 Mbit layout): Raiden, Darius Plus, Neutopia II (US).
+- 512 KB: Soldier Blade (US), Populous (the card RAM detection).
+- 384 KB (3 Mbit layout): Blazing Lazers (US), Neutopia (US). 256 KB: Alien Crush (US),
+  Gradius.
+- SuperGrafx: Daimakaimura, 1941 Counter Attack, Aldynes (1 MB each), Battle Ace (512 KB),
+  Darius Plus SuperGrafx enhanced (768 KB).
+- Tools: 240p Test Suite 1.04, PadTest, Color test (with a copier header).
