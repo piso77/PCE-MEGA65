@@ -558,3 +558,46 @@ For `main-6c06b264` (after Paolo's review) the same games/ was copied from
 `main-03714179/sd/pce/games/` (26 files, each compared with its source by MD5 after the copy:
 0 bad); games/README.txt then got the keys of the review. Both SD folders hold 37 files with
 the same MD5 except games/README.txt (review_sd_folder_md5.txt).
+
+## Hardware result (2026-12-05): every test passed
+
+Paolo: "all PCE tests passed", steps 1-11 of the list above on build `main-6c06b264`. P2B is
+done on R6; `main-6c06b264` is the P2B reference build.
+
+### Dragon's Curse with "6-button pad" on (step 10)
+
+Paolo saw the menu cursor of Dragon's Curse (Continue / New game) behave strangely with the
+option on. Not a bug of the port: the real Avenue Pad 6 switched to 6 buttons does the same.
+Every CLR switches the pad between its two halves, and the second half reads 0000 on SEL 1
+(all four directions pressed, how a 6-button game finds the pad). A 2-button game reads the pad
+once per frame, so it sees up, down, left and right held every other frame. `pce_core.sv`
+follows `TurboGrafx16.sv` (input_block) here, and upstream's ReadMe.md warns: "Do not enable
+the above features for games not supporting it, otherwise game will work incorrectly (for
+example, 6-button is only supported on a very small list of games)."
+
+**Correction:** step 10 above and the comment in `CORE/vhdl/main.vhd` (line 284) say that a
+2-button game with the option on only reads X as II and C as I. In fact any 2-button game can
+misbehave with the option on (all four directions every other frame).
+
+### Paolo's decision for the next PCE build: Off / Auto / On
+
+"6-button pad" becomes a choice of three, **Auto the default**:
+
+- **Auto:** the 6-button protocol only for 2.5 MB HuCards (ROM_SZ = 280h, the SF2 mapper of
+  `pce_top.vhd`). Street Fighter II' Champion Edition is the only HuCard among the 20 games of
+  upstream's 6-button list; the other 19 are CD games, which this core does not run.
+- **On:** always (homebrew that knows the pad).
+- **Off:** never.
+
+To do in that build:
+- the menu line as a group of three and its settings-file bytes, the Help page and the README;
+- `six_button = On or (Auto and ROM_SZ = 280h)`, and the main.vhd comment fixed;
+- xsim: with Auto, a 2.5 MB card sees the second half and a smaller card never does; the old
+  On / Off cases; mutants;
+- the hardware list: Dragon's Curse menu with Auto, SF2' CE with Auto.
+
+### MB128: no HuCard uses it
+
+The 23 games of upstream's MB128 list (ReadMe.md, "Memory Base 128 / Save-kun") are all CD-ROM²
+games; a search of Paolo's local HuCard collection (file
+names only) found none of them. The MB128 is therefore only useful together with CD support.
