@@ -144,11 +144,13 @@ bsave:          .res 16             ; the old bytes of the pattern test
 mb_tmp:         .res 1              ; P3: the MB128
 mb_req:         .res 1
 mb_st:          .res 1
-mb_rec:         .res 10             ; the record
-mb_chk:         .res 10             ; the record read back
 
 .segment "BSS"
 hexbuf:         .res 5              ; four hex digits and 0 (print reads it through ptr)
+; P3: the record of the MB128 in RAM, not in the zero page: the card reads them with lda abs,y and
+; copies with tii, which take absolute addresses (zero page symbols are 00xx: the I/O page, the VDC)
+mb_rec:         .res 10             ; the record
+mb_chk:         .res 10             ; the record read back
 
 .segment "CODE"
 

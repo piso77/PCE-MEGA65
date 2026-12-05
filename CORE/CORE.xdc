@@ -47,3 +47,10 @@ set_multicycle_path 2 -setup -end -from [get_clocks sdram_clk_pin] -to [get_cloc
 set sdram_rq [get_cells -hierarchical -filter {IS_SEQUENTIAL && NAME =~ CORE/main_inst/i_pce_core/rom_sdram/rq_*}]
 set_multicycle_path -setup -end 2 -from [get_clocks main_clk] -to $sdram_rq
 set_multicycle_path -hold  -end 1 -from [get_clocks main_clk] -to $sdram_rq
+
+# P3: mb128.sv (upstream, unchanged) clears bk_written on clk_sys whenever bk_address is in
+# 0800h-0BFFh, and pce_bram_sd.vhd drives bk_address on the QNICE clock (the bk port of the MB128
+# RAM). bk_address stays parked at 0800h except while a file is copied; sampling it without a
+# synchronizer only moves the moment bk_written clears (a write of the MB128 sets it and wins), so
+# no write is lost. Build main-a7aaa292 without this: WNS -6.943 ns on this path alone.
+set_max_delay 8 -datapath_only -from [get_clocks qnice_clk] -to [get_pins -hierarchical -filter {NAME =~ *i_mb128/bk_written_reg/D}]
