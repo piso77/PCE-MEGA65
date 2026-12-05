@@ -250,6 +250,7 @@ UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1
 ; the result, the core starts: without the file the backup RAM is not saved.
 ; P3: the same for the MB128 file /pce/mb128.sav (drive 1), in a second session.
 PREP_START      INCRB
+                RSUB    CD_INIT, 1              ; CD1: no CD mode, no disc
                 RSUB    LOAD_HDMI_FILTER, 1
                 MOVE    PCE_BRAM_AUTO, R8       ; R8: routine of the session
                 XOR     R9, R9                  ; R9: its argument: drive 0
@@ -372,7 +373,10 @@ _PBA_RET        MOVE    R6, R8
 ; blocking wait loops (see shell.asm). The PC Engine has nothing to do there.
 ;
 ; Input/Output: none; all registers are preserved
-HANDLE_CORE_IO  RET
+HANDLE_CORE_IO  SYSCALL(enter, 1)               ; CD1: the CD-ROM drive (pce_cd.asm)
+                RSUB    CD_SERVICE, 1
+                SYSCALL(leave, 1)
+                RET
 
 ; OSM_SEL_POST callback function:
 ;
@@ -670,6 +674,9 @@ PCE_MB128_NAME  .ASCII_W "mb128.sav"
 PCE_AUTO_TAB    .DW     PCE_BRAM_NAME, PCE_OPTM_G_BRAM
                 .DW     PCE_MB128_NAME, PCE_OPTM_G_MB128_FILE
 
+; CD1: the CD-ROM drive (MiSTer pcecd on the Shell) and the System Card
+#include "pce_cd.asm"
+
 ; This needs to be the last thing before the "Variables" sections starts
 END_OF_ROM      .DW 0
 
@@ -684,6 +691,9 @@ END_OF_ROM      .DW 0
 ; M2M shell variables
 #include "../../M2M/rom/shell_vars.asm"
 #include "../../M2M/rom/shortcuts_vars.asm"
+
+; CD1: the drive, the TOC and the extent maps of the disc (2667 words)
+#include "pce_cd_vars.asm"
 
 ; ----------------------------------------------------------------------------
 ; Heap and Stack: Need to be located in RAM after the variables
@@ -714,14 +724,14 @@ MENU_HEAP_SIZE  .EQU 2304
 ; this needs to be the last variable before the monitor variables as it is
 ; only defined as "BLOCK 1" to avoid a large amount of null-values in
 ; the ROM file
-HEAP_SIZE       .EQU 4864                       ; 7168 - 2304 = 4864
+HEAP_SIZE       .EQU 2176                       ; 7168 - 2304 - 2688 (CD1) = 2176
 HEAP            .BLOCK 1
 
 ; in RELEASE mode: 27k of heap which leads to a better user experience when
 ; it comes to folders with a lot of files
 #else
 
-HEAP_SIZE       .EQU 27904                      ; 30208 - 2304 = 27904
+HEAP_SIZE       .EQU 25216                      ; 30208 - 2304 - 2688 (CD1) = 25216
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract

@@ -20,6 +20,8 @@ R6 only. Nothing pushed anywhere.
   ~/builds/pce/main-e031271e/sd/pce (P2B games/ copied, 25 files identical by MD5; blank
   mb128.sav; test/ with the new test HuCards, mb128_count5.sav and a README) is not for Paolo
   either. `CORE_VERSION` is "P3": a new settings file `pcemega65-P3.cfg` (115 bytes).
+- **CD1 (2026-12-05): S1 done** (the Shell drive, in the QNICE emulator), see "CD1" below; S2
+  (the HDL) and S3 (menu, build, SD folder, the hardware list) are not started.
 - The fork CORE/TurboGrafx16_MiSTer is not changed (still 350e87d): mb128.sv is its
   `rtl/mb128.sv` as it is; only its Xilinx RAM (`CORE/xilinx/dpram_difclk_xil.sv`) is new.
 - **A slip in the order of work:** Part 3 was started before Part 1 had its own commit, and both
@@ -115,13 +117,23 @@ yellow until written), a write of the MB128 while the Shell copies (saved again)
 the wrong size (not loaded, not saved), a power cycle (the file back into the MB128), a write of
 the CPU and one of the MB128 at once (both saved), the QNICE reset while a save of the MB128
 waits. The bench re-arms the anti-thrashing delay of drive 1 after every QNICE reset (the reset
-sets it to 2 s; the bench runs with a short one). **89 checks, PASS** (P2B: 39).
+sets it to 2 s; the bench runs with a short one). **93 checks, PASS** (P2B: 39; 89 before the
+T13 check added for the mutant below).
 Mutants: 30 and a control (P2B: 17; 13 new for the MB128: any size, one request only, the LBA
 not scaled, bytes or lanes swapped, no parking, no hold, LED never yellow, a write of any drive,
 pending kept, no quiet time, level instead of edge, the reset ignored, port B without enable).
-**Open:** the run was still going when these notes were written: the control passed and every
-verdict so far was "caught" (24 lines, among them mb_any_size and mb_one_request), none missed;
-the verdicts are in CORE/sim/work_bram_sd_mut/mut.txt.
+**Result: 29 of 29 caught, 1 equivalent.** The first run caught the 17 of P2B, mb_any_size and
+mb_one_request; the other 12 never ran (bash dropped the unescaped quotes of their patterns:
+"pattern found 0 times"). With the quotes escaped (and mb_lba_unscaled rewritten for the fixed
+code), the rerun with the filter `^mb_|^port_b` caught 13 of 14; mb_we_any_drive (mb_we_o without
+vd_ack(1)) was not caught, also after a new T13 check (a backup RAM file loaded alone while the
+MB128 holds M2: the MB128 RAM unchanged, 93 checks). It is **equivalent** under the vdrive
+protocol: it differs only while S_LOAD waits between two MB128 requests, when mb_req already
+points at the next request, whose full 16 KB copy follows any drive-0 request (one request at a
+time); at request 7 the state leaves S_LOAD on the same edge. The reasoning is in
+mutate_bram_sd.sh, where it is commented out; the term stays as a guard. Verdicts:
+CORE/sim/work_bram_sd_mut/mut_run1.txt (first run, with duplicate lines from two writers),
+mut_run2.txt (rerun), run3.out (control 93 checks PASS, the equivalent one).
 
 ### The whole core (tb_core.sv, run_core.sh) with the extended test HuCard
 
@@ -129,11 +141,11 @@ the verdicts are in CORE/sim/work_bram_sd_mut/mut.txt.
 |---|---|
 | Auto, the 2.5 MB card (+full +auto=1) | **53 checks PASS**: III-VI seen |
 | Auto, the 512 KB card (+full +auto=1) | **53 checks PASS**: never the second half |
-| FULLPATH (main.vhd, pce_bram_sd with two drives, vdrives, the Shell model) | **open**: check A passed (32 ok, 0 errors), the run was still going |
+| FULLPATH (main.vhd, pce_bram_sd with two drives, vdrives, the Shell model) | **66 checks, 0 errors, PASS** (P2B: 64) |
 | MB128 on, a file with a record of count 5 loaded through the bk port (control_mb128_file) | **PASS**: the card found it and wrote count 6 (MB128 COUNT green) |
 | MB128 on, empty (control_mb128 of mutate_core.sh) | **28 checks PASS** |
-| MB128 on, empty, then its RAM dumped into a file (run 1 of the power cycle) | rows MB128 green and MB128 COUNT 0001 yellow, the record in the RAM read through the bk port: M65MB1, count 1 (39 ok, 0 errors); **open**: the end of the run |
-| MB128 on, the dump of run 1 loaded (run 2: the power cycle, +mb128_count=2) | **open**: queued after run 1 |
+| MB128 on, empty, then its RAM dumped into a file (run 1 of the power cycle) | **53 checks PASS**: rows MB128 green and MB128 COUNT 0001 yellow, the record M65MB1 count 1, mb1.sav 131,072 bytes |
+| MB128 on, the dump of run 1 loaded (run 2: the power cycle, +mb128_count=2) | **53 checks PASS**: count 2, MB128 COUNT green |
 | Off and On as before (+full) | **50 checks PASS** |
 | testcard.pce, MB128 off | **52 checks PASS** (P2B: 49): rows 23 and 24 without a block |
 
@@ -147,9 +159,10 @@ except the MB128-off ones, which never reach that code.
 New: auto_always, auto_ignored, auto_size_2m (Auto with the 2.5 MB and the 512 KB card),
 mb128_not_read, mb128_data_inverted, mb128_file_not_loaded (MB128 on), with the controls
 control_mb128 and control_mb128_file (both PASS) and control_auto_512k/sf2 (the Auto runs
-above). auto_no_card_check was dropped: it is equivalent. **Caught so far: auto_always,
-auto_size_2m, mb128_not_read. Open:** auto_ignored, mb128_data_inverted and
-mb128_file_not_loaded were still running (verdicts in CORE/sim/work/mut_*.txt).
+above). auto_no_card_check was dropped: it is equivalent. **All 6 caught:** auto_always,
+auto_ignored, auto_size_2m (55 checks; 6, 8 and 6 errors), mb128_not_read, mb128_data_inverted,
+mb128_file_not_loaded (31 checks; 3, 4 and 2 errors); control_mb128 and control_mb128_file
+28 checks, 0 errors (verdicts in CORE/sim/work/mut_*.txt).
 
 ### The keys (tb_keys.sv, run_keys.sh, mutate_keys.sh)
 
@@ -272,6 +285,140 @@ at most 48 ms at once.
 - **MB128 software:** no HuCard of Paolo's collection uses the MB128; the test HuCard's record is the
   only MB128 data. Paolo's collection (1,478 files, searched by file name only) has no MB128 tool:
   only BRAMTool, which is for the backup RAM.
+
+## CD1: CD-ROM² (stage S1 done: the Shell side)
+
+Design: the study ~/mega65_stuff/port-studies/pcengine-cd/NOTES.md (verdict GO). S1 ports the
+drive of MiSTer (Main_MiSTer support/pcecd: pcecdd.cpp, pcecd.cpp, seektime.cpp) to the Shell.
+
+### What S1 added
+
+- `CORE/m2m-rom/pce_cd.asm` (2410 lines) and `pce_cd_vars.asm` (2,667 words of RAM):
+  - CD_PARSE: the .cue as it is (Redump BIN/CUE, one .bin per track or one for all): FILE,
+    TRACK, PREGAP, INDEX 00/01; every .bin opened in the folder of the .cue and mapped once
+    into extents of SD blocks (CD_MAPF walks the FAT chain), the TOC built as pcecdd LoadCUE.
+  - CD_SERVICE (HANDLE_CORE_IO, with enter/leave): the poll of MiSTer: ticks of 13, 13, 14 ms
+    (16 ms while data is read) from the millisecond counter of cd_link; status before data
+    request; Update; then the pending events of the core in a fixed order (command, data-out,
+    can-read-next, reset; the reset last, disarming the timer).
+  - CD_CMDEXEC: the nine commands of pcecdd (TEST UNIT READY, REQUEST SENSE, READ6,
+    MODESELECT6, SAPSP, SAPEP, PAUSE, READSUBQ, GETDIRINFO) and CHECK CONDITION for the rest.
+  - CD_SEEK: seektime.cpp in integers (tests/pce_cd_seek.py proves it against the float
+    formula for every reachable case: 0 mismatches; one case where C rounds up is explicit).
+  - CD_RDSEC: the 2,048 data bytes of a sector ((lba - base) x 2352 + 16, or x 2048) through
+    the extent maps with raw SD block reads; CD_SDPREP first flushes and releases the block of
+    the FAT32 library (DEV_BUFFERED_FDH = 0), so the library reads its block again.
+  - CD_MOUNT: CD_PARSE, then CD_BIOS: the System Card `/pce/cd_bios.rom` as the HuCard (LI_COPY
+    without a progress bar, HANDLE_CRTROM_M), the CD mode bit of cd_link set before the copy;
+    the HuCard and SuperGrafx lines show nothing loaded afterwards. Returns 0xFFFF (handled:
+    LOAD_IMAGE copies nothing) or an error string (the drive empty).
+  - CD_OFF (a HuCard is loaded: CD mode off, drive empty), CD_EJECT, CD_EJECTL (and the menu
+    line), CD_INIT (PREP_START).
+- m2m-rom.asm: HANDLE_CORE_IO calls CD_SERVICE; PREP_START calls CD_INIT; HEAP_SIZE 27,904 ->
+  25,216 (RELEASE) and 4,864 -> 2,176 (debug), the 2,688 words of the CD variables (rounded).
+- **Nothing calls CD_MOUNT yet** (S3): no menu line, PREP_LOAD_IMAGE, FILTER_FILES,
+  UNLOAD_CRTROM and shell.asm unchanged. CDV_ACTIVE stays 0, so CD_SERVICE returns at once.
+- Tests: tests/pce_cd_ref.py (the reference: parse_cue and Drive, from pcecdd/pcecd),
+  tests/pce_cd_seek.py, tests/pce_cd_test.py (the emulator); pce_callbacks_test.py stubs
+  CD_INIT and CD_SERVICE (the drive has its own tests).
+
+The cd_link registers the Shell expects (device 0x0105, window 0; S2 builds them): 7000 events
+(sticky: bit 0 command, 1 data-out, 2 can-read-next, 3 reset; bit 8 BUSY while a status, data
+request or data is not out yet), 7001 ACK (clears the written events), 7002 milliseconds (stop
+while the core is paused), 7003 CTRL (bit 0: CD mode after the HuCard download), 7004 STATUS
+(status | message << 8), 7005 data request, 7006 DATA (bit 15 DM, length: send the buffer),
+7010-701D the 14 command bytes (byte 13 bit 7: fast seek), 7800-7FFF the 2,048-byte buffer (one
+byte per word). The Shell writes the buffer, STATUS or DREQ only when BUSY is clear (at most
+65,536 rounds, so a paused core cannot hang the Shell).
+
+### Tests (QNICE emulator, all PASS)
+
+| Test | What | Result |
+|---|---|---|
+| cues | every .cue of a local PC Engine CD collection (541) in FAT32 images with the real file sizes (sparse) and long names; 4, 8, 16 and 32 KB clusters; every other batch fragmented (2-4 pieces per file, the files interleaved, holes) | **541 of 541**: TOC, files and extents equal to the reference and the FAT chains |
+| synth | 16 cases x 3 layouts (512-byte clusters in pieces of 1-3, 32 KB, 4 KB in pieces): one .bin for all tracks, PREGAP, INDEX 00, MODE1/2048, CR LF, empty lines, a NUL, a 127-character line, an empty file, a stop at a missing track number, tabs (ignored, as MiSTer), and the refusals (missing file, WAVE, MODE2, no track, INDEX first, no TRACK, 100 files, too fragmented) | **0 errors** |
+| drive | 3 discs (4 files at 512-byte clusters in pieces of 8-40, the same at 32 KB, one .bin MODE1/2048), commands from TEST UNIT READY to READSUBQ and the reset, the times across the 16-bit wrap | **687 outputs equal** to the reference (statuses, data requests, 559 sectors by sum, hash and the first 18 bytes, with their times); reads across track ends, back to an earlier extent, the same-LBA cases (120, 252), loop and interrupt plays, a negative LBA |
+| seek | 3,400 pairs (group borders, the quirks, out of range, negative, random) | **0 errors** |
+| mount | the System Card: 256 KB, 256 KB + 512, 128 KB, missing, the copy fails | **5 of 5** |
+| mutants | 33 faults of pce_cd.asm (the tick, the events, READ6, the lookup and the SD cache, the parser, BCD and MSF, SENSE, SUBQ, PLAY, the seek, the System Card) | **33 of 33 caught** |
+| the other Shell tests | pce_callbacks_test, pce_bram_auto_test (19 of 19 mutants), pce_hucard_load_test, pce_bram_writeback_test (8 of 8), pce_menu_check | **PASS** |
+
+Run: `python3 -I tests/pce_cd_test.py [synth|seek|mount|drive|cues|count|mutants] <work dir>`
+(the cues test needs ~/builds/pce/cd1-work/cues: the .cue files and members.json with the file
+sizes, extracted from Paolo's folder with python3 -I; nothing of it is in git).
+
+### Performance (QNICE instructions; P3 measured about 12.8 M instructions per second)
+
+| Path | Instructions | Time |
+|---|---|---|
+| a tick that reads a sector (lookup, 4-5 SD blocks, 2,048 bytes into cd_link) | 7,640-7,770 (32 KB clusters), at most 8,254 (512-byte clusters, a new extent) | about 0.6 ms |
+| reading at 1x (MiSTer: a sector per 16 ms tick, 62.5 per second) | about 0.48 M per second | about 3.8 % of the QNICE |
+| READ6 with a seek (TRKBYLBA, CD_SEEK) | 1,866; CD_SEEK alone 21-2,702 (mean 2,368) | at most 0.2 ms |
+| CD_SERVICE without a tick (CD mode) | 50-53; a tick without work 92; outside CD mode about 8 | under 10 us |
+| mount: CD_PARSE (lines, opens, FAT chains) | disc A (4 files, 32 KB clusters) 99,426; the 541 real cues: mean 5.19 M, at most 36.4 M (93 tracks, small clusters: the FAT chain is walked entry by entry) | mean 0.4 s, at most 2.8 s |
+| mount: the System Card (LI_COPY of 256 KB, 7.84 per byte in P3) | about 2.1 M | about 0.16 s |
+
+SD card: about 4.5 blocks of 512 bytes per sector, so about 140 KB/s at 1x. The SDRAM
+bandwidth is a question of S2 (ADPCM and the CD RAMs).
+
+Write-backs and the drive: the saves of the backup RAM and the MB128 run in HANDLE_IO after
+CD_SERVICE. A save step (FLUSH_CACHE: 100 bytes, 1.2 ms; an MB128 request blocks the Shell at
+most 48 ms) delays the next poll by that much; the tick time is absolute, so late ticks follow
+back to back: the drive answers later (at most about 4 ticks per MB128 request), never wrong,
+as MiSTer's drive under load. A sector costs the saves about 0.6 ms per main loop iteration.
+
+### Shell ROM and RAM
+
+- ROM: the Shell **23,344 of 28,672 words** (+3,971: drive, parser, seek tables, strings); free
+  **5,328** of the 9,299 of the budget, for S3 (mount hooks, menu line).
+- RAM: 2,667 words of variables (TOC 800, extents 1,536 = 384 x 4, files 100, the .cue line
+  128, the drive about 100); the heap ends at 0xF84C, 148 words below the stack (was 127).
+
+### Decisions to review (S1)
+
+1. The System Card file is `/pce/cd_bios.rom` (the name of MiSTer), 262,144 bytes or 262,656
+   (a 512-byte copier header); the Japanese Super CD-ROM System 3.0. It is loaded again at
+   every mount. US cards need the region (CD3).
+2. TOC and extent maps in QNICE RAM (2,667 words, the heap 2,688 smaller: the file browser holds
+   about 10 % fewer entries) instead of a BRAM window of cd_link: testable in the emulator,
+   no HDL.
+3. At most 384 extents for all files of a disc: a contiguous copy needs one per file (at most
+   99); a more fragmented disc is refused ("copy them again").
+4. The parser refuses what MiSTer leaves undefined: a FILE that is not BINARY, track modes other
+   than AUDIO, MODE1/2352, MODE1/2048 (all 541 cues of the collection use only MODE1/2352 and AUDIO), an
+   INDEX before any FILE, a track without TRACK, no track, more than 99 files. The checks run in
+   the order BINARY, 99 files, open (the reference follows). As MiSTer: only spaces are skipped
+   at the start of a line (tab-indented lines are ignored), 127 characters per line, a NUL ends
+   the text.
+5. All pending events in one poll, in the order command, data-out, can-read-next, reset.
+6. An SD read error or a sector beyond the map is counted (CDV_ERRS) and the sector is sent
+   anyway (no eject, no error status).
+7. A new SD card while a disc is in the drive ejects the disc (the CD mode stays).
+8. CD1 audio: PLAY moves 1 + CDDAFirst sectors per tick without data; states and statuses as
+   MiSTer.
+9. P3: mb_we_any_drive is an equivalent mutant (see Evidence); T13 gained a check.
+
+### Not verified
+
+- S1 runs only in the emulator: there the cd_link registers are RAM, and the testbed models
+  BUSY (never set) and ACK (clears the taken events).
+- The CD unit's "can read next": the reference (and the drive) expect it only after a data
+  sector; a READ6 of an audio track stalls after its first sector without it (as the
+  reference). S2 must check the semantics in the HDL of the core and MiSTer.
+- Mount times are estimates from instruction counts.
+
+### Next: S2 (the HDL) and S3 (integration)
+
+- S2: the cd_link device (registers above; a 2 KB buffer streamed into the data port of the CD
+  unit; the millisecond counter, stopped while paused; sticky events with ACK; BUSY), wired in
+  mega65.vhd and main.vhd; the fork's rtl/cd/* in pce_core.sv; ADPCM RAM and the Super CD RAM;
+  the CD mode bit at the end of the HuCard download; pause stops the CD unit. Benches: a
+  synthetic image served by a Shell model, then the real System Card with a real data track.
+- S3: PREP_LOAD_IMAGE and FILTER_FILES for .cue, UNLOAD_CRTROM (CD_EJECTL), CD_OFF when a HuCard
+  or SGX card is loaded, the shell.asm patch (R6 = 0xFFFF: handled, nothing copied; marked
+  M2M-UPSTREAM), the menu line and the settings version, log stubs for CD_MOUNT, CD_OFF and
+  CD_EJECTL in pce_callbacks_test.py, Help and README, the one R6 build, the SD folder and the
+  hardware list.
 
 ## Hardware test items, parts 1-3 (draft)
 

@@ -75,6 +75,8 @@ def extract(mutant=None):
     s = s[:f1] + s[f2:]
     s = s.replace('#include "shortcuts_pce.asm"', f'#include "{ROMDIR}/shortcuts_pce.asm"')
     s = s.replace('#include "osm_const.asm"', f'#include "{ROMDIR}/osm_const.asm"')
+    # CD1: the CD-ROM drive has its own tests (pce_cd_test.py): its entry points as stubs
+    s = s.replace('#include "pce_cd.asm"', 'CD_INIT         RET\nCD_SERVICE      RET')
     if mutant:
         if s.count(mutant[1]) != 1:
             sys.exit(f"mutant {mutant[0]}: pattern found {s.count(mutant[1])} times")
