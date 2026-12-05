@@ -8,7 +8,8 @@ menu line numbers that ../../vhdl/mega65.vhd uses (C_MENU_* and the subtypes).
   * the main menu and every submenu fit OPTM_DY (the OSM: 32 x 28 characters)
   * two OPTM_G_LOAD_ROM lines in the order of C_CRTROMS_MAN (globals.vhd)
   * P2B: one OPTM_G_MOUNT_DRV line (the backup RAM file) for C_VDNUM = 1 (globals.vhd), and
-    it fits OPTM_DX with OPTM_S_MOUNT and OPTM_S_SAVING
+    it fits OPTM_DX with OPTM_S_MOUNT and OPTM_S_SAVING; P3: two lines (also the MB128 file,
+    drive 1) for C_VDNUM = 2
   * each C_MENU_* constant points at the line with the expected text and group
   * the help pages fit the OSM: at most 26 lines of 30 characters, no < or >
     (the font draws them as arrows)
@@ -81,7 +82,7 @@ check(man is not None and re.findall(r"C_DEV_PCE_\w+", man.group(1)) == ["C_DEV_
       "C_CRTROMS_MAN: HuCard, SuperGrafx (the order of the menu lines)")
 # P2B: the backup RAM file is the only virtual drive
 mounts = [items[i].strip() for i, g in enumerate(groups) if "OPTM_G_MOUNT_DRV" in g]
-check(mounts == ["Backup RAM:%s"], f"OPTM_G_MOUNT_DRV lines: {mounts}")
+check(mounts == ["Backup RAM:%s", "MB128 file:%s"], f"OPTM_G_MOUNT_DRV lines: {mounts} (drive 0, drive 1)")
 check(const("C_VDNUM", glb) == len(mounts), f"C_VDNUM = {const('C_VDNUM', glb)}: one drive per mount line")
 sstr = lambda name: re.search(r'constant %s\s*:\s*string := "([^"]*)"' % name, cfg).group(1)
 for n in ("OPTM_S_MOUNT", "OPTM_S_SAVING"):
@@ -90,7 +91,7 @@ for n in ("OPTM_S_MOUNT", "OPTM_S_SAVING"):
 # C_MENU_* -> expected text
 EXP = {"OVERSCAN": "Overscan visible", "BORDER_BLACK": "Border: Black", "SPRITES": "Sprites: No limit",
        "RAW_RGB": "Colors: Raw RGB", "BOOST_NO": "No", "BOOST_2X": "2x", "BOOST_4X": "4x", "ROM_SWAP": "ROM Data Swap",
-       "SIX_BUTTON": "6-button pad", "TURBOTAP": "Turbo Tap", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
+       "SIX_OFF": "Off", "SIX_AUTO": "Auto", "SIX_ON": "On", "TURBOTAP": "Turbo Tap", "MB128": "MB128", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
        "VOLUME_100": "100%", "STEREO_MIX_FULL": "Full Stereo", "STEREO_MIX_WIDE": "Wide Stereo",
        "STEREO_MIX_NARROW": "Narrow Stereo", "STEREO_MIX_MONO": "Mono", "HDMI_16_9_50": "16:9 720p 50 Hz",
        "HDMI_16_9_60": "16:9 720p 60 Hz", "HDMI_4_3_50": "4:3  576p 50 Hz", "HDMI_5_4_50": "5:4  576p 50 Hz",
@@ -115,6 +116,13 @@ for n, (g, first) in sorted(SUB.items()):
 # the Master Audio Boost radio group: No, 2x, 4x in this order (mega65.vhd decodes them one by one)
 bidx = [i for i, x in enumerate(groups) if x.split("+")[0].strip() == "OPTM_G_BOOST"]
 check([found.get(n) for n in ("BOOST_NO", "BOOST_2X", "BOOST_4X")] == bidx, f"C_MENU_BOOST_*: the lines {bidx} of OPTM_G_BOOST")
+# P3: the 6-button pad radio group: Off, Auto, On in this order in the submenu "6-button pad: %s",
+# Auto the default (main.vhd gets On and Auto from these lines)
+sidx = [i for i, x in enumerate(groups) if x.split("+")[0].strip() == "OPTM_G_SIX_BUTTON"]
+check([found.get(n) for n in ("SIX_OFF", "SIX_AUTO", "SIX_ON")] == sidx and len(sidx) == 3
+      and [("OPTM_G_STDSEL" in groups[i]) for i in sidx] == [False, True, False]
+      and items[sidx[0] - 3].strip() == "6-button pad: %s" and "OPTM_G_SUBMENU" in groups[sidx[0] - 3],
+      f"C_MENU_SIX_*: the lines {sidx} of OPTM_G_SIX_BUTTON (Off, Auto, On; Auto the default) in the submenu")
 # the OPTM_ITEMS string is read through a 4K window: below 4096 characters
 olen = sum(len(t) + 2 for t in items)
 check(olen < 4096, f"OPTM_ITEMS: {olen} characters (below 4096)")

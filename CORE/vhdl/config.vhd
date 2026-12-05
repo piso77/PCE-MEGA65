@@ -80,7 +80,7 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- HELP_2, HELP_3, CORENAME and CFG_FILE below. Development stages are named P<n>
 -- until the first release; the settings file carries the stage, so a new menu
 -- layout never meets the file of an older stage.
-constant CORE_VERSION : string := "P2B";
+constant CORE_VERSION : string := "P3";
 
 -- The OSM of this core is 32 x 28 characters (VGA_DX x VGA_DY in globals.vhd): a help page has at most
 -- 26 lines of 30 characters inside the frame.
@@ -108,10 +108,10 @@ constant HELP_1 : string :=
    "  Cursor keys: D-pad\n" &
    "  Space: Select, Return: Run\n" &
    "  X: button I, Z: button II\n" &
-   "  6-button pad on (menu):\n" &
+   "  6-button pad on (menu, or\n" &
+   "  Auto + a 2.5 MB HuCard):\n" &
    "   A S D =  IV  V VI\n" &
    "   Z X C = III II  I\n" &
-   "   2-button games: X C = II I\n" &
    " Joystick 1: pad 1, 2: pad 2\n" &
    " (Turbo Tap). Fire: button I.\n\n" &
 
@@ -129,6 +129,10 @@ constant HELP_2 : string :=
    " into a 2 KB .sav file that\n" &
    " you pick in the menu: this\n" &
    " restarts the PC Engine.\n\n" &
+
+   " MB128 (menu line MB128):\n" &
+   " the same with the 128 KB\n" &
+   " file /pce/mb128.sav.\n\n" &
 
    " Drive LED yellow: saving.\n" &
    " Wait until it is off before\n" &
@@ -333,7 +337,7 @@ constant OPTM_GTC          : natural := 30;                -- Amount of signific
 --------------------------------------------------------------------------------------------------------------------
 
 -- Strings with which %s will be replaced in case the menu item is of type OPTM_G_MOUNT_DRV
-constant OPTM_S_MOUNT      : string := "<Not saved>";       -- P2B: no backup RAM file mounted (the only drive)
+constant OPTM_S_MOUNT      : string := "<Not saved>";       -- no file mounted (P2B: backup RAM, drive 0; P3: MB128, drive 1)
 constant OPTM_S_CRTROM     : string := "<Load>";            -- no ROM/CRT loaded, yet
 constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal write cache is dirty and not yet written back to the SD card
 
@@ -342,7 +346,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 106;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 115;  -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -350,7 +354,7 @@ constant OPTM_SIZE         : natural := 106;  -- amount of items including empty
 -- Net size of the Options menu on the screen in characters (excluding the frame, which is hardcoded to two characters)
 -- Without submenus: Use OPTM_SIZE as height, otherwise count how large the actually visible main menu is.
 constant OPTM_DX           : natural := 24;
-constant OPTM_DY           : natural := 24;  -- the main menu: 24 lines (the Volume submenu has 17)
+constant OPTM_DY           : natural := 26;  -- the main menu: 26 lines (the Volume submenu has 17)
 
 constant OPTM_ITEMS        : string :=
 
@@ -359,6 +363,7 @@ constant OPTM_ITEMS        : string :=
    " HuCard:%s\n"                 &  -- HuCard *.pce *.bin (CRT/ROM 0); Space ejects
    " SuperGrafx:%s\n"             &  -- SuperGrafx HuCard *.sgx (CRT/ROM 1); Space ejects
    " Backup RAM:%s\n"             &  -- P2B: the backup RAM file *.sav (drive 0); Space stops saving
+   " MB128 file:%s\n"             &  -- P3: the MB128 file *.sav (drive 1); Space stops saving
    "\n"                           &
    " Overscan visible\n"          &  -- 242 lines instead of 231 (upstream "Overscan")
    " Border: Black\n"             &  -- upstream "Border Color: Black"
@@ -373,8 +378,16 @@ constant OPTM_ITEMS        : string :=
    "\n"                           &
    " Back to main menu\n"         &
    " ROM Data Swap\n"             &  -- bit-reversed HuCard dumps (upstream "ROM Data Swap")
-   " 6-button pad\n"              &  -- P2B: Avenue Pad 6 protocol (upstream "Controller: 6 Buttons")
+   " 6-button pad: %s\n"          &  -- P3: submenu Off / Auto / On (P2B: one switch; upstream "Controller: 6 Buttons")
+   " 6-button pad\n"              &
+   "\n"                           &
+   " Off\n"                       &  -- a 2-button pad
+   " Auto\n"                      &  -- the Avenue Pad 6 only for HuCards of 2.5 MB (Street Fighter II')
+   " On\n"                        &  -- always the Avenue Pad 6 protocol (homebrew)
+   "\n"                           &
+   " Back to main menu\n"         &
    " Turbo Tap\n"                 &  -- P2B: pad 2 = joystick port 2 (upstream "Turbo Tap")
+   " MB128\n"                     &  -- P3: the Memory Base 128 on the pad port (upstream "MB128", Disabled)
    " Flip joystick ports\n"       &
    " Pause when menu open\n"      &  -- with OPTM_PAUSE
    " Volume: %s\n"                &  -- Volume submenu
@@ -472,8 +485,10 @@ constant OPTM_G_ROM_SWAP    : integer := 8;
 constant OPTM_G_BRAM        : integer := 9;   -- P2B: the backup RAM file (drive 0)
 constant OPTM_G_FLIP_JOYS   : integer := 10;
 constant OPTM_G_PAUSE       : integer := 11;
-constant OPTM_G_SIX_BUTTON  : integer := 12;  -- P2B
+constant OPTM_G_SIX_BUTTON  : integer := 12;  -- P2B; P3: Off / Auto / On
 constant OPTM_G_TURBOTAP    : integer := 13;  -- P2B
+constant OPTM_G_MB128_FILE  : integer := 24;  -- P3: the MB128 file (drive 1)
+constant OPTM_G_MB128      : integer := 25;  -- P3: the MB128 on the pad port (off at the start, as upstream)
 constant OPTM_G_HDMI_MODES  : integer := 16;
 constant OPTM_G_HDMI_FF     : integer := 17;
 constant OPTM_G_HDMI_DVI    : integer := 18;
@@ -506,6 +521,7 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_HUCARD + OPTM_G_LOAD_ROM + OPTM_G_START,                -- HuCard:%s
    OPTM_G_SGX + OPTM_G_LOAD_ROM,                                  -- SuperGrafx:%s
    OPTM_G_BRAM + OPTM_G_MOUNT_DRV,                                -- Backup RAM:%s
+   OPTM_G_MB128_FILE + OPTM_G_MOUNT_DRV,                          -- MB128 file:%s
    OPTM_G_LINE,                                                   -- 
    OPTM_G_OVERSCAN + OPTM_G_SINGLESEL,                            -- Overscan visible
    OPTM_G_BORDER + OPTM_G_SINGLESEL,                              -- Border: Black
@@ -520,8 +536,16 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_LINE,                                                   -- 
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
    OPTM_G_ROM_SWAP + OPTM_G_SINGLESEL,                            -- ROM Data Swap
-   OPTM_G_SIX_BUTTON + OPTM_G_SINGLESEL,                          -- 6-button pad
+   OPTM_G_SUBMENU,                                                -- 6-button pad: %s
+   OPTM_G_HEADLINE,                                               -- 6-button pad
+   OPTM_G_LINE,                                                   --
+   OPTM_G_SIX_BUTTON,                                             -- Off
+   OPTM_G_SIX_BUTTON + OPTM_G_STDSEL,                             -- Auto
+   OPTM_G_SIX_BUTTON,                                             -- On
+   OPTM_G_LINE,                                                   --
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
    OPTM_G_TURBOTAP + OPTM_G_SINGLESEL,                            -- Turbo Tap
+   OPTM_G_MB128 + OPTM_G_SINGLESEL,                               -- MB128
    OPTM_G_FLIP_JOYS + OPTM_G_SINGLESEL,                           -- Flip joystick ports
    OPTM_G_PAUSE + OPTM_G_SINGLESEL + OPTM_G_STDSEL,               -- Pause when menu open
    OPTM_G_SUBMENU,                                                -- Volume: %s

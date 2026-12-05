@@ -134,6 +134,26 @@ CASES = [
     ("/pce without bram.sav, the scratch handle holds a file of 2048 bytes", [D("pce", [F("other.sav", bram())])], "stale", 2),
 ]
 
+# P3: the MB128 file /pce/mb128.sav as drive 1 (PCE_BRAM_AUTO with R8 = 1)
+MB = 131072
+
+
+def mb128(n=MB):
+    return bytes((k * 37 + 11) & 0xFF for k in range(n))
+
+
+CASES_MB = [
+    ("MB128: /pce/mb128.sav, 131072 bytes", [GAMES, D("pce", [F("bram.sav", bram()), F("mb128.sav", mb128())])], "", 0),
+    ("MB128: /PCE/MB128.SAV (upper case names)", [D("PCE", [F("MB128.SAV", mb128())])], "", 0),
+    ("MB128: /pce/mb128.sav, 131071 bytes", [D("pce", [F("mb128.sav", mb128(MB - 1))])], "", 2),
+    ("MB128: /pce/mb128.sav, 131073 bytes", [D("pce", [F("mb128.sav", mb128(MB + 1))])], "", 2),
+    ("MB128: /pce/mb128.sav, 2048 bytes", [D("pce", [F("mb128.sav", bram())])], "", 2),
+    ("MB128: /pce with bram.sav only", [D("pce", [F("bram.sav", bram())])], "", 2),
+    ("MB128: no SD card", None, "", 1),
+    ("MB128: SD card mounted already, active directory /games", [GAMES, D("pce", [F("mb128.sav", mb128())])], "mounted", 0),
+    ("MB128: HANDLE_MOUNTING does not mount", [D("pce", [F("mb128.sav", mb128())])], "nomount", 3),
+]
+
 MUTANTS = [
     ("no_cd", "                SYSCALL(f32_cd, 1)              ; R9: error code, 0 = OK\n",
      "                XOR     R9, R9\n"),
@@ -141,7 +161,7 @@ MUTANTS = [
      "                SYSCALL(f32_cd, 1)              ; R9: error code, 0 = OK\n"),
     ("no_size_check", "                RSUB    PREP_LOAD_IMAGE, 1\n                CMP     0, R8\n", "                XOR     R8, R8\n                CMP     0, R8\n"),
     ("preselect_kept", "                MOVE    0, @R0                  ; the preselection is used up\n", ""),
-    ("no_preselect", "                MOVE    PCE_BRAM_NAME, @R0\n", ""),
+    ("no_preselect", "                MOVE    @R5, @R0\n", ""),
     ("no_force_menu", "                RSUB    M2M$FORCE_MENU, 1\n", ""),
     ("force_menu_off", "                MOVE    R9, R8\n                MOVE    1, R9\n                RSUB    M2M$FORCE_MENU, 1\n",
      "                MOVE    R9, R8\n                MOVE    0, R9\n                RSUB    M2M$FORCE_MENU, 1\n"),
@@ -151,13 +171,20 @@ MUTANTS = [
     ("mount_error_ignored", "                CMP     0, R9                   ; R9: error code, 0 = OK\n                RBRA    _PBA_CD, Z\n",
      "                RBRA    _PBA_CD, 1\n"),
     ("status_mounted_missing", "                XOR     R6, R6                  ; R6: status: mounted\n", ""),
-    ("wrong_drive", "                XOR     R8, R8                  ; R8: drive 0\n", "                MOVE    1, R8\n"),
-    ("no_mounted_check", "                RSUB    VD_MOUNTED, 1           ; Carry = 1: drive 0 mounted\n                RBRA    _PBA_RET, !C\n", ""),
+    ("wrong_drive", "                MOVE    R7, R8                  ; R8: the drive\n", "                XOR     R8, R8\n"),
+    ("no_mounted_check", "                RSUB    VD_MOUNTED, 1           ; Carry = 1: the drive is mounted\n                RBRA    _PBA_RET, !C\n", ""),
+    # P3
+    ("mb128_name_is_bram", "                .DW     PCE_MB128_NAME, PCE_OPTM_G_MB128_FILE\n", "                .DW     PCE_BRAM_NAME, PCE_OPTM_G_MB128_FILE\n"),
+    ("mb128_group_is_bram", "                .DW     PCE_MB128_NAME, PCE_OPTM_G_MB128_FILE\n", "                .DW     PCE_MB128_NAME, PCE_OPTM_G_BRAM\n"),
+    ("table_stride_1", "                ADD     R8, R5\n                ADD     PCE_AUTO_TAB, R5", "                ADD     PCE_AUTO_TAB, R5"),
+    ("group_not_from_table", "                MOVE    R5, R10\n                ADD     1, R10\n                MOVE    @R10, R10               ; R10: menu group\n",
+     "                MOVE    PCE_OPTM_G_BRAM, R10\n"),
+    ("mounted_check_drive0", "                MOVE    R7, R8\n                RSUB    VD_MOUNTED, 1", "                XOR     R8, R8\n                RSUB    VD_MOUNTED, 1"),
     ("wrong_folder", 'PCE_BRAM_DIR    .ASCII_W "/pce"', 'PCE_BRAM_DIR    .ASCII_W "/games"'),
 ]
 
 
-def testbed(setup, mutant=None):
+def testbed(setup, mutant=None, drive=0):
     pre = ""
     if setup in ("changed", "mounted", "stale"):
         pre = '''                MOVE    HANDLE_DEV, R8          ; the SD card mounted before
@@ -198,7 +225,7 @@ _TB_STALE_OK2
 {pre}
                 MOVE    IO$CYC_STATE, R0        ; count the instructions of PCE_BRAM_AUTO
                 MOVE    1, @R0
-                XOR     R8, R8
+                MOVE    {drive}, R8
                 RSUB    PCE_BRAM_AUTO, 1
                 MOVE    R8, R4
 _TB_CYC         MOVE    IO$CYC_MID, R5          ; bits 31..16 and 15..0 of the counter,
@@ -234,7 +261,7 @@ _TB_CYC         MOVE    IO$CYC_MID, R5          ; bits 31..16 and 15..0 of the c
                 SYSCALL(puthex, 1)
                 MOVE    TB_S_SP, R8
                 SYSCALL(puts, 1)
-                MOVE    PCE_BRAM_NAME, R8
+                MOVE    {"PCE_BRAM_NAME" if drive == 0 else "PCE_MB128_NAME"}, R8
                 SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
                 MOVE    TB_S_I, R8
@@ -338,7 +365,7 @@ VD_MOUNTED      INCRB
                 RSUB    TB_LOG, 1
                 MOVE    R0, R8
                 MOVE    R1, R9
-                CMP     0, R0                   ; drive 0 only
+                CMP     {drive}, R0                   ; the drive of the case only
                 RBRA    _TB_VDM_C0, !Z
                 MOVE    TB_MOUNTED, R2
                 CMP     0, @R2
@@ -353,8 +380,8 @@ _TB_VDM_RET     DECRB
 VD_MENGRP       MOVE    R8, R9
                 MOVE    0x0047, R8              ; G
                 RSUB    TB_LOG, 1
-                MOVE    PCE_OPTM_G_BRAM, R8
-                MOVE    {MENU_IDX}, R9
+                MOVE    {"PCE_OPTM_G_BRAM" if drive == 0 else "PCE_OPTM_G_MB128_FILE"}, R8
+                MOVE    {MENU_IDX + drive}, R9
                 OR      0x0004, SR
                 RET
 
@@ -401,9 +428,9 @@ def extract(mutant=None):
     return s
 
 
-def run(tree, setup, mutant=None):
+def run(tree, setup, mutant=None, drive=0):
     with tempfile.TemporaryDirectory() as d:
-        open(os.path.join(d, "tb.asm"), "w").write(testbed(setup, mutant))
+        open(os.path.join(d, "tb.asm"), "w").write(testbed(setup, mutant, drive))
         r = subprocess.run([cb.ASM, "tb.asm"], cwd=d, capture_output=True, text=True)
         out = os.path.join(d, "tb.out")
         if r.returncode or not os.path.exists(out):
@@ -433,8 +460,8 @@ def run(tree, setup, mutant=None):
 
 def run_all(mutant=None):
     counts = {}
-    for name, tree, setup, want in CASES:
-        r = run(tree, setup, mutant)
+    for name, tree, setup, want, drive in [c + (0,) for c in CASES] + [c + (1,) for c in CASES_MB]:
+        r = run(tree, setup, mutant, drive)
         if r is None:
             check(False, f"{name}: the testbed did not finish")
             continue
@@ -452,14 +479,15 @@ def run_all(mutant=None):
         if want in (0, 3):
             # HANDLE_MOUNTING: drive 0, no key, vdrive mode, bram.sav preselected and found in the
             # active directory with 2048 bytes; VD_MOUNTED asked for drive 0
-            ok &= val.get("M") == r["name"] and val.get("A") == 0 and val.get("O") == 0 and val.get("Z") == 2048
-            ok &= val.get("V") == 0
+            ok &= val.get("M") == r["name"] and val.get("A") == drive and val.get("O") == 0
+            ok &= val.get("Z") == (2048 if drive == 0 else MB & 0xFFFF)
+            ok &= val.get("V") == drive
             why.append(f"HANDLE_MOUNTING {val.get('M', 'not called')!s}, A {val.get('A')}, opened {val.get('O')}, size {val.get('Z')}")
         else:
             ok &= "M" not in tags
             why.append("HANDLE_MOUNTING " + ("called" if "M" in tags else "not called"))
         if want == 0:
-            ok &= val.get("G") == 0 and val.get("Q") == MENU_IDX and val.get("P") == 1
+            ok &= val.get("G") == drive and val.get("Q") == MENU_IDX + drive and val.get("P") == 1
             why.append(f"menu line {val.get('Q')} set to {val.get('P')}")
         else:
             ok &= "Q" not in tags

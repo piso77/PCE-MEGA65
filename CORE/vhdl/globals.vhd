@@ -92,6 +92,8 @@ constant C_DEV_PCE_SGX        : std_logic_vector(15 downto 0) := x"0101";     --
 -- P2B: the backup RAM file (one virtual drive: pce_bram_sd.vhd in main.vhd, its mount buffer in mega65.vhd)
 constant C_DEV_PCE_VDRIVES    : std_logic_vector(15 downto 0) := x"0102";     -- vdrives.vhd of the backup RAM
 constant C_DEV_PCE_MOUNT      : std_logic_vector(15 downto 0) := x"0103";     -- mount buffer of the backup RAM file (2 KB)
+-- P3: the MB128 file (drive 1 of the same vdrives.vhd)
+constant C_DEV_PCE_MB128      : std_logic_vector(15 downto 0) := x"0104";     -- mount buffer of the MB128 file (128 KB)
 constant C_DEV_VFILTERS       : std_logic_vector(15 downto 0) := x"010B";     -- HDMI filter coefficients (read-only BRAM, video_filters.vhd)
 
 ----------------------------------------------------------------------------------------------------------
@@ -108,9 +110,10 @@ constant C_DEV_VFILTERS       : std_logic_vector(15 downto 0) := x"010B";     --
 -- P2B: drive 0 is the backup RAM file (2048 bytes, the menu line "Backup RAM"; the Shell mounts
 -- /pce/bram.sav at the start, see PCE_BRAM_AUTO in m2m-rom.asm)
 type vd_buf_array is array(natural range <>) of std_logic_vector;
-constant C_VDNUM              : natural := 1;                                          -- amount of virtual drives; maximum is 15
+constant C_VDNUM              : natural := 2;                                          -- amount of virtual drives; maximum is 15
 constant C_VD_DEVICE          : std_logic_vector(15 downto 0) := C_DEV_PCE_VDRIVES;    -- device number of vdrives.vhd device
-constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_PCE_MOUNT,
+constant C_VD_BUFFER          : vd_buf_array := (  C_DEV_PCE_MOUNT,                   -- drive 0: the backup RAM
+                                                   C_DEV_PCE_MB128,                   -- drive 1: the MB128 (P3)
                                                    x"EEEE");                           -- Always finish the array using x"EEEE"
 
 ----------------------------------------------------------------------------------------------------------

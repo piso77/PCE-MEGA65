@@ -77,7 +77,20 @@ end
 reg         reset = 1'b1;
 reg  [11:0] joy_0 = 12'd0;                 // 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run,
 reg  [11:0] joy_1 = 12'd0;                 // 8 III, 9 IV, 10 V, 11 VI (joy_1: pad 2)
-reg         six_button = 1'b0, turbotap = 1'b0;
+reg         six_on = 1'b0, turbotap = 1'b0;   // six_on: "6-button pad: On" (P2B: six_button)
+reg         six_auto = 1'b0;               // P3: "6-button pad: Auto"
+integer     auto_i = 0;                    // P3: +auto=1: E with Auto first (pads_ef)
+integer     mb128_i = 0;                   // P3: +mb128=1: the menu line MB128 on
+reg         mb128_ena = 1'b0;
+string      mb_in_name = "", mb_out_name = "";   // P3: +mb128_in / +mb128_out (core alone)
+reg  [15:0] mb_a = 16'h0800, mb_d = 16'h0000;    // P3: the bk port of the MB128 (core alone: the bench)
+reg         mb_we = 1'b0;
+wire [15:0] mb_q;
+wire        mb_written;
+integer     mb_in_count = 0;               // the count of the record in +mb128_in (0: none)
+integer     mb_count_exp = 0;              // +mb128_count=n: the count the record must hold after the first start
+reg         hb_watch = 1'b0;               // P3: count the clk_sys with the second half of pad 1
+integer     hb_count = 0;
 reg         soft_rst = 1'b0;               // the reset of the M2M framework (full path)
 reg         ioctl_download = 1'b0;
 reg   [7:0] ioctl_index = 8'd0;
@@ -161,7 +174,7 @@ main #(.G_BRAM_QUIET_BITS(12)) dut      // quiet time 82 us instead of 0.34 s
 	.reset_soft_i(soft_rst), .reset_hard_i(1'b0), .pause_i(1'b0),
 	.video_retro15khz_i(1'b0), .overscan_i(1'b0), .border_black_i(1'b0), .sprites_extra_i(1'b0),
 	.raw_rgb_i(1'b0), .audio_boost_i(2'b00), .rom_swap_i(1'b0),
-	.six_button_i(six_button), .turbotap_i(turbotap),
+	.six_on_i(six_on), .six_auto_i(six_auto), .turbotap_i(turbotap), .mb128_i(mb128_ena),
 	.kb_key_num_i(kb_num), .kb_key_pressed_n_i(kb_pressed_n),
 	.joy_1_up_n_i(~joy_0[3]), .joy_1_down_n_i(~joy_0[2]), .joy_1_left_n_i(~joy_0[1]),
 	.joy_1_right_n_i(~joy_0[0]), .joy_1_fire_n_i(~joy_0[4]),
@@ -386,12 +399,21 @@ pce_core dut
 	.rom_swap(1'b0),
 	.joy_0(joy_0),
 	.joy_1(joy_1),
-	.six_button(six_button),
+	.six_on(six_on),
+	.six_auto(six_auto),
+	.six_active(),
 	.turbotap(turbotap),
 	.bram_addr(bram_a),
 	.bram_data(bram_d),
 	.bram_wr(bram_we),
 	.bram_q(bram_q),
+	.mb128_ena(mb128_ena),
+	.mb128_clk(clk),
+	.mb128_addr(mb_a),
+	.mb128_din(mb_d),
+	.mb128_we(mb_we),
+	.mb128_dout(mb_q),
+	.mb128_written(mb_written),
 	.ioctl_download(ioctl_download),
 	.ioctl_index(ioctl_index),
 	.ioctl_wr(ioctl_wr),
@@ -669,6 +691,67 @@ task automatic expect_bg(input integer x, input integer y, input integer c, inpu
 		$display("  ok: %s at BG (%0d,%0d): %s", what, x, y, gname);
 endtask
 
+// P3: the MB128 through its bk port (core alone): a file into its RAM, its RAM into a file, the
+// record of the test card (the last 128 bytes, unit 1023); then bk_address parked at 0800h, as
+// pce_bram_sd.vhd keeps it
+task automatic mb_word(input [15:0] w, output [15:0] q);
+	@(posedge clk);
+	mb_a <= w;
+	repeat (2) @(posedge clk);
+	#1;
+	q = mb_q;
+endtask
+
+task automatic mb_load_file(input string name);
+	integer fd, n;
+	reg [7:0] b [0:131071];
+	fd = $fopen(name, "rb");
+	if (fd == 0) begin $display("ERROR: cannot open %s", name); errors = errors + 1; return; end
+	n = $fread(b, fd);
+	$fclose(fd);
+	if (n != 131072) begin $display("ERROR: %s: %0d bytes (expected 131072)", name, n); errors = errors + 1; end
+	for (int w = 0; w < 65536; w++) begin
+		@(posedge clk);
+		mb_a <= w; mb_d <= {b[2 * w + 1], b[2 * w]}; mb_we <= 1'b1;
+	end
+	@(posedge clk);
+	mb_we <= 1'b0; mb_a <= 16'h0800;
+	mb_in_count = 0;
+	if (b[1023*128] == "M" && b[1023*128+1] == "6" && b[1023*128+2] == "5" && b[1023*128+3] == "M" &&
+	    b[1023*128+4] == "B" && b[1023*128+5] == "1" && b[1023*128+9] == 8'h5A)
+		mb_in_count = {b[1023*128+7], b[1023*128+6]};
+	$display("MB128: %s loaded (%0d bytes), record count %0d", name, n, mb_in_count);
+endtask
+
+task automatic mb_dump(input string name);
+	integer fd;
+	reg [15:0] q;
+	fd = $fopen(name, "wb");
+	for (int w = 0; w < 65536; w++) begin
+		mb_word(w, q);
+		$fwrite(fd, "%c%c", q[7:0], q[15:8]);
+	end
+	$fclose(fd);
+	mb_a <= 16'h0800;
+	$display("MB128: written into %s", name);
+endtask
+
+task automatic mb_check_record(input integer count);
+	reg [15:0] q [0:4];
+	reg [7:0] r [0:9];
+	for (int i = 0; i < 5; i++) mb_word(16'd65472 + i, q[i]);   // byte 1023 * 128 = word 65472
+	mb_a <= 16'h0800;
+	for (int i = 0; i < 5; i++) begin r[2 * i] = q[i][7:0]; r[2 * i + 1] = q[i][15:8]; end
+	checks = checks + 1;
+	if (r[0] != "M" || r[1] != "6" || r[2] != "5" || r[3] != "M" || r[4] != "B" || r[5] != "1" ||
+	    {r[7], r[6]} != count || r[8] != (r[6] ^ r[7] ^ 8'hA5) || r[9] != 8'h5A) begin
+		errors = errors + 1;
+		$display("ERROR: MB128 record: %02x %02x %02x %02x %02x %02x %02x %02x %02x %02x (expected M65MB1, count %0d)",
+		         r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9], count);
+	end else
+		$display("  ok: MB128 record in the RAM of the MB128 (through its bk port): M65MB1, count %0d", count);
+endtask
+
 // status block of a row (column 24)
 task automatic expect_row(input integer row, input integer c, input string what);
 	expect_bg(24*8+4, row*8+4, c, what);
@@ -714,7 +797,8 @@ endtask
 // ---------------------------------------------------------------- the run
 localparam ROW_CPU = 5, ROW_BLOCK = 6, ROW_SPEED = 7, ROW_RAM = 8, ROW_ROM = 9, ROW_DMA = 10,
            ROW_VBL = 11, ROW_TIMER = 12, ROW_VCE = 13, ROW_SGX = 14, ROW_PAD = 15, ROW_SF2 = 17,
-           ROW_VERDICT = 18, ROW_BRAM = 19, ROW_BOOT = 20, ROW_SIX = 21, ROW_TAP = 22;
+           ROW_VERDICT = 18, ROW_BRAM = 19, ROW_BOOT = 20, ROW_SIX = 21, ROW_TAP = 22,
+           ROW_MB = 23, ROW_MBCNT = 24;   // P3
 
 reg  [7:0] cart [0:(1<<22)-1];             // up to 4 MB (the Shell takes 2.5 MB + 512)
 integer    cart_size, fd, i, run_frames, v, vc, vdone, f0, big;
@@ -868,14 +952,14 @@ endtask
 
 task automatic keys_k();
 	$display("K: the keys of pad 1 (frame %0d):", frame_no);
-	six_button <= 1'b0;
+	six_on <= 1'b0;
 	key_check(keyset(K_C, K_A, K_S, K_D), 8'h00, 8'h00, "K1: option off, C A S D held: nothing seen");
-	six_button <= 1'b1;
+	six_on <= 1'b1;
 	wait_frames(1);
 	key_check(keyset(K_C), 8'h10, 8'h00, "K2: option on, C = I");
 	key_check(keyset(K_X), 8'h30, 8'h00, "K3: option on, X = II");
 	key_check(keyset(K_Z), 8'h30, 8'h01, "K4: option on, Z = III");
-	six_button <= 1'b0;
+	six_on <= 1'b0;
 	wait_frames(1);
 endtask
 
@@ -894,14 +978,14 @@ task automatic keys_k_r();
 		$display("ERROR: K5: the card shows no verdict after the new start of R (%0d frames)", f);
 	end else
 		$display("  ok: K5: the card ran its tests again (the verdict after %0d more frames)", f);
-	six_button <= 1'b0;
+	six_on <= 1'b0;
 	key_check(keyset(K_X), 8'h10, 8'h00, "K5: option off, X = I");
-	six_button <= 1'b1;
+	six_on <= 1'b1;
 	wait_frames(1);
 	kb_held <= keyset(K_Z);
 	wait_frames(2);
 	check_image("K6: option on, Z held: III", 8'h10, 8'h01, 8'h00);
-	six_button <= 1'b0;
+	six_on <= 1'b0;
 	wait_frames(2);
 	check_image("K6: then option off, Z still held: II", 8'h30, 8'h01, 8'h00);
 	kb_held <= 80'd0;
@@ -912,6 +996,10 @@ endtask
 // E: the 6-button pad, F: the Turbo Tap. Core alone F runs with the 6-button pad on, as in P2B
 // (a 6-button pad 1 and pad 2 on the Turbo Tap at once); on the full path with the option off,
 // as the stuck check of E3 (the review of 2026-12-04)
+`ifndef FULLPATH
+always @(posedge clk) if (hb_watch && dut.high_buttons === 1'b1) hb_count = hb_count + 1;
+`endif
+
 task automatic pads_ef();
 	string six_name [0:3];
 	string tap_name [0:4];
@@ -921,12 +1009,43 @@ task automatic pads_ef();
 	tap_name[0] = "up"; tap_name[1] = "right"; tap_name[2] = "down"; tap_name[3] = "left"; tap_name[4] = "I (fire)";
 	tap_bit[0] = 12'h008; tap_bit[1] = 12'h001; tap_bit[2] = 12'h004; tap_bit[3] = 12'h002; tap_bit[4] = 12'h010;
 `ifndef FULLPATH
-	six_button <= 1'b0;
+	six_on <= 1'b0;
 	press_check(0, 12'hF00, 1, 8'h00, "E1: option off, III-VI pressed: a 2-button pad, nothing seen");
-	six_button <= 1'b1;
+	if (auto_i) begin
+		// P3, +auto=1: "6-button pad: Auto". The bench's own rule: the protocol only for a file of
+		// 2.5 MB (with or without the 512-byte header: big). A 2.5 MB card then shows III-VI (EA,
+		// the steps of E2); a smaller card never shows the second half of the pad (white box:
+		// high_buttons never 1 while Auto is on, III-VI not seen) and six_active stays low
+		six_auto <= 1'b1;
+		wait_frames(1);
+		checks = checks + 1;
+		if (dut.six_active !== big[0]) begin
+			errors = errors + 1;
+			$display("ERROR: EA: Auto with a %0d-byte HuCard: six_active %b, expected %b", cart_size, dut.six_active, big[0]);
+		end else
+			$display("  ok: EA: Auto with a %0d-byte HuCard: six_active %b", cart_size, dut.six_active);
+		hb_count = 0;
+		hb_watch = 1'b1;
+		if (big)
+			for (int k = 0; k < 4; k++)
+				press_check(0, 12'h100 << k, 1, (8'h02 << k) - 8'h01, {"EA: Auto, 2.5 MB HuCard, ", six_name[k]});
+		else
+			press_check(0, 12'hF00, 1, 8'h00, "EA: Auto, a smaller HuCard, III-VI pressed: nothing seen");
+		hb_watch = 1'b0;
+		checks = checks + 1;
+		if (big ? (hb_count == 0) : (hb_count != 0)) begin
+			errors = errors + 1;
+			$display("ERROR: EA: Auto: pad 1 showed its second half for %0d clk_sys (expected %s)", hb_count, big ? "some" : "none");
+		end else
+			$display("  ok: EA: Auto: pad 1 showed its second half for %0d clk_sys (%s)", hb_count,
+			         big ? "the 6-button protocol" : "never: a 2-button pad");
+		six_auto <= 1'b0;
+	end
+	six_on <= 1'b1;
 	wait_frames(1);
-	for (int k = 0; k < 4; k++)
-		press_check(0, 12'h100 << k, 1, (8'h02 << k) - 8'h01, {"E2: 6-button pad, ", six_name[k]});
+	if (!(auto_i && big))
+		for (int k = 0; k < 4; k++)
+			press_check(0, 12'h100 << k, 1, (8'h02 << k) - 8'h01, {"E2: 6-button pad, ", six_name[k]});
 	// E3: the option goes off while pad 1 shows the second half of the 6-button pad (between the
 	// two scans of a frame; white box: high_buttons) and III is held. pce_core must clear the half
 	// (P2B decision 10), or pad 1 stays in it (all four directions low, III-VI as buttons) until the
@@ -934,7 +1053,7 @@ task automatic pads_ef();
 	joy_0 <= 12'h100;
 	wait_frames(1);
 	for (t = 0; t < 2000000 && dut.high_buttons !== 1'b1; t = t + 1) @(posedge clk);
-	six_button <= 1'b0;
+	six_on <= 1'b0;
 	wait_frames(1);
 	joy_0 <= 12'd0;
 	wait_frames(1);
@@ -945,12 +1064,12 @@ task automatic pads_ef();
 		         t, dut.high_buttons);
 	end else
 		$display("  ok: E3: the option off while pad 1 showed its second half, III held: back to the first half");
-	six_button <= 1'b1;
+	six_on <= 1'b1;
 	wait_frames(1);
 	turbotap <= 1'b0;
 	press_check(1, 12'h01A, 2, 8'h00, "F1: no Turbo Tap, pad 2 up, left, I pressed: not read");
 `else
-	six_button <= 1'b1;
+	six_on <= 1'b1;
 	wait_frames(1);
 	key_check(keyset(K_A), 8'hFF, 8'h03, "E2: 6-button pad, IV (key A)");
 	key_check(keyset(K_S), 8'hFF, 8'h07, "E2: 6-button pad, V (key S)");
@@ -963,19 +1082,19 @@ task automatic pads_ef();
 	// again before it
 	kb_held <= keyset(K_X);
 	#20000;
-	six_button <= 1'b0;
+	six_on <= 1'b0;
 	#20000;
-	six_button <= 1'b1;
+	six_on <= 1'b1;
 	#20000;
 	kb_held <= keyset(K_Z);
 	#20000;
-	six_button <= 1'b0;
+	six_on <= 1'b0;
 	#20000;
-	six_button <= 1'b1;
+	six_on <= 1'b1;
 	#20000;
 	kb_held <= keyset(K_C);
 	#20000;
-	six_button <= 1'b0;
+	six_on <= 1'b0;
 	wait_frames(1);
 	kb_held <= 80'd0;
 	wait_frames(1);
@@ -1206,6 +1325,17 @@ task automatic check_screen(input string tag);
 	else                             expect_row(ROW_BOOT, C_YELLOW, "BOOT COUNT (a new record: 1)");
 	expect_row(ROW_SIX,   C_YELLOW, "6-BUTTON (no input yet)");
 	expect_row(ROW_TAP,   C_YELLOW, "TURBO TAP (no input yet)");
+	if (mb128_i) begin
+		expect_row(ROW_MB, C_GREEN, "MB128 (the record written and read back)");
+		if (mb_in_count > 0 || boots > 1) expect_row(ROW_MBCNT, C_GREEN, "MB128 COUNT (the record was there)");
+		else                              expect_row(ROW_MBCNT, C_YELLOW, "MB128 COUNT (a new record: 1)");
+`ifndef FULLPATH
+		if (boots == 1) mb_check_record(mb_count_exp > 0 ? mb_count_exp : mb_in_count + 1);
+`endif
+	end else begin
+		expect_row(ROW_MB, C_BLUE, "MB128 (none: the menu line MB128 off)");
+		expect_row(ROW_MBCNT, C_BLUE, "MB128 COUNT (none)");
+	end
 	expect_bg(3*8+3, 3*8+2, C_WHITE, "title text (M)");
 	expect_bg(3*8+7, 3*8+2, C_BLUE, "title text (gap)");
 	expect_bg(28*8, 4, C_BLUE, "background");
@@ -1248,6 +1378,12 @@ initial begin
 	if (!$value$plusargs("cart=%s", cart_name)) cart_name = "testcard/testcard.pce";
 	if (!$value$plusargs("cart2=%s", cart2_name)) cart2_name = "";
 	v = $value$plusargs("sgx=%d", sgx_i);
+	v = $value$plusargs("auto=%d", auto_i);
+	v = $value$plusargs("mb128=%d", mb128_i);
+	v = $value$plusargs("mb128_count=%d", mb_count_exp);
+	mb128_ena = (mb128_i != 0);
+	if (!$value$plusargs("mb128_in=%s", mb_in_name)) mb_in_name = "";
+	if (!$value$plusargs("mb128_out=%s", mb_out_name)) mb_out_name = "";
 	v = $value$plusargs("bad=%d", bad_i);
 	if (!$value$plusargs("frames=%s", frames_prefix)) frames_prefix = "core";
 	nocheck = $test$plusargs("nocheck");
@@ -1258,6 +1394,9 @@ initial begin
 	v = $value$plusargs("trace=%d", trace_n);
 `endif
 
+`ifndef FULLPATH
+	if (mb_in_name != "") mb_load_file(mb_in_name);
+`endif
 	read_cart(cart_name);
 
 	// P2B: the backup RAM at the start: core alone formatted (+bram_count: with a boot record),
@@ -1436,6 +1575,9 @@ task automatic finish_run();
 	end
 `endif
 	if (errors == 0) vname = "PASS"; else vname = "FAIL";
+`ifndef FULLPATH
+	if (mb_out_name != "") mb_dump(mb_out_name);
+`endif
 	$display("RESULT: %0d checks, %0d errors: %s", checks, errors, vname);
 endtask
 

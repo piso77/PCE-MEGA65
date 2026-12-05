@@ -1,4 +1,4 @@
-; testcard.s: test HuCard of the xsim bench (PC Engine for MEGA65, P1, P2, P2B)
+; testcard.s: test HuCard of the xsim bench (PC Engine for MEGA65, P1, P2, P2B, P3)
 ;
 ; Bank 0 (8 KB, E000-FFFF after reset); make_card.py adds the banks 1-63 (512 KB in all).
 ; Assembled with -D BIGCARD=1 (P2): the 2.5 MB HuCard of Street Fighter II (make_card.py adds the
@@ -50,6 +50,10 @@
 ;   row 20  BOOT COUNT     the count in hex; green: the record was there (the backup RAM came
 ;                          back from its file or a reset), yellow: new (P2B)
 ;   row 21  6-BUTTON       yellow until III, IV, V and VI of pad 1 were seen, then green (P2B)
+;   row 23  MB128          P3: the record in the MB128 written and read back: green, red; no
+;                          block without an MB128 (the menu line MB128 off)
+;   row 24  MB128 COUNT    P3: the count of the record in the MB128 in hex; green: the record
+;                          was there (it came back from mb128.sav), yellow: new
 ;   row 22  TURBO TAP      yellow until up, right, down, left and I of pad 2 were seen, then
 ;                          green (P2B)
 ;
@@ -95,6 +99,8 @@ ROW_BRAM        = 19
 ROW_BOOT        = 20
 ROW_SIX         = 21
 ROW_TAP         = 22
+ROW_MB          = 23              ; P3
+ROW_MBCNT       = 24
 STATUS_COL      = 24
 
 BR_PAT          = $67C0         ; the backup RAM through MPR3 (bank F7): see the top
@@ -135,6 +141,11 @@ tap_seen:       .res 1              ; pad 2 through a Turbo Tap: inputs seen (as
 six_done:       .res 1
 tap_done:       .res 1
 bsave:          .res 16             ; the old bytes of the pattern test
+mb_tmp:         .res 1              ; P3: the MB128
+mb_req:         .res 1
+mb_st:          .res 1
+mb_rec:         .res 10             ; the record
+mb_chk:         .res 10             ; the record read back
 
 .segment "BSS"
 hexbuf:         .res 5              ; four hex digits and 0 (print reads it through ptr)
@@ -404,6 +415,7 @@ reset:          sei
                 plx
                 lda     #ROW_VERDICT
                 jsr     set_status
+                jsr     test_mb128              ; P3: rows 23 and 24
 .ifdef BIGCARD
                 jsr     write_rec
 .endif
@@ -689,6 +701,194 @@ boot_count:     ldx     #5
                 jsr     print
                 plx
                 lda     #ROW_BOOT
+                jmp     set_status
+
+; ------------------------------------------------------------------------------- MB128 (P3)
+; The MB128 (Memory Base 128) on the pad port: CLR clocks it, SEL is its data, and while it is
+; active it answers in the low nibble of the port. The card keeps a record in the last 128 bytes
+; of the MB128 (unit 1023), where a game saves last: "M65MB1", the count (16 bit), count lo xor
+; hi xor A5h, 5Ah. At every start: read the record (row 24: one more, green if it was there,
+; yellow if new), write it, read it back (row 23: green if it reads back as written, red if not).
+; Without an answer to the ident (the menu line MB128 off) both rows show no block. Not part of
+; the verdict, so that the benches without an MB128 stay as they were.
+MB_UNIT         = 1023          ; the last 128 bytes
+MB_RECLEN       = 10
+
+; A bit 0: the bit to send (SEL), then CLR rises; returns the low nibble of the port in A
+mb_bit:         and     #$01
+                sta     JOY                     ; SEL, CLR low
+                ora     #$02
+                sta     JOY                     ; CLR high: the MB128 takes SEL
+                nop
+                nop
+                lda     JOY
+                and     #$0F
+                rts
+
+; A: a byte to send, LSB first (X used)
+mb_byte:        sta     mb_tmp
+                ldx     #8
+@l:             lda     mb_tmp
+                jsr     mb_bit
+                lsr     mb_tmp
+                dex
+                bne     @l
+                rts
+
+; a byte read, LSB first, in A (X used)
+mb_getb:        ldx     #8
+@l:             cla
+                jsr     mb_bit
+                lsr     a
+                ror     mb_tmp
+                dex
+                bne     @l
+                lda     mb_tmp
+                rts
+
+; A clocks with SEL 0: the end of a command (X used)
+mb_clocks:      tax
+@l:             cla
+                jsr     mb_bit
+                dex
+                bne     @l
+                rts
+
+; A: the command (0 write, 1 read) for MB_RECLEN bytes at unit MB_UNIT: A8h, the ident (the MB128
+; answers with SEL in bit 2), the command, 10 bits of the address (units of 128 bytes), 20 bits
+; of the length in bits, every field LSB first. Carry set: the MB128 answered
+mb_cmd:         sta     mb_req
+                lda     #$A8
+                jsr     mb_byte
+                cla
+                jsr     mb_bit
+                lda     #1
+                jsr     mb_bit
+                cmp     #$04
+                bne     @none
+                lda     mb_req
+                jsr     mb_bit
+                lda     #<MB_UNIT
+                jsr     mb_byte
+                lda     #>MB_UNIT
+                jsr     mb_bit
+                lda     #>MB_UNIT
+                lsr     a
+                jsr     mb_bit
+                lda     #<(MB_RECLEN * 8)
+                jsr     mb_byte
+                lda     #>(MB_RECLEN * 8)
+                jsr     mb_byte
+                lda     #4                      ; bits 16-19 of the length: 0
+                jsr     mb_clocks
+                sec
+                rts
+@none:          clc
+                rts
+
+test_mb128:     lda     #1                      ; read the record
+                jsr     mb_cmd
+                bcs     @found
+                lda     #ROW_MB
+                ldx     #R_NONE
+                jsr     set_status
+                lda     #ROW_MBCNT
+                ldx     #R_NONE
+                jmp     set_status
+@found:         cly
+@rd:            jsr     mb_getb
+                sta     mb_rec,y
+                iny
+                cpy     #MB_RECLEN
+                bne     @rd
+                lda     #3
+                jsr     mb_clocks
+                ldx     #5
+@m:             lda     mb_rec,x
+                cmp     mb_magic,x
+                bne     @new
+                dex
+                bpl     @m
+                lda     mb_rec+6
+                eor     mb_rec+7
+                eor     #$A5
+                cmp     mb_rec+8
+                bne     @new
+                lda     mb_rec+9
+                cmp     #$5A
+                bne     @new
+                clc
+                lda     mb_rec+6
+                adc     #1
+                sta     v0
+                lda     mb_rec+7
+                adc     #0
+                sta     v0+1
+                lda     #R_PASS
+                bra     @write
+@new:           lda     #1
+                sta     v0
+                stz     v0+1
+                lda     #R_WAIT
+@write:         sta     mb_st
+                tii     mb_magic, mb_rec, 6
+                lda     v0
+                sta     mb_rec+6
+                lda     v0+1
+                sta     mb_rec+7
+                eor     v0
+                eor     #$A5
+                sta     mb_rec+8
+                lda     #$5A
+                sta     mb_rec+9
+                cla                             ; write it
+                jsr     mb_cmd
+                bcc     @bad
+                cly
+@wr:            lda     mb_rec,y
+                jsr     mb_byte
+                iny
+                cpy     #MB_RECLEN
+                bne     @wr
+                lda     #5
+                jsr     mb_clocks
+                lda     #1                      ; read it back
+                jsr     mb_cmd
+                bcc     @bad
+                cly
+@rb:            jsr     mb_getb
+                sta     mb_chk,y
+                iny
+                cpy     #MB_RECLEN
+                bne     @rb
+                lda     #3
+                jsr     mb_clocks
+                ldy     #MB_RECLEN - 1
+@cmp:           lda     mb_chk,y
+                cmp     mb_rec,y
+                bne     @bad
+                dey
+                bpl     @cmp
+                ldx     #R_PASS
+                bra     @show
+@bad:           ldx     #R_FAIL
+@show:          lda     #ROW_MB
+                jsr     set_status
+                clx                             ; the count in hex after the text (as BOOT COUNT)
+                lda     v0+1
+                jsr     hex2
+                lda     v0
+                jsr     hex2
+                stz     hexbuf+4
+                lda     #<hexbuf
+                sta     ptr
+                lda     #>hexbuf
+                sta     ptr+1
+                lda     #ROW_MBCNT
+                ldx     #15
+                jsr     print
+                lda     #ROW_MBCNT
+                ldx     mb_st
                 jmp     set_status
 
 ; A: byte -> two hex digits at hexbuf,x (X + 2)
@@ -1497,6 +1697,10 @@ txt_tab:        .byte   3
                 .word   s_six
                 .byte   ROW_TAP
                 .word   s_tap
+                .byte   ROW_MB
+                .word   s_mb
+                .byte   ROW_MBCNT
+                .word   s_mbcnt
 .ifdef BIGCARD
                 .byte   ROW_SF2
                 .word   s_sf2
@@ -1520,6 +1724,9 @@ s_bram:         .byte   "BACKUP RAM", 0
 s_boot:         .byte   "BOOT COUNT", 0
 s_six:          .byte   "6-BUTTON III-VI", 0
 s_tap:          .byte   "TURBO TAP PAD 2", 0
+s_mb:           .byte   "MB128", 0
+s_mbcnt:        .byte   "MB128 COUNT", 0
+mb_magic:       .byte   "M65MB1"
 boot_magic:     .byte   "M65BRM"
 log_magic:      .byte   "M65PAD"
 bram_pat:       .byte   $A5, $5A, $00, $FF, $01, $02, $04, $08, $10, $20, $40, $80, $3C, $C3, $96, $69

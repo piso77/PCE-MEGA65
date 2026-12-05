@@ -260,47 +260,50 @@ architecture synthesis of mega65_core is
 
    -- OSM selections within qnice_osm_control_i and main_osm_control_i: the flat line numbers of
    -- OPTM_ITEMS in config.vhd (CORE/m2m-rom/tests/pce_menu_check.py checks them against config.vhd).
-   -- P2B: line 4 " Backup RAM:%s" (a drive mount line: no bit used here) and the lines 19
-   -- " 6-button pad" and 20 " Turbo Tap" are new
-   constant C_MENU_OVERSCAN                  : natural := 6;
-   constant C_MENU_BORDER_BLACK              : natural := 7;
-   constant C_MENU_SPRITES                   : natural := 8;
-   constant C_MENU_RAW_RGB                   : natural := 9;
-   constant C_MENU_BOOST_NO                  : natural := 13;
-   constant C_MENU_BOOST_2X                  : natural := 14;
-   constant C_MENU_BOOST_4X                  : natural := 15;
-   constant C_MENU_ROM_SWAP                  : natural := 18;
-   constant C_MENU_SIX_BUTTON                : natural := 19;
-   constant C_MENU_TURBOTAP                  : natural := 20;
-   constant C_MENU_FLIP_JOYS                 : natural := 21;
-   constant C_MENU_PAUSE                     : natural := 22;
-   constant C_MENU_VOLUME_100                : natural := 26;
-   constant C_MENU_STEREO_MIX_FULL           : natural := 41;
-   constant C_MENU_STEREO_MIX_WIDE           : natural := 42;
-   constant C_MENU_STEREO_MIX_NARROW         : natural := 43;
-   constant C_MENU_STEREO_MIX_MONO           : natural := 44;
-   constant C_MENU_HDMI_16_9_50              : natural := 53;
-   constant C_MENU_HDMI_16_9_60              : natural := 54;
-   constant C_MENU_HDMI_4_3_50               : natural := 55;
-   constant C_MENU_HDMI_5_4_50               : natural := 56;
-   constant C_MENU_HDMI_640_60               : natural := 57;
-   constant C_MENU_HDMI_720_5994             : natural := 58;
-   constant C_MENU_HDMI_800_60               : natural := 59;
-   constant C_MENU_HDMI_FF                   : natural := 61;
-   constant C_MENU_HDMI_DVI                  : natural := 62;
-   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 66;
-   constant C_MENU_HDMI_FLT_SHARP            : natural := 67;
-   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 68;
-   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 69;
-   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 70;
-   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 71;
-   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 72;
-   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 73;
-   constant C_MENU_VGA_STD                   : natural := 81;
-   constant C_MENU_VGA_15KHZHSVS             : natural := 85;
-   constant C_MENU_VGA_15KHZCS               : natural := 86;
-   subtype  C_MENU_VOLUME is natural range 36 downto 26;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
-   subtype  c_menu_osm_scaling is natural range 100 downto 92;  -- menu lines " 50%" downto " 100%"
+   -- P2B: line 4 " Backup RAM:%s" (a drive mount line: no bit used here), " 6-button pad" and
+   -- " Turbo Tap" are new. P3: " 6-button pad: %s" is a submenu (lines 19-26: Off / Auto / On)
+   constant C_MENU_OVERSCAN                  : natural := 7;
+   constant C_MENU_BORDER_BLACK              : natural := 8;
+   constant C_MENU_SPRITES                   : natural := 9;
+   constant C_MENU_RAW_RGB                   : natural := 10;
+   constant C_MENU_BOOST_NO                  : natural := 14;
+   constant C_MENU_BOOST_2X                  : natural := 15;
+   constant C_MENU_BOOST_4X                  : natural := 16;
+   constant C_MENU_ROM_SWAP                  : natural := 19;
+   constant C_MENU_SIX_OFF                   : natural := 23;   -- P3: the submenu "6-button pad" (line 20)
+   constant C_MENU_SIX_AUTO                  : natural := 24;
+   constant C_MENU_SIX_ON                    : natural := 25;
+   constant C_MENU_TURBOTAP                  : natural := 28;
+   constant C_MENU_MB128                     : natural := 29;   -- P3
+   constant C_MENU_FLIP_JOYS                 : natural := 30;
+   constant C_MENU_PAUSE                     : natural := 31;
+   constant C_MENU_VOLUME_100                : natural := 35;
+   constant C_MENU_STEREO_MIX_FULL           : natural := 50;
+   constant C_MENU_STEREO_MIX_WIDE           : natural := 51;
+   constant C_MENU_STEREO_MIX_NARROW         : natural := 52;
+   constant C_MENU_STEREO_MIX_MONO           : natural := 53;
+   constant C_MENU_HDMI_16_9_50              : natural := 62;
+   constant C_MENU_HDMI_16_9_60              : natural := 63;
+   constant C_MENU_HDMI_4_3_50               : natural := 64;
+   constant C_MENU_HDMI_5_4_50               : natural := 65;
+   constant C_MENU_HDMI_640_60               : natural := 66;
+   constant C_MENU_HDMI_720_5994             : natural := 67;
+   constant C_MENU_HDMI_800_60               : natural := 68;
+   constant C_MENU_HDMI_FF                   : natural := 70;
+   constant C_MENU_HDMI_DVI                  : natural := 71;
+   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 75;
+   constant C_MENU_HDMI_FLT_SHARP            : natural := 76;
+   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 77;
+   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 78;
+   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 79;
+   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 80;
+   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 81;
+   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 82;
+   constant C_MENU_VGA_STD                   : natural := 90;
+   constant C_MENU_VGA_15KHZHSVS             : natural := 94;
+   constant C_MENU_VGA_15KHZCS               : natural := 95;
+   subtype  C_MENU_VOLUME is natural range 45 downto 35;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
+   subtype  c_menu_osm_scaling is natural range 109 downto 101;  -- menu lines " 50%" downto " 100%"
 
    -- Volume, Stereo Mix (applied in main.vhd), Master Audio Boost: held like the menu
    signal   main_volume      : natural range 0 to 20 := 20;           -- 0 = 0% (mute) .. 20 = 100%, 5% each
@@ -327,6 +330,9 @@ architecture synthesis of mega65_core is
    signal   qnice_bram_data     : std_logic_vector(15 downto 0);
    signal   qnice_mount_we      : std_logic;
    signal   qnice_mount_data    : std_logic_vector(7 downto 0);
+   -- P3: the mount buffer of the MB128 file (drive 1)
+   signal   qnice_mb_mount_we   : std_logic;
+   signal   qnice_mb_mount_data : std_logic_vector(7 downto 0);
 
 begin
 
@@ -433,8 +439,10 @@ begin
          raw_rgb_i              => main_osm_control_i(C_MENU_RAW_RGB),
          audio_boost_i          => main_boost,
          rom_swap_i             => main_osm_control_i(C_MENU_ROM_SWAP),
-         six_button_i           => main_osm_control_i(C_MENU_SIX_BUTTON),
+         six_on_i               => main_osm_control_i(C_MENU_SIX_ON),
+         six_auto_i             => main_osm_control_i(C_MENU_SIX_AUTO),
          turbotap_i             => main_osm_control_i(C_MENU_TURBOTAP),
+         mb128_i                => main_osm_control_i(C_MENU_MB128),
          kb_key_num_i           => main_kb_key_num_i,
          kb_key_pressed_n_i     => main_kb_key_pressed_n_i,
          joy_1_up_n_i           => main_joy_1_up_n_i,
@@ -594,10 +602,12 @@ begin
 
    qnice_bram_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_VDRIVES else '0';
    qnice_mount_we <= qnice_dev_we_i when qnice_dev_id_i = C_DEV_PCE_MOUNT else '0';
+   qnice_mb_mount_we <= qnice_dev_we_i when qnice_dev_id_i = C_DEV_PCE_MB128 else '0';
 
    qnice_dev_data_o <= qnice_load_data            when qnice_load_sel = '1' else
                        qnice_bram_data            when qnice_bram_sel = '1' else
                        x"00" & qnice_mount_data   when qnice_dev_id_i = C_DEV_PCE_MOUNT else
+                       x"00" & qnice_mb_mount_data when qnice_dev_id_i = C_DEV_PCE_MB128 else
                        qnice_vfilters_data        when qnice_dev_id_i = C_DEV_VFILTERS else
                        x"EEEE";
 
@@ -618,6 +628,22 @@ begin
          wren_a    => qnice_mount_we,
          q_a       => qnice_mount_data
       ); -- i_bram_mount_buf
+
+   -- P3: the mount buffer of the MB128 file (drive 1), the same for 128 KB (32 RAMB36; the 1541
+   -- disk buffer of the C64 core has 193 KB on the same falling edge)
+   i_mb128_mount_buf : entity work.dualport_2clk_ram
+      generic map (
+         ADDR_WIDTH   => 17,             -- 128 KB: the size of the MB128
+         DATA_WIDTH   => 8,
+         FALLING_A    => true
+      )
+      port map (
+         clock_a   => qnice_clk_i,
+         address_a => qnice_dev_addr_i(16 downto 0),
+         data_a    => qnice_dev_data_i(7 downto 0),
+         wren_a    => qnice_mb_mount_we,
+         q_a       => qnice_mb_mount_data
+      ); -- i_mb128_mount_buf
 
    i_video_filters : entity work.video_filters
       port map (

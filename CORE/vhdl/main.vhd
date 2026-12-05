@@ -55,8 +55,10 @@ entity main is
       raw_rgb_i              : in    std_logic;    -- Colors: raw RGB instead of the original palette
       audio_boost_i          : in    std_logic_vector(1 downto 0);   -- Master Audio Boost: 0 no, 1 2x, 2 4x
       rom_swap_i             : in    std_logic;    -- ROM Data Swap (bit-reversed dumps)
-      six_button_i           : in    std_logic;    -- pads with 6 buttons (Avenue Pad 6)
+      six_on_i               : in    std_logic;    -- "6-button pad: On": pad 1 is an Avenue Pad 6
+      six_auto_i             : in    std_logic;    -- P3: "6-button pad: Auto": only with a 2.5 MB HuCard
       turbotap_i             : in    std_logic;    -- Turbo Tap: pad 2 is joystick port 2
+      mb128_i                : in    std_logic;    -- P3: "MB128": the Memory Base 128 on the pad port
 
       ---------------------------
       -- PC Engine I/O ports
@@ -165,6 +167,7 @@ architecture synthesis of main is
    signal   btn_i, btn_ii, btn_iii                : std_logic;          -- pad 1 buttons of the keys
    signal   btn_iv, btn_v, btn_vi                 : std_logic;
    signal   key_vert, key_horz                    : std_logic := '0';
+   signal   six_active                            : std_logic;          -- P3: the 6-button protocol is on
    signal   joy_0, joy_1                          : std_logic_vector(11 downto 0);
    signal   core_reset                            : std_logic;
 
@@ -176,6 +179,11 @@ architecture synthesis of main is
    signal   bram_hold                             : std_logic;
    signal   bram_led                              : std_logic;
    signal   bram_led_yellow                       : std_logic;
+   signal   mb128_addr                            : std_logic_vector(15 downto 0);   -- P3: the MB128 file
+   signal   mb128_din                             : std_logic_vector(15 downto 0);
+   signal   mb128_we                              : std_logic;
+   signal   mb128_dout                            : std_logic_vector(15 downto 0);
+   signal   mb128_written                         : std_logic;
 
    -- core video and audio
    signal   vid_r, vid_g, vid_b       : std_logic_vector(7 downto 0);
@@ -214,12 +222,21 @@ architecture synthesis of main is
          rom_swap       : in  std_logic;
          joy_0          : in  std_logic_vector(11 downto 0);
          joy_1          : in  std_logic_vector(11 downto 0);
-         six_button     : in  std_logic;
+         six_on         : in  std_logic;
+         six_auto       : in  std_logic;
+         six_active     : out std_logic;
          turbotap       : in  std_logic;
          bram_addr      : out std_logic_vector(10 downto 0);
          bram_data      : out std_logic_vector(7 downto 0);
          bram_wr        : out std_logic;
          bram_q         : in  std_logic_vector(7 downto 0);
+         mb128_ena      : in  std_logic;
+         mb128_clk      : in  std_logic;
+         mb128_addr     : in  std_logic_vector(15 downto 0);
+         mb128_din      : in  std_logic_vector(15 downto 0);
+         mb128_we       : in  std_logic;
+         mb128_dout     : out std_logic_vector(15 downto 0);
+         mb128_written  : out std_logic;
          ioctl_download : in  std_logic;
          ioctl_index    : in  std_logic_vector(7 downto 0);
          ioctl_wr       : in  std_logic;
@@ -270,22 +287,28 @@ begin
    --
    --   cursor keys        D-pad
    --   Space              Select            Return     Run
-   --   "6-button pad" off (in the menu): a 2-button pad, II I from the left
+   --   6-button protocol off: a 2-button pad, II I from the left
    --     Z  X             buttons II, I     C A S D do nothing
-   --   "6-button pad" on: the Avenue Pad 6, bottom row III II I, top row IV V VI
+   --   6-button protocol on: the Avenue Pad 6, bottom row III II I, top row IV V VI
    --     Z  X  C          buttons III, II, I
    --     A  S  D          buttons IV, V, VI
+   --   The protocol is on with "6-button pad: On", and with "Auto" (the default, P3) only while a
+   --   HuCard of 2.5 MB is loaded (pce_core: six_active; Street Fighter II' Champion Edition)
    --   joystick port 1    D-pad, fire = button I in both modes ("Flip joystick ports" in the
    --                      menu: port 2)
    --   joystick port 2    pad 2: D-pad, fire = button I; the PC Engine reads it only through
    --                      the Turbo Tap ("Turbo Tap" in the menu), as on the real console with
    --                      its single pad port
    --
-   -- With the option on, a 2-button game reads X as II and C as I, as with a real Avenue Pad 6
-   -- switched to 6 buttons. The keys are kept as keys (key_z ... key_d) and turned into buttons
-   -- after that (btn_i ... btn_vi): a key held while the option changes gives its new button at
-   -- once and leaves nothing pressed (pce_core also clears the second half of the 6-button pad
-   -- when the option goes off). The cursor up and left keys of the MEGA65 also press the vertical
+   -- With the protocol on, a game that knows only the 2-button pad can misbehave: every CLR
+   -- switches the pad between its two halves, and the second half reads 0000 on SEL 1 (all four
+   -- directions pressed, how a 6-button game finds the pad), so such a game sees up, down, left and
+   -- right held in every other frame, as with a real Avenue Pad 6 switched to 6 buttons (upstream
+   -- warns about it; the Dragon's Curse menu of the P2B hardware test). Hence "Auto" (P3). The keys
+   -- are kept as keys (key_z ... key_d) and turned into buttons after that (btn_i ... btn_vi): a key
+   -- held while the protocol goes on or off gives its new button at once and leaves nothing pressed
+   -- (pce_core also clears the second half of the 6-button pad when the protocol goes off). The
+   -- cursor up and left keys of the MEGA65 also press the vertical
    -- and horizontal cursor key (with shift, as on the C64), so down and right only count without
    -- them.
    --------------------------------------------------------------------------------------------------
@@ -315,12 +338,12 @@ begin
    key_right <= key_horz and not key_left;
 
    -- the buttons of the keys (see above): off Z X = II I; on Z X C = III II I, A S D = IV V VI
-   btn_i   <= key_c when six_button_i = '1' else key_x;
-   btn_ii  <= key_x when six_button_i = '1' else key_z;
-   btn_iii <= key_z and six_button_i;
-   btn_iv  <= key_a and six_button_i;
-   btn_v   <= key_s and six_button_i;
-   btn_vi  <= key_d and six_button_i;
+   btn_i   <= key_c when six_active = '1' else key_x;
+   btn_ii  <= key_x when six_active = '1' else key_z;
+   btn_iii <= key_z and six_active;
+   btn_iv  <= key_a and six_active;
+   btn_v   <= key_s and six_active;
+   btn_vi  <= key_d and six_active;
 
    -- pce_core (MiSTer order): 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run, 8 III,
    -- 9 IV, 10 V, 11 VI (active high)
@@ -364,12 +387,21 @@ begin
          rom_swap       => rom_swap_i,
          joy_0          => joy_0,
          joy_1          => joy_1,
-         six_button     => six_button_i,
+         six_on         => six_on_i,
+         six_auto       => six_auto_i,
+         six_active     => six_active,
          turbotap       => turbotap_i,
          bram_addr      => bram_addr,
          bram_data      => bram_data,
          bram_wr        => bram_wr,
          bram_q         => bram_q,
+         mb128_ena      => mb128_i,
+         mb128_clk      => clk_qnice_i,
+         mb128_addr     => mb128_addr,
+         mb128_din      => mb128_din,
+         mb128_we       => mb128_we,
+         mb128_dout     => mb128_dout,
+         mb128_written  => mb128_written,
          ioctl_download => ioctl_download_i,
          ioctl_index    => ioctl_index_i,
          ioctl_wr       => ioctl_wr_i,
@@ -401,7 +433,7 @@ begin
       ); -- i_pce_core
 
    --------------------------------------------------------------------------------------------------
-   -- Backup RAM with its file on the SD card (P2B)
+   -- Backup RAM with its file on the SD card (P2B) and the MB128 with its file (P3)
    --------------------------------------------------------------------------------------------------
 
    i_pce_bram_sd : entity work.pce_bram_sd
@@ -423,7 +455,12 @@ begin
          qnice_data_i   => qnice_bram_data_i,
          qnice_data_o   => qnice_bram_data_o,
          qnice_ce_i     => qnice_bram_ce_i,
-         qnice_we_i     => qnice_bram_we_i
+         qnice_we_i     => qnice_bram_we_i,
+         mb_written_i   => mb128_written,
+         mb_addr_o      => mb128_addr,
+         mb_din_o       => mb128_din,
+         mb_we_o        => mb128_we,
+         mb_dout_i      => mb128_dout
       ); -- i_pce_bram_sd
 
    drive_led_o     <= bram_led;

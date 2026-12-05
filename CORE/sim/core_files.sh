@@ -15,6 +15,8 @@ echo "sv $UP/color_mix.sv"
 echo "sv $CORE/../M2M/vhdl/controllers/MiSTer/iir_filter.v"
 echo "v $UP/sdram.v"
 echo "sv $CORE/rtl/pce_core.sv"
+echo "sv $UP/mb128.sv"
+echo "sv $CORE/xilinx/dpram_difclk_xil.sv"
 echo "vhdl93 $CORE/xilinx/dpram_xil.vhd"
 for f in HUC6280_PKG.vhd HUC6280_MC.vhd AddSubBCD.vhd HUC6280_ALU.vhd HUC6280_AG.vhd HUC6280_CPU.vhd \
          psg.vhd HUC6280.vhd; do

@@ -27,7 +27,8 @@
 
 package tb_keys_pkg;
 	logic [11:0] joy_0 = 12'hxxx, joy_1 = 12'hxxx;
-	logic        six_button = 1'bx, turbotap = 1'bx, reset = 1'bx;
+	logic        six_on = 1'bx, six_auto = 1'bx, turbotap = 1'bx, reset = 1'bx;
+	logic        sf2 = 1'b0;             // P3: the bench's HuCard has 2.5 MB (the stub's rule of pce_core)
 endpackage
 
 // ---------------------------------------------------------------- the stub of pce_core
@@ -48,12 +49,21 @@ module pce_core
 	input         rom_swap,
 	input  [11:0] joy_0,
 	input  [11:0] joy_1,
-	input         six_button,
+	input         six_on,
+	input         six_auto,
+	output        six_active,
 	input         turbotap,
 	output [10:0] bram_addr,
 	output  [7:0] bram_data,
 	output        bram_wr,
 	input   [7:0] bram_q,
+	input         mb128_ena,        // P3
+	input         mb128_clk,
+	input  [15:0] mb128_addr,
+	input  [15:0] mb128_din,
+	input         mb128_we,
+	output [15:0] mb128_dout,
+	output        mb128_written,
 	input         ioctl_download,
 	input   [7:0] ioctl_index,
 	input         ioctl_wr,
@@ -86,13 +96,18 @@ module pce_core
 	always @* begin
 		tb_keys_pkg::joy_0      = joy_0;
 		tb_keys_pkg::joy_1      = joy_1;
-		tb_keys_pkg::six_button = six_button;
+		tb_keys_pkg::six_on     = six_on;
+		tb_keys_pkg::six_auto   = six_auto;
 		tb_keys_pkg::turbotap   = turbotap;
 		tb_keys_pkg::reset      = reset;
 	end
+	// P3: the rule of pce_core (On, or Auto with a 2.5 MB HuCard); the bench sets the card size
+	assign six_active  = six_on | (six_auto & tb_keys_pkg::sf2);
 	assign bram_addr   = 11'd0;
 	assign bram_data   = 8'd0;
 	assign bram_wr     = 1'b0;
+	assign mb128_dout  = 16'h0000;
+	assign mb128_written = 1'b0;
 	assign ioctl_wait  = 1'b0;
 	assign ce_pix      = 1'b0;
 	assign vid_r       = 8'd0;
@@ -139,7 +154,8 @@ integer     kb_num = 0;
 always @(posedge clk) kb_num <= (kb_num == 79) ? 0 : kb_num + 1;
 wire        kb_pressed_n = !kb_held[kb_num];
 reg   [4:0] joy1 = 5'd0, joy2 = 5'd0;      // 0 right, 1 left, 2 down, 3 up, 4 fire (1 = pressed)
-reg         six = 1'b0, tap = 1'b0;
+reg         six = 1'b0, tap = 1'b0;          // six: "6-button pad: On"
+reg         auto_ = 1'b0;                     // P3: "6-button pad: Auto"
 integer     checks = 0, errors = 0;
 integer     volume = 20;
 
@@ -155,7 +171,7 @@ main #(.G_BRAM_QUIET_BITS(12)) dut
 	.reset_soft_i(1'b0), .reset_hard_i(1'b0), .pause_i(1'b0),
 	.video_retro15khz_i(1'b0), .overscan_i(1'b0), .border_black_i(1'b0), .sprites_extra_i(1'b0),
 	.raw_rgb_i(1'b0), .audio_boost_i(2'b00), .rom_swap_i(1'b0),
-	.six_button_i(six), .turbotap_i(tap),
+	.six_on_i(six), .six_auto_i(auto_), .turbotap_i(tap), .mb128_i(1'b0),
 	.kb_key_num_i(kb_num), .kb_key_pressed_n_i(kb_pressed_n),
 	.joy_1_up_n_i(~joy1[3]), .joy_1_down_n_i(~joy1[2]), .joy_1_left_n_i(~joy1[1]),
 	.joy_1_right_n_i(~joy1[0]), .joy_1_fire_n_i(~joy1[4]),
@@ -208,17 +224,25 @@ function automatic [79:0] keyset(input integer a, input integer b = -1, input in
 	if (f >= 0) keyset[f] = 1'b1;
 endfunction
 
+// P3: the menu setting (Off / Auto / On) and, for Auto, the size of the HuCard
+function automatic string mode_name();
+	if (six === 1'b1 && auto_ === 1'b0) mode_name = "on";
+	else if (six === 1'b0 && auto_ === 1'b0) mode_name = "off";
+	else if (six === 1'b0 && auto_ === 1'b1) mode_name = tb_keys_pkg::sf2 ? "auto, 2.5 MB HuCard" : "auto, smaller HuCard";
+	else mode_name = $sformatf("on %b auto %b", six, auto_);
+endfunction
+
 // pad 1 must be e, pad 2 e2; the core gets the options and no reset
 task automatic expect_pad(input [11:0] e, input string what, input [11:0] e2 = 12'h000);
 	checks++;
-	if (tb_keys_pkg::joy_0 !== e || tb_keys_pkg::joy_1 !== e2 || tb_keys_pkg::six_button !== six ||
-	    tb_keys_pkg::turbotap !== tap || tb_keys_pkg::reset !== 1'b0) begin
+	if (tb_keys_pkg::joy_0 !== e || tb_keys_pkg::joy_1 !== e2 || tb_keys_pkg::six_on !== six ||
+	    tb_keys_pkg::six_auto !== auto_ || tb_keys_pkg::turbotap !== tap || tb_keys_pkg::reset !== 1'b0) begin
 		errors++;
-		$display("ERROR: %s (6-button %s): pad 1 %s, expected %s; pad 2 %s, expected %s; six_button %b turbotap %b reset %b",
-		         what, onoff(six), bnames(tb_keys_pkg::joy_0), bnames(e), bnames(tb_keys_pkg::joy_1),
-		         bnames(e2), tb_keys_pkg::six_button, tb_keys_pkg::turbotap, tb_keys_pkg::reset);
+		$display("ERROR: %s (6-button %s): pad 1 %s, expected %s; pad 2 %s, expected %s; six_on %b six_auto %b turbotap %b reset %b",
+		         what, mode_name(), bnames(tb_keys_pkg::joy_0), bnames(e), bnames(tb_keys_pkg::joy_1),
+		         bnames(e2), tb_keys_pkg::six_on, tb_keys_pkg::six_auto, tb_keys_pkg::turbotap, tb_keys_pkg::reset);
 	end else
-		$display("  ok: %s (6-button %s): pad 1 %s%s", what, onoff(six), bnames(e),
+		$display("  ok: %s (6-button %s): pad 1 %s%s", what, mode_name(), bnames(e),
 		         e2 != 0 ? {", pad 2 ", bnames(e2)} : "");
 endtask
 
@@ -372,6 +396,51 @@ initial begin
 	hold(80'd0);
 	expect_pad(12'h000, "T7: released with the option off");
 	switch_to(1'b1, 12'h000, "T7: then option on");
+
+	// ---- P3: "6-button pad: Auto": the keys follow the protocol of the core (six_active: on only
+	// with a HuCard of 2.5 MB), also when the card changes while keys are held
+	$display("A: 6-button pad Auto:");
+	six <= 1'b0;
+	auto_ <= 1'b1;
+	tb_keys_pkg::sf2 = 1'b0;
+	settle();
+	expect_pad(12'h000, "A1: nothing held");
+	press(keyset(K_X), 5'd0, B_I, "A1: X");
+	press(keyset(K_Z), 5'd0, B_II, "A1: Z");
+	press(keyset(K_C, K_A, K_S, K_D), 5'd0, 12'h000, "A1: C A S D together");
+	press(80'd0, 5'h10, B_I, "A1: joystick port 1 fire");
+	tb_keys_pkg::sf2 = 1'b1;
+	settle();
+	press(keyset(K_X), 5'd0, B_II, "A2: X");
+	press(keyset(K_Z), 5'd0, B_III, "A2: Z");
+	press(keyset(K_C), 5'd0, B_I, "A2: C");
+	press(keyset(K_A, K_S, K_D), 5'd0, B_IV | B_V | B_VI, "A2: A S D together");
+	press(80'd0, 5'h10, B_I, "A2: joystick port 1 fire");
+	// the card changes while Z and C are held (a 2.5 MB card ejected, another one loaded)
+	hold(keyset(K_Z, K_C));
+	expect_pad(B_III | B_I, "A3: Z and C held, 2.5 MB HuCard");
+	tb_keys_pkg::sf2 = 1'b0;
+	repeat (2) @(posedge clk);
+	#1;
+	expect_pad(B_II, "A3: Z and C held, then a smaller HuCard, at once");
+	settle();
+	expect_pad(B_II, "A3: Z and C held, then a smaller HuCard");
+	tb_keys_pkg::sf2 = 1'b1;
+	settle();
+	expect_pad(B_III | B_I, "A3: Z and C held, a 2.5 MB HuCard again");
+	hold(80'd0);
+	expect_pad(12'h000, "A3: released");
+	// Off and On do not look at the card
+	auto_ <= 1'b0;
+	six <= 1'b0;
+	settle();
+	press(keyset(K_X, K_Z, K_C, K_A), 5'd0, B_I | B_II, "A4: off with a 2.5 MB HuCard: X Z C A");
+	six <= 1'b1;
+	tb_keys_pkg::sf2 = 1'b0;
+	settle();
+	press(keyset(K_X, K_Z, K_C, K_A), 5'd0, B_I | B_II | B_III | B_IV, "A5: on with a smaller HuCard: X Z C A");
+	six <= 1'b0;
+	settle();
 
 	$display("RESULT: %0d checks, %0d errors: %s", checks, errors, errors == 0 ? "PASS" : "FAIL");
 	$finish;

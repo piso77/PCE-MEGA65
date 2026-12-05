@@ -144,6 +144,8 @@ _FF_RET         MOVE    R0, R9
 ; by the size of 2.5 MB. Empty files are rejected. P2B: a backup RAM file
 ; (the context of mounting) has exactly 2048 bytes, the size of the backup
 ; RAM: the core copies it from and to the first 2048 bytes of the mount buffer.
+; P3: on the menu line of the MB128 file (R10) exactly 131072 bytes instead;
+; any other R10 (also 0: VD_NEXT_DISK) means the backup RAM line.
 PREP_LOAD_IMAGE INCRB
 
                 CMP     CTX_MOUNT_DISKIMG, R9   ; backup RAM file?
@@ -176,7 +178,9 @@ _PLI_EMPTY      MOVE    1, R8
                 MOVE    PCE_S_EMPTY, R9
                 RBRA    _PLI_RET, 1
 
-_PLI_BRAM       MOVE    R8, R1
+_PLI_BRAM       CMP     PCE_OPTM_G_MB128_FILE, R10
+                RBRA    _PLI_MB128, Z
+                MOVE    R8, R1
                 ADD     FAT32$FDH_SIZE_HI, R1
                 CMP     0, @R1                  ; high word of the size: 0
                 RBRA    _PLI_BSIZE, !Z
@@ -186,6 +190,18 @@ _PLI_BRAM       MOVE    R8, R1
                 RBRA    _PLI_OK, Z
 _PLI_BSIZE      MOVE    1, R8
                 MOVE    PCE_S_BRAM_SIZE, R9
+                RBRA    _PLI_RET, 1
+
+_PLI_MB128      MOVE    R8, R1                  ; P3: the MB128 file
+                ADD     FAT32$FDH_SIZE_HI, R1
+                CMP     PCE_MB128_HI, @R1       ; high word of the size: 2
+                RBRA    _PLI_MSIZE, !Z
+                MOVE    R8, R0
+                ADD     FAT32$FDH_SIZE_LO, R0
+                CMP     0, @R0                  ; low word: 0
+                RBRA    _PLI_OK, Z
+_PLI_MSIZE      MOVE    1, R8
+                MOVE    PCE_S_MB128_SIZE, R9
                 RBRA    _PLI_RET, 1
 
 _PLI_OK         XOR     R8, R8                  ; OK, image type 0
@@ -232,17 +248,22 @@ UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1
 ; P2B: then mount the backup RAM file /pce/bram.sav (PCE_BRAM_AUTO) in an
 ; invisible menu session, as if the user had picked it in the menu. Whatever
 ; the result, the core starts: without the file the backup RAM is not saved.
+; P3: the same for the MB128 file /pce/mb128.sav (drive 1), in a second session.
 PREP_START      INCRB
                 RSUB    LOAD_HDMI_FILTER, 1
                 MOVE    PCE_BRAM_AUTO, R8       ; R8: routine of the session
-                XOR     R9, R9                  ; R9: its argument (unused)
+                XOR     R9, R9                  ; R9: its argument: drive 0
+                RSUB    SC$SESSION, 1
+                MOVE    PCE_BRAM_AUTO, R8
+                MOVE    1, R9                   ; drive 1: the MB128 file
                 RSUB    SC$SESSION, 1
                 XOR     R8, R8
                 XOR     R9, R9
                 DECRB
                 RET
 
-; PCE_BRAM_AUTO: mount the backup RAM file /pce/bram.sav (P2B)
+; PCE_BRAM_AUTO: mount the backup RAM file /pce/bram.sav (P2B) or, with
+; R8 = 1, the MB128 file /pce/mb128.sav as drive 1 (P3, PCE_AUTO_TAB)
 ;
 ; Runs once at the start inside the invisible menu session of PREP_START
 ; (SC$SESSION): HANDLE_MOUNTING mounts the file as drive 0 just as if the
@@ -260,11 +281,15 @@ PREP_START      INCRB
 ; /pce becomes the active directory of HANDLE_DEV first (FAT32 FILE_OPEN
 ; keeps the active directory, also for a path).
 ;
-; Input:  R8: unused (the argument of SC$SESSION)
+; Input:  R8: the drive (the argument of SC$SESSION): 0 bram.sav, 1 mb128.sav
 ; Output: R8: 0 = mounted, 1 = no SD card, 2 = no usable file /pce/bram.sav,
 ;             3 = HANDLE_MOUNTING did not mount it
 ;         R9 .. R12: not preserved (SC$IN_SESSION restores them)
 PCE_BRAM_AUTO   INCRB
+                MOVE    R8, R7                  ; R7: the drive
+                MOVE    R8, R5
+                ADD     R8, R5
+                ADD     PCE_AUTO_TAB, R5        ; R5: its file name and menu group
                 MOVE    1, R6                   ; R6: status: no SD card
 
                 ; the SD card of HANDLE_DEV, as in HANDLE_MOUNTING: after a
@@ -300,14 +325,16 @@ _PBA_CD         MOVE    2, R6                   ; R6: status: no usable file
                 RBRA    _PBA_RET, !Z
                 MOVE    HANDLE_DEV, R8
                 MOVE    _DIRBR_FH, R9           ; the scratch file handle
-                MOVE    PCE_BRAM_NAME, R10      ; (as LOAD_IMAGE)
+                MOVE    @R5, R10                ; the name (as LOAD_IMAGE)
                 XOR     R11, R11
                 SYSCALL(f32_fopen, 1)           ; R10: error code, 0 = OK
                 CMP     0, R10
                 RBRA    _PBA_RET, !Z
                 MOVE    R9, R8                  ; R8: file handle
                 MOVE    CTX_MOUNT_DISKIMG, R9   ; R9: context
-                MOVE    PCE_OPTM_G_BRAM, R10    ; R10: menu group
+                MOVE    R5, R10
+                ADD     1, R10
+                MOVE    @R10, R10               ; R10: menu group
                 RSUB    PREP_LOAD_IMAGE, 1
                 CMP     0, R8
                 RBRA    _PBA_RET, !Z
@@ -315,19 +342,19 @@ _PBA_CD         MOVE    2, R6                   ; R6: status: no usable file
                 ; mount it like a file picked in the file browser
                 MOVE    3, R6                   ; R6: status: not mounted
                 MOVE    HM_PRESELECT, R0
-                MOVE    PCE_BRAM_NAME, @R0
-                XOR     R8, R8                  ; R8: drive 0
+                MOVE    @R5, @R0
+                MOVE    R7, R8                  ; R8: the drive
                 XOR     R9, R9                  ; R9: no Space
                 XOR     R10, R10                ; R10: virtual drive mode
                 RSUB    HANDLE_MOUNTING, 1
                 MOVE    0, @R0                  ; the preselection is used up
-                XOR     R8, R8
-                RSUB    VD_MOUNTED, 1           ; Carry = 1: drive 0 mounted
+                MOVE    R7, R8
+                RSUB    VD_MOUNTED, 1           ; Carry = 1: the drive is mounted
                 RBRA    _PBA_RET, !C
 
                 ; select the menu line and set its menu bit, as the menu does
                 ; for a mount by the user
-                RSUB    VD_MENGRP, 1            ; R9: menu index of drive 0
+                RSUB    VD_MENGRP, 1            ; R9: menu index of the drive
                 RBRA    _PBA_RET, !C
                 MOVE    R9, R8
                 MOVE    1, R9
@@ -630,11 +657,18 @@ PCE_EXT_SAV     .ASCII_W ".SAV"
 PCE_S_TOO_BIG   .ASCII_W "\n\nThe file is too big: a\nHuCard has up to 2.5 MB.\n"
 PCE_S_EMPTY     .ASCII_W "\n\nThe file is empty.\n"
 PCE_S_BRAM_SIZE .ASCII_W "\n\nA backup RAM file has\nexactly 2048 bytes.\n"
+PCE_S_MB128_SIZE .ASCII_W "\n\nAn MB128 file has\nexactly 131072 bytes.\n"
 
 ; P2B: the backup RAM file: its size, the file that PREP_START mounts
 PCE_BRAM_SIZE   .EQU    0x0800
 PCE_BRAM_DIR    .ASCII_W "/pce"
 PCE_BRAM_NAME   .ASCII_W "bram.sav"
+; P3: the MB128 file: its size (high word 2, low word 0), the file that
+; PREP_START mounts as drive 1; PCE_BRAM_AUTO: name and menu group per drive
+PCE_MB128_HI    .EQU    0x0002
+PCE_MB128_NAME  .ASCII_W "mb128.sav"
+PCE_AUTO_TAB    .DW     PCE_BRAM_NAME, PCE_OPTM_G_BRAM
+                .DW     PCE_MB128_NAME, PCE_OPTM_G_MB128_FILE
 
 ; This needs to be the last thing before the "Variables" sections starts
 END_OF_ROM      .DW 0
@@ -658,19 +692,21 @@ END_OF_ROM      .DW 0
 ; The On-Screen-Menu uses the heap for several data structures. This heap
 ; is located before the main system heap in memory.
 ; You need to deduct MENU_HEAP_SIZE from the actual heap size below.
-; Example: If your HEAP_SIZE would be 30208, then you write 30208-2624=27584
+; Example: If your HEAP_SIZE would be 30208, then you write 30208-2304=27904
 ; instead, but when doing the sanity check calculations, you use 30208
 ;
-; Budget 1 = 22 + 1155 + 4 * 106 = 1601 words (record header + item
-; string + the groups/stdsel/lines/dependency arrays, one word per item each).
-; Budget 2 = (2 * VDRIVES_NUM + submenus + CRTROM_MAN_NUM) * OSM width =
-; (2 + 7 + 2) x 26 = 286 words for the "%s" replacement strings and the
-; parking slot of the drive. Peak use is 1887 words (P2B: one drive, three
-; more lines); MENU_HEAP_SIZE leaves 289 words of headroom (see
-; LOG_HEAP1/LOG_HEAP2 on the serial console for the live numbers).
+; 2304 words comfortably fit the current menu: 115 items, 8 submenus and a
+; 1240-character OPTM_ITEMS string give budget 1 = 22 + 1240 + 4 * 115 = 1722
+; words (record header + item string + the groups/stdsel/lines/dependency
+; arrays, one word per item each). Budget 2 = (2 * VDRIVES_NUM + submenus +
+; CRTROM_MAN_NUM) x OSM width = 14 x 26 = 364 words for the "%s" replacement
+; strings and the parking slots of the drives. Peak use is 1722 + 364 = 2086,
+; leaving 218 words of headroom (P3: two drives, nine more lines; P2B had a
+; peak of 1887 in 2176 words; see LOG_HEAP1/LOG_HEAP2 on the serial console
+; for the live numbers).
 ; The OPTM_ITEMS string is read through a 4K window of config.vhd, so it must
-; stay below 4096 characters (1155 now, pce_menu_check.py checks it).
-MENU_HEAP_SIZE  .EQU 2176
+; stay below 4096 characters (1240 now); pce_menu_check.py checks it.
+MENU_HEAP_SIZE  .EQU 2304
 
 #ifndef RELEASE
 
@@ -678,21 +714,21 @@ MENU_HEAP_SIZE  .EQU 2176
 ; this needs to be the last variable before the monitor variables as it is
 ; only defined as "BLOCK 1" to avoid a large amount of null-values in
 ; the ROM file
-HEAP_SIZE       .EQU 4992                       ; 7168 - MENU_HEAP_SIZE
+HEAP_SIZE       .EQU 4864                       ; 7168 - 2304 = 4864
 HEAP            .BLOCK 1
 
 ; in RELEASE mode: 27k of heap which leads to a better user experience when
 ; it comes to folders with a lot of files
 #else
 
-HEAP_SIZE       .EQU 28032                      ; 30208 - MENU_HEAP_SIZE
+HEAP_SIZE       .EQU 27904                      ; 30208 - 2304 = 27904
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract
 ; it from FF00 because this is at the moment the highest address that we
 ; can use as RAM: 0xFEE0
 ; Mind the menu: OPTM_RUN and OPTM_SHOW each reserve one stack word per menu
-; line (106 lines today), so a much larger menu needs a larger stack.
+; line (115 lines today), so a much larger menu needs a larger stack.
 
                 .ORG    0xFEE0                  ; @TODO: automate calculation
 #endif

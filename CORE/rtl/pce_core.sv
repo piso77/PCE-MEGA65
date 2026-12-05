@@ -10,7 +10,8 @@
 //             ROM Data Swap), the palette RAM, color_mix, the PSG low-pass filter, the audio
 //             mixer and the Master Audio Boost compressor, the input logic of the pads (P2B:
 //             pads 1 and 2, the 6-button pads of the "Controller: 6 Buttons" option and the
-//             Turbo Tap of the "Turbo Tap" option, as upstream)
+//             Turbo Tap of the "Turbo Tap" option, as upstream; P3: the 6-button protocol also
+//             as "Auto": only for HuCards of 2.5 MB, see six_active)
 //    changed  P2: the HuCard ROM is in the SDRAM of the R6 board (rtl/sdram.v of the fork,
 //             MEGA65 version, on clk_ram as upstream), up to 2.5 MB plus a header (Street
 //             Fighter II); the download comes as bytes (pce_load.vhd) and is put together
@@ -52,7 +53,9 @@ module pce_core
 	// 6 Select, 7 Run, 8 III, 9 IV, 10 V, 11 VI (III-VI: 6-button pads)
 	input  [11:0] joy_0,
 	input  [11:0] joy_1,
-	input         six_button,       // Controller: 6 Buttons [30:29] = 2
+	input         six_on,           // "6-button pad: On" (upstream Controller: 6 Buttons [30:29] = 2)
+	input         six_auto,         // P3: "6-button pad: Auto": the protocol only for HuCards of 2.5 MB
+	output        six_active,       // P3: the 6-button protocol is on (main.vhd: the keys of pad 1)
 	input         turbotap,         // Turbo Tap [2]: pad 2 (and none as pads 3-5) after pad 1
 
 	// backup RAM (pce_top BRM_*): outside, vhdl/pce_bram_sd.vhd
@@ -60,6 +63,15 @@ module pce_core
 	output  [7:0] bram_data,
 	output        bram_wr,
 	input   [7:0] bram_q,
+	// P3: the MB128 (Memory Base 128) on the pad port, as TurboGrafx16.sv wires it (mb128_ena,
+	// mb128_Active); its RAM for the file through the bk port of mb128.sv (pce_bram_sd.vhd)
+	input         mb128_ena,        // the menu line "MB128" (upstream: status[21], MB128 Enabled)
+	input         mb128_clk,        // the clock of the bk port (the QNICE clock)
+	input  [15:0] mb128_addr,       // bk_address: 16-bit words of the file
+	input  [15:0] mb128_din,
+	input         mb128_we,
+	output [15:0] mb128_dout,
+	output        mb128_written,    // bk_written (clk_sys): set by every bit that the MB128 writes
 
 	// HuCard download from pce_load.vhd: bytes in order from offset 0 (hps_io ioctl, 8 bit)
 	input         ioctl_download,
@@ -136,6 +148,8 @@ reg   [3:0] joy_latch = 4'h0;
 reg   [2:0] joy_port = 3'd0;
 reg   [1:0] last_gp = 2'b00;
 reg         high_buttons = 1'b0;
+wire        sf2_card;               // P3: the HuCard has 2.5 MB (ROM_SZ = 280h, the SF2 mapper)
+wire        six_button;             // P3: On, or Auto with a 2.5 MB HuCard
 
 // video
 wire  [2:0] r, g, b;
@@ -393,7 +407,40 @@ always @(posedge clk_sys) begin
 		joy_port <= joy_port + 3'd1;
 end
 
-assign joy_in = joy_latch;
+// P3: the MB128 sits between the console and the pads, as upstream: CLR clocks it, SEL is its
+// data, and while it is active it answers instead of the pads (with the menu line "MB128" off
+// it never sees a clock)
+wire       mb128_active;
+wire [3:0] mb128_data;
+
+MB128 i_mb128
+(
+	.reset      (core_reset | cart_download),
+	.clk_sys    (clk_sys),
+	.i_Clk      (mb128_ena & joy_out[1]),
+	.i_Data     (joy_out[0]),
+	.o_Active   (mb128_active),
+	.o_Data     (mb128_data),
+	.bk_clk     (mb128_clk),
+	.bk_address (mb128_addr),
+	.bk_din     (mb128_din),
+	.bk_dout    (mb128_dout),
+	.bk_we      (mb128_we),
+	.bk_written (mb128_written)
+);
+
+assign joy_in = (mb128_ena & mb128_active) ? mb128_data : joy_latch;
+
+// P3: "6-button pad: Auto" turns the 6-button protocol on only for a HuCard of 2.5 MB: ROM_SZ =
+// 280h, the size at which pce_top switches on the SF2 mapper (romwr_a counts the bytes of the
+// download, a 512-byte header does not change bits 23-12). Street Fighter II' Champion Edition
+// is the only HuCard among upstream's 6-button games; with any other card a game that knows
+// only the 2-button pad would see all four directions held in every other frame (the second
+// half of the pad reads 0000 on SEL 1, as a real Avenue Pad 6 switched to 6 buttons does).
+// No HuCard loaded (card_loaded low: during a download, after an eject): the size does not count.
+assign sf2_card   = card_loaded & (romwr_a[23:12] == 12'h280);
+assign six_button = six_on | (six_auto & sf2_card);
+assign six_active = six_button;
 
 //////////////////////////////////////////////////////////////////////////////
 // Video: palette and color_mix on clk_sys; the inputs are delayed by one clock so that

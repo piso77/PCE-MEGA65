@@ -53,6 +53,9 @@ SIZES = [(0x280000, True), (0x280200, True), (0x27FFFF, True), (1, True), (0x100
 # P2B: backup RAM files (the context of mounting): exactly 2048 bytes
 BRAM_SIZES = [(0x800, True), (0, False), (1, False), (0x7FF, False), (0x801, False), (0x1000, False),
               (0x400, False), (0x10800, False), (0x8000800, False), (0xFFFF0800, False), (0xFFFFFFFF, False)]
+# P3: the MB128 line: exactly 131072 bytes (high word 2, low word 0)
+MB128_SIZES = [(0x20000, True), (0, False), (0x800, False), (0x1FFFF, False), (0x20001, False), (0x10000, False),
+               (0x30000, False), (0x2FFFF, False), (0x120000, False), (0xFFFF0000, False)]
 CTX_OTHER = "0x0400"   # a context that the Shell does not have: neither checked nor filtered
 
 
@@ -90,6 +93,21 @@ def log_stub(label, tag):
                 MOVE    R9, @--SP
                 MOVE    R8, R9
                 MOVE    0x{ord(tag):04X}, R8
+                RSUB    TB_LOG, 1
+                MOVE    @SP++, R9
+                MOVE    @SP++, R8
+                RET'''
+
+
+def log_stub2(label, tag, tag2):
+    """P3: logs R8 with tag, then R9 with tag2 (SC$SESSION: the routine and its argument)"""
+    return f'''{label} MOVE    R8, @--SP
+                MOVE    R9, @--SP
+                MOVE    R8, R9
+                MOVE    0x{ord(tag):04X}, R8
+                RSUB    TB_LOG, 1
+                MOVE    @SP, R9
+                MOVE    0x{ord(tag2):04X}, R8
                 RSUB    TB_LOG, 1
                 MOVE    @SP++, R9
                 MOVE    @SP++, R8
@@ -144,6 +162,10 @@ def testbed(code, data, mutant=None):
                 SYSCALL(puthex, 1)
                 MOVE    TB_S_SP, R8
                 SYSCALL(puts, 1)
+                MOVE    PCE_S_MB128_SIZE, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
                 MOVE    PCE_BRAM_AUTO, R8       ; the routine of the menu session
                 SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
@@ -176,7 +198,7 @@ TB_LOG          INCRB
 START_SHELL     HALT
 {log_stub("LOAD_HDMI_FILTER", "H")}
 {log_stub("CRTROM_M_UNLD  ", "U")}
-{log_stub("SC$SESSION     ", "S")}
+{log_stub2("SC$SESSION     ", "S", "a")}
 ; P2B: what PCE_BRAM_AUTO calls and uses (it does not run here: pce_bram_auto_test.py)
 HANDLE_MOUNTING HALT
 VD_MOUNTED      HALT
@@ -222,10 +244,10 @@ def run_case(code, data="", mutant=None):
         if "END" not in lines:
             return None
         r8, r9, c = (int(x, 16) for x in next(l for l in lines if l.startswith("R ")).split()[1:])
-        big, empty, bram, auto = (int(x, 16) for x in next(l for l in lines if l.startswith("A ")).split()[1:])
+        big, empty, bram, mb128, auto = (int(x, 16) for x in next(l for l in lines if l.startswith("A ")).split()[1:])
         log = [(chr(int(l.split()[1], 16)), int(l.split()[2], 16)) for l in lines if l.startswith("L ")]
         ins = int(next(l for l in lines if l.startswith("I ")).split()[1], 16)
-        return r8, r9, c != 0, log, {"big": big, "empty": empty, "bram": bram, "auto": auto, "ins": ins}
+        return r8, r9, c != 0, log, {"big": big, "empty": empty, "bram": bram, "mb128": mb128, "auto": auto, "ins": ins}
 
 
 def size_case(group, size, ctx="CTX_LOAD_ROM"):
@@ -234,7 +256,7 @@ def size_case(group, size, ctx="CTX_LOAD_ROM"):
                 .BLOCK  10'''
     code = f'''                MOVE    TB_FDH, R8
                 MOVE    {ctx}, R9
-                MOVE    PCE_OPTM_G_{group}, R10
+                MOVE    {group if isinstance(group, int) else "PCE_OPTM_G_" + group}, R10
                 RSUB    PREP_LOAD_IMAGE, 1'''
     return code, data
 
@@ -271,9 +293,18 @@ MUTANTS = [
      "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n                AND     0xFFFB, SR\n"),
     ("eject_missing", "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n", "UNLOAD_CRTROM   NOP\n"),
     # P2B
-    ("no_bram_auto", "                RSUB    SC$SESSION, 1\n", ""),
+    ("no_bram_auto", "                XOR     R9, R9                  ; R9: its argument: drive 0\n                RSUB    SC$SESSION, 1\n", ""),
     ("bram_auto_other_routine", "                MOVE    PCE_BRAM_AUTO, R8       ; R8: routine of the session",
      "                MOVE    PCE_BRAM_DIR, R8"),
+    # P3
+    ("no_mb128_auto", "                MOVE    PCE_BRAM_AUTO, R8\n                MOVE    1, R9                   ; drive 1: the MB128 file\n                RSUB    SC$SESSION, 1\n", ""),
+    ("mb128_auto_drive0", "                MOVE    1, R9                   ; drive 1: the MB128 file\n", "                XOR     R9, R9\n"),
+    ("mb128_line_not_checked", "_PLI_BRAM       CMP     PCE_OPTM_G_MB128_FILE, R10\n                RBRA    _PLI_MB128, Z\n", "_PLI_BRAM       NOP\n"),
+    ("mb128_line_is_bram", "_PLI_BRAM       CMP     PCE_OPTM_G_MB128_FILE, R10\n", "_PLI_BRAM       CMP     PCE_OPTM_G_BRAM, R10\n"),
+    ("mb128_hi_ignored", "                CMP     PCE_MB128_HI, @R1       ; high word of the size: 2\n                RBRA    _PLI_MSIZE, !Z\n", ""),
+    ("mb128_hi_value", "PCE_MB128_HI    .EQU    0x0002", "PCE_MB128_HI    .EQU    0x0001"),
+    ("mb128_lo_ignored", "                CMP     0, @R0                  ; low word: 0\n                RBRA    _PLI_OK, Z\n", "                RBRA    _PLI_OK, 1\n"),
+    ("mb128_wrong_message", "                MOVE    PCE_S_MB128_SIZE, R9\n", "                MOVE    PCE_S_BRAM_SIZE, R9\n"),
     ("bram_size_not_checked", "                CMP     CTX_MOUNT_DISKIMG, R9   ; backup RAM file?\n                RBRA    _PLI_BRAM, Z\n", ""),
     ("bram_any_low_word", "                CMP     PCE_BRAM_SIZE, @R0      ; low word: 2048\n                RBRA    _PLI_OK, Z\n",
      "                RBRA    _PLI_OK, 1\n"),
@@ -288,9 +319,9 @@ MUTANTS = [
 def run_all(mutant=None):
     # PREP_START: the saved HDMI filter is applied, then PCE_BRAM_AUTO runs in a menu session
     r = run_case("                RSUB    PREP_START, 1", "", mutant)
-    check(r is not None and r[0] == 0 and r[1] == 0 and [t for t, _ in r[3]] == ["H", "S"]
-          and r[3][1][1] == r[4]["auto"],
-          "PREP_START: LOAD_HDMI_FILTER, then SC$SESSION with PCE_BRAM_AUTO, R8 = R9 = 0")
+    check(r is not None and r[0] == 0 and r[1] == 0 and [t for t, _ in r[3]] == ["H", "S", "a", "S", "a"]
+          and r[3][1][1] == r[4]["auto"] and r[3][2][1] == 0 and r[3][3][1] == r[4]["auto"] and r[3][4][1] == 1,
+          "PREP_START: LOAD_HDMI_FILTER, then SC$SESSION with PCE_BRAM_AUTO for drive 0 and for drive 1 (P3), R8 = R9 = 0")
     # PREP_LOAD_IMAGE: sizes around the limits, for both HuCard lines
     for g in GROUPS:
         for size, ok in SIZES:
@@ -312,6 +343,21 @@ def run_all(mutant=None):
         r8, r9, c, log, addr = r
         good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["bram"])
         check(good, f"PREP_LOAD_IMAGE backup RAM file {size:#10x} bytes: {'accepted' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X})")
+    # P3: PREP_LOAD_IMAGE, MB128 files (the line MB128 file): exactly 131072 bytes
+    for size, ok in MB128_SIZES:
+        r = run_case(*size_case("MB128_FILE", size, "CTX_MOUNT_DISKIMG"), mutant)
+        if r is None:
+            check(False, f"PREP_LOAD_IMAGE MB128 {size:#x}: the testbed did not finish")
+            continue
+        r8, r9, c, log, addr = r
+        good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["mb128"])
+        check(good, f"PREP_LOAD_IMAGE MB128 file {size:#10x} bytes: {'accepted' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X})")
+    # P3: the backup RAM line refuses an MB128 file; R10 = 0 (VD_NEXT_DISK) means the backup RAM rule
+    for grp, size, ok, what in (("BRAM", 0x20000, False, "backup RAM line, 131072 bytes"),
+                                (0, 0x800, True, "R10 = 0, 2048 bytes"), (0, 0x20000, False, "R10 = 0, 131072 bytes")):
+        r = run_case(*size_case(grp, size, "CTX_MOUNT_DISKIMG"), mutant)
+        good = r is not None and ((r[0] == 0 and r[1] == 0) if ok else (r[0] == 1 and r[1] == r[4]["bram"]))
+        check(good, f"PREP_LOAD_IMAGE {what}: {'accepted' if ok else 'rejected as a backup RAM file'}")
     # FILTER_FILES: the extensions of the line, folders, other contexts
     for g, exts in GROUPS.items():
         for name in ["GAME" + e for e in EXTS] + ["GAME.TXT", "GAMEPCE", "GAME.PC"]:
@@ -348,6 +394,8 @@ def instruction_counts():
         ("PREP_LOAD_IMAGE backup RAM file 2048 bytes: accepted", size_case("BRAM", 0x800, "CTX_MOUNT_DISKIMG")),
         ("PREP_LOAD_IMAGE backup RAM file 2047 bytes: rejected", size_case("BRAM", 0x7FF, "CTX_MOUNT_DISKIMG")),
         ("PREP_LOAD_IMAGE backup RAM file 64 KB + 2048: rejected", size_case("BRAM", 0x10800, "CTX_MOUNT_DISKIMG")),
+        ("PREP_LOAD_IMAGE MB128 file 131072 bytes: accepted (P3)", size_case("MB128_FILE", 0x20000, "CTX_MOUNT_DISKIMG")),
+        ("PREP_LOAD_IMAGE MB128 file 131073 bytes: rejected (P3)", size_case("MB128_FILE", 0x20001, "CTX_MOUNT_DISKIMG")),
         ("FILTER_FILES backup RAM BRAM.SAV: shown", filter_case("BRAM", "BRAM.SAV", 0, "CTX_MOUNT_DISKIMG")),
         ("FILTER_FILES backup RAM GAME.PCE: hidden", filter_case("BRAM", "GAME.PCE", 0, "CTX_MOUNT_DISKIMG")),
         ("PREP_LOAD_IMAGE HuCard 512 KB: accepted", size_case("HUCARD", 0x80000)),

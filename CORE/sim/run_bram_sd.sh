@@ -15,7 +15,8 @@ nice xvhdl --2008 --relax "$M2M/QNICE/vhdl/tools.vhd" "$M2M/vhdl/controllers/HDM
     "$M2M/vhdl/av_pipeline/video_modes_pkg.vhd" "$M2M/vhdl/QNICE/qnice_globals.vhd" \
     "$CORE/vhdl/globals.vhd" "$M2M/vhdl/vdrives.vhd" "${BRAM_SD:-$CORE/vhdl/pce_bram_sd.vhd}" \
     > xvhdl.log 2>&1 || { grep -E "ERROR" xvhdl.log | head -20; exit 1; }
-nice xvlog -sv --relax "$SIM/tb_bram_sd.sv" "$XILINX_VIVADO/data/verilog/src/glbl.v" > xvlog.log 2>&1 \
+nice xvlog -sv --relax "$CORE/TurboGrafx16_MiSTer/rtl/mb128.sv" "$CORE/xilinx/dpram_difclk_xil.sv" \
+    "$SIM/tb_bram_sd.sv" "$XILINX_VIVADO/data/verilog/src/glbl.v" > xvlog.log 2>&1 \
     || { grep -E "ERROR" xvlog.log | head -20; exit 1; }
 nice xelab --relax -debug off -timescale 1ns/1ps -L xpm tb_bram_sd glbl -s tb_bram_sd > xelab.log 2>&1 \
     || { grep -E "ERROR" xelab.log | head -20; exit 1; }

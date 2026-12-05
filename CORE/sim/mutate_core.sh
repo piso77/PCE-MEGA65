@@ -44,7 +44,17 @@ MUTANTS=(
 "tap_always|pce_core.sv@@	end else if (joy_out[0] && ~last_gp[0] && turbotap)@@	end else if (joy_out[0] && ~last_gp[0])|+cart=$TC/testcard.pce +full|P2B: a Turbo Tap also with the option off"
 "tap_both_edges|pce_core.sv@@	end else if (joy_out[0] && ~last_gp[0] && turbotap)@@	end else if (joy_out[0] != last_gp[0] && turbotap)|+cart=$TC/testcard.pce +full|P2B: the Turbo Tap steps on both edges of SEL"
 "pad2_is_pad1|pce_core.sv@@		3'd1:    joy_data = ~{4'hF, joy_1[11:8], joy_1[1], joy_1[2], joy_1[0], joy_1[3], joy_1[7:6], joy_1[5:4]};@@		3'd1:    joy_data = ~{4'hF, joy_0[11:8], joy_0[1], joy_0[2], joy_0[0], joy_0[3], joy_0[7:6], joy_0[5:4]};|+cart=$TC/testcard.pce +full|P2B: the Turbo Tap shows pad 1 as pad 2"
+"control_auto_512k|-|+cart=$TC/testcard.pce +full +auto=1|P3: no fault, Auto with the 512 KB card: never the second half (must PASS)"
+"control_auto_sf2|-|+cart=$TC/sf2card.pce +full +auto=1|P3: no fault, Auto with the 2.5 MB card: III-VI seen (must PASS)"
+"auto_ignored|pce_core.sv@@(six_auto & sf2_card);@@1'b0;|+cart=$TC/sf2card.pce +full +auto=1|P3: Auto never turns the protocol on (as Off)"
+"auto_always|pce_core.sv@@(six_auto & sf2_card);@@six_auto;|+cart=$TC/testcard.pce +full +auto=1|P3: Auto turns the protocol on for every HuCard (as On)"
+"auto_size_2m|pce_core.sv@@(romwr_a[23:12] == 12'h280)@@(romwr_a[23:12] >= 12'h080)|+cart=$TC/testcard.pce +full +auto=1|P3: Auto for every HuCard of 512 KB or more instead of 2.5 MB only"
 "six_half_kept|pce_core.sv@@~six_button)@@1'b0)|+cart=$TC/testcard.pce +full|review 2026-12-04: the second half of the 6-button pad 1 kept when the option goes off (upstream: until a reset)"
+"control_mb128|-|+cart=$TC/testcard.pce +mb128=1|P3: no fault, the MB128 on and empty (must PASS)"
+"control_mb128_file|-|+cart=$TC/testcard.pce +mb128=1 +mb128_in=$TC/mb128_rec5.sav +mb128_count=6|P3: no fault, the MB128 loaded with a record of count 5 (must PASS: count 6)"
+"mb128_not_read|pce_core.sv@@assign joy_in = (mb128_ena & mb128_active) ? mb128_data : joy_latch;@@assign joy_in = joy_latch;|+cart=$TC/testcard.pce +mb128=1|P3: the pad port never reads the MB128"
+"mb128_data_inverted|pce_core.sv@@(mb128_ena & mb128_active) ? mb128_data : joy_latch;@@(mb128_ena & mb128_active) ? {mb128_data[3:1], ~mb128_data[0]} : joy_latch;|+cart=$TC/testcard.pce +mb128=1|P3: the data bit of the MB128 inverted"
+"mb128_file_not_loaded|pce_core.sv@@	.bk_we      (mb128_we),@@	.bk_we      (1'b0),|+cart=$TC/testcard.pce +mb128=1 +mb128_in=$TC/mb128_rec5.sav +mb128_count=6|P3: the file never reaches the RAM of the MB128"
 )
 
 src_of() {   # the path of a source file of the core by its name
