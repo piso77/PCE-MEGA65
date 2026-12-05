@@ -27,7 +27,8 @@
 //       without a file: no save
 //   T13 mount M1 together with a backup RAM file: 8 sd_rd in order (block 0, 32, .. 224), the
 //       PC Engine held and the LED green during the copy; the RAM holds M1 (all 131,072 bytes,
-//       and through the protocol: bit 8k + j = bit j of byte k), the backup RAM its file
+//       and through the protocol: bit 8k + j = bit j of byte k), the backup RAM its file; then
+//       a backup RAM file alone (B, then A again): the RAM of the MB128 unchanged
 //   T14 no write of the MB128: no save
 //   T15 writes through the protocol (units 1023 and 5): one save of 8 requests a quiet time after
 //       the last bit; LED yellow until the file is written; the file holds the writes
@@ -746,6 +747,10 @@ initial begin
 	mb_read(10'd0, 32, "T13 unit 0");
 	mb_read(10'd512, 32, "T13 unit 512");
 	mb_read(10'd1023, 128, "T13 unit 1023");
+	mount(1, "T13 backup RAM file B while the MB128 holds M2");     // drive 0 alone: the MB128 untouched
+	check_mb_ram("T13 M2 after a load of the backup RAM alone");
+	check_ram("T13 B");
+	mount(0, "T13 backup RAM file A again");
 
 	$display("T14: no write of the MB128");
 	s1 = sh_saves1;

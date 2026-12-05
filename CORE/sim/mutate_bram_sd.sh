@@ -38,13 +38,19 @@ MUTANTS=(
 "cpu_writes_lost@@         wren_a    => bram_wr_i,@@         wren_a    => '0',@@the writes of the CPU do not reach the RAM (pce_bram_sd_ram port A)"
 "mb_any_size@@            if unsigned(img_size) = C_MB_SIZE then@@            if unsigned(img_size) /= 0 then@@P3: an MB128 file of any size is loaded and saved"
 "mb_one_request@@                  if mb_req = 7 then@@                  if mb_req = 0 then@@P3: only the first 16 KB of the MB128 file are loaded and saved"
-"mb_lba_unscaled@@   vd_lba(1)     <= x"000000" & std_logic_vector(mb_req) & "00000";@@   vd_lba(1)     <= x"0000000" & "0" & std_logic_vector(mb_req);@@P3: the requests ask for block r instead of block 32 r"
+"mb_lba_unscaled@@   vd_lba(1)     <= x\"000000\" & std_logic_vector(mb_req) & \"00000\";@@   vd_lba(1)     <= x\"0000000\" & \"0\" & std_logic_vector(mb_req);@@P3: the requests ask for block r instead of block 32 r"
 "mb_bytes_swapped@@   mb_din_o  <= buff_dout & mb_lo;@@   mb_din_o  <= mb_lo & buff_dout;@@P3: a load swaps the two bytes of every word"
 "mb_lane_swapped@@   buff_din(1)   <= mb_dout_i(15 downto 8) when mb_lane = '1' else mb_dout_i(7 downto 0);@@   buff_din(1)   <= mb_dout_i(7 downto 0) when mb_lane = '1' else mb_dout_i(15 downto 8);@@P3: a save swaps the two bytes of every word"
-"mb_no_park@@ when mstate /= S_IDLE else C_MB_PARK;@@ when mstate /= S_IDLE else x"0000";@@P3: bk_address rests at 0 instead of 0800h: bk_written stays set after the first write"
+"mb_no_park@@ when mstate /= S_IDLE else C_MB_PARK;@@ when mstate /= S_IDLE else x\"0000\";@@P3: bk_address rests at 0 instead of 0800h: bk_written stays set after the first write"
 "mb_no_hold@@   hold_all   <= hold or mb_hold;@@   hold_all   <= hold;@@P3: the PC Engine runs on while an MB128 file loads"
 "mb_led_never_yellow@@                 '1' when mstate = S_SAVE or (mb_mounted = '1' and mb_pending = '1') or cache_dirty(1) = '1' else@@                 '0' when mstate = S_SAVE or (mb_mounted = '1' and mb_pending = '1') or cache_dirty(1) = '1' else@@P3: the LED is not yellow while the MB128 is not saved"
-"mb_we_any_drive@@   mb_we_o   <= buff_wr and vd_ack(1) and buff_addr(0) when mstate = S_LOAD else '0';@@   mb_we_o   <= buff_wr and buff_addr(0) when mstate = S_LOAD else '0';@@P3: the load of the backup RAM file writes into the MB128 while its file loads"
+# EQUIVALENT (not run): mb_we_any_drive drops vd_ack(1) from mb_we_o. It differs only while
+# S_LOAD waits between two MB128 requests; mb_req already points at the next request then
+# (it steps at the falling vd_ack(1)), and the Shell copies that whole request of 16 KB after
+# any request of drive 0 (one request at a time), so a stray write is always overwritten;
+# at request 7 the state leaves S_LOAD on the same edge. T13 checks the MB128 after a backup
+# RAM load alone (93 checks); the term stays as a guard.
+# "mb_we_any_drive@@   mb_we_o   <= buff_wr and vd_ack(1) and buff_addr(0) when mstate = S_LOAD else '0';@@   mb_we_o   <= buff_wr and buff_addr(0) when mstate = S_LOAD else '0';@@P3: the load of the backup RAM file writes into the MB128 while its file loads"
 "mb_pending_kept@@                  mb_pending <= '0';   -- a write of the MB128 from now on makes the next save@@                  null;@@P3: pending stays set after an MB128 save: saves without end"
 "mb_no_quiet@@               if mb_mounted = '1' and mb_pending = '1' and mb_quiet = 0 and mb_tgl = mb_tgl_d then@@               if mb_mounted = '1' and mb_pending = '1' and mb_tgl = mb_tgl_d then@@P3: an MB128 save starts at the first written bit, without the quiet time"
 "mb_level_not_edge@@         if mb_written_i = '1' and sys_mb_d = '0' then@@         if false then@@P3: the writes of the MB128 never reach the QNICE clock domain"
