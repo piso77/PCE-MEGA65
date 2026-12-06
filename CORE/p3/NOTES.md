@@ -663,32 +663,195 @@ window 0xFFFF in cd_link for the CRT/ROM manager; the handled-load value 0xFFFF 
 (M2M-UPSTREAM); CORE_VERSION stays "P3"; LT_WAIT instead of HM_NET_WAIT; mount_reject's
 handled_for_drives mutant argued equivalent (a disk image never reaches the handled path).
 
-## Hardware test items, parts 1-3 (draft)
+## Hardware test list (P3 with CD1, build @BUILD@)
 
-For the final P3 list: the CD1 work merges them. Files as in the checkpoint folder: games/ of
-P2B, a blank /pce/mb128.sav (131,072 bytes of 00h), test/ with the test HuCards of e031271 and
-test/mb128_count5.sav; the settings file pcemega65-P3.cfg is new.
+Setup (the SD card in before loading the core). The new `sd/pce` (about 800 MB: four discs)
+holds the settings file pcemega65-P3.cfg (FFh: new, older ones are not read), **bram.sav**
+(formatted), **mb128.sav** (131,072 bytes of 00h), **cd_bios.rom** (the Super CD-ROM System 3.0,
+Japan, 262,144 bytes), test/ (the test HuCards, the sf2card files, test.sav, wrong_size.sav,
+mb128_count5.sav: test/README.txt), games/ (the HuCards of P2B), cd/ (four Japanese discs as
+Redump BIN/CUE folders: cd/README.txt) and browse/ (two folders at the limit of the file
+browser: browse/README.txt). The copy overwrites bram.sav and mb128.sav: once they hold saves
+you want to keep, copy the rest without them.
 
-1. **Menu:** "6-button pad: Auto" (a submenu Off / Auto / On), "MB128 file: mb128.sav"
-   (mounted at the start) under "Backup RAM", "MB128" off; Help pages 1 and 2 show the new text.
-2. **Dragon's Curse with Auto** (games/bram): its menus no longer jump (no four directions held);
-   X = I, Z = II, C A S D nothing.
-3. **SF2' Champion Edition with Auto** (games/sf2): all six buttons, Z X C = III II I,
-   A S D = IV V VI.
-4. **On, then Off:** with On, Dragon's Curse misbehaves as in P2B (the real Avenue Pad 6 does);
-   with Off, SF2' has only I and II.
-5. **Load times with a stopwatch** (Return in the file browser to the first picture): SF2'
-   (2.5 MB, expected about 5 s), Bomberman 94 (games/big, 1 MB, about 2 s), Alien Crush
-   (games/small, 256 KB, about 0.5 s).
-6. **MB128 rows:** "MB128" on, test/testcard.pce: MB128 green, MB128 COUNT 0001 yellow. Wait
-   until the drive LED is off (a few seconds: the quiet time, 2 s, about 1.5 s of flush plus the
-   SD card), reset the core: COUNT 0002 green.
-7. **Power cycle:** off after the LED is off, on, "MB128" on, test/testcard.pce: COUNT 0003 green.
-8. **"MB128" off:** rows 23 and 24 without a block.
-9. **The line "MB128 file":** mount test/mb128_count5.sav (the PC Engine restarts): COUNT 0006
-   green (it saves into that file); test/wrong_size.sav is refused with "An MB128 file has
-   exactly 131072 bytes."; Space on the line: "<Not saved>", no more saves; mount
-   /pce/mb128.sav again.
-10. **P2B regression:** test/testcard.pce with bram.sav (BACKUP RAM green, BOOT COUNT counts),
-    Bomberman 93 with "Turbo Tap" on (players 1 and 2), a SuperGrafx game (games/sgx), the eject
-    (Space on the HuCard line).
+```
+rm -rf /tmp/pce && scp -r 'nasone:builds/pce/@BUILD@/sd/pce' /tmp/ && mkdir -p /media/flag/MEGA65FDISK/pce && cp -r /tmp/pce/* /media/flag/MEGA65FDISK/pce/
+scp 'nasone:builds/pce/@BUILD@/pce-@BUILD@-r6.bit' /tmp/ && m65 -q /tmp/pce-@BUILD@-r6.bit
+```
+
+This build shows a box **"Load time"** after every load from the menu: `total` (the whole
+load), `copy` (the copy loop) in milliseconds, `bytes`, and "Return: continue". For a disc,
+`total` is the whole mount (the .cue, the maps of its files and the System Card) and `copy` and
+`bytes` are those of the System Card. Return closes the box. Please note the three numbers
+where a step asks for them.
+
+**Start and menu**
+
+1. **Start:** the welcome screen says "PC Engine for MEGA65 P3". The drive LED is green for a
+   moment (bram.sav and mb128.sav are mounted). Menu: "HuCard", "SuperGrafx", the new
+   **"CD-ROM"** (empty), "Backup RAM: bram.sav", "MB128 file: mb128.sav", ..., "6-button pad:
+   Auto" (a submenu Off / Auto / On), "Turbo Tap", "MB128" (off), the new **"CD fast seek"**
+   (off), "Flip joystick ports", "Pause when menu open". Help has **4 pages**: 1 the keys
+   (Space = Select, Return = Run, X = I, Z = II, the 6-button rows), 2 the backup RAM and the
+   MB128, **3 the CD-ROM** ("No CD music (CD-DA) yet: games run without it. No Arcade Card, no
+   US discs."), 4 the menu keys.
+
+**HuCards: load times and the 6-button pad (P3 parts 1 and 2)**
+
+2. **SF2' with Auto:** "HuCard" -> `games/sf2/SF2 Champion Edition JP.pce`: the box "Load
+   time": **total about 5,000 ms, bytes 2621440** (expected from the copy rate of about
+   0.5 MB/s; please note total and copy). Return: the game starts. All six buttons work:
+   Z X C = III II I, A S D = IV V VI.
+3. **Two more load times:** `games/big/Bomberman 94 JP.pce` (1 MB): **total about 2,000 ms,
+   bytes 1048576**; `games/small/Alien Crush US.pce` (256 KB): **about 500 ms, bytes 262144**.
+   Please note both totals.
+4. **Dragon's Curse with Auto** (`games/bram/Dragons Curse US.pce`): its menus no longer jump
+   (no four directions held); X = I, Z = II, C A S D do nothing.
+5. **On, then Off:** "6-button pad" -> On: Dragon's Curse misbehaves as in P2B (a real Avenue
+   Pad 6 switched to 6 buttons does the same); -> Off: SF2' has only I and II. Back to Auto.
+
+**MB128 (P3 part 3)**
+
+6. **MB128 rows:** "MB128" on, "HuCard" -> `test/testcard.pce`: **MB128 green, MB128 COUNT
+   0001 yellow**. Wait until the drive LED is off (a few seconds), reset the core: **COUNT 0002
+   green**.
+7. **Power cycle:** switch off after the LED is off, on, load the core (`m65 -q` as above),
+   "MB128" on, `test/testcard.pce`: **COUNT 0003 green**.
+8. **"MB128" off:** rows 23 and 24 show no block.
+9. **The line "MB128 file":** "MB128" on, mount `test/mb128_count5.sav` (the PC Engine
+   restarts): **COUNT 0006 green** (it saves into that file). `test/wrong_size.sav` is refused
+   with "An MB128 file has exactly 131072 bytes.". Space on the line: `<Not saved>`, no more
+   saves. Mount `mb128.sav` again.
+
+**CD-ROM (CD1)**
+
+10. **The first disc, A.III.:** "CD-ROM" -> `cd/a3/A.III. - A Ressha de Ikou III
+    (Japan).cue`. The box "Load time": **total about 1,000 ms, copy about 500 ms, bytes
+    262144** (the System Card); please note total and copy. Return: the title screen of the
+    **Super CD-ROM2 System Ver. 3.00** ("PUSH RUN BUTTON"). The line CD-ROM shows the .cue;
+    the lines HuCard and SuperGrafx are empty (the System Card took the HuCard's place).
+    Return (Run): the System Card reads the disc and **A.III. starts** (its title, then the
+    game). Music that comes from the CD (CD-DA) is silent; the PC Engine's own sound (PSG)
+    and ADPCM sounds play. (A.III. also takes a mouse, which this core does not have: the pad
+    is enough.)
+11. **Shin Megami Tensei** (`cd/shin_megami_tensei/`, Super CD-ROM2): mount (note total), Run:
+    the game starts; its intro and menus use ADPCM: **voices and effects play**, CD music is
+    silent. Please note which sounds play and which are missing.
+12. **Juuouki** (`cd/juuouki/`, a CD-ROM2 disc of 1989, Rev 5): it starts with the 3.0 card
+    (backward compatible); the voices of the game (ADPCM) play. Play the first stage.
+13. **Akumajou Dracula X** (`cd/dracula_x/`, Super CD-ROM2): the game starts and runs through a
+    few stages: every stage is a load from the disc (seeks). Voices that are ADPCM play; the
+    music and the spoken scenes on CD audio tracks are silent. Please note whether any load
+    hangs.
+14. **CD fast seek:** switch it on and load a stage of Dracula X again: the loads may be a
+    little shorter, nothing else changes; switch it off.
+15. **Pause in the middle:** "Pause when menu open" on. During an ADPCM voice and during a
+    stage load of Dracula X, open the menu (Help) for a few seconds and close it: the game goes
+    on where it was, the voice or the load finishes, no hang, no noise.
+16. **Eject and switch:** Space on the line CD-ROM: the line is empty (the System Card sees an
+    empty drive: note what it shows). Then "HuCard" -> `games/small/Alien Crush US.pce`: the
+    box (about 500 ms), the game runs; the line CD-ROM stays empty. Then "CD-ROM" -> A.III.
+    again: the box, the System Card, Run: A.III. starts; the line HuCard is empty again.
+17. **A HuCard turns the CD-ROM off:** while A.III. runs, "SuperGrafx" ->
+    `games/sgx/Aldynes.sgx`: the line CD-ROM becomes empty and Aldynes runs.
+18. **Saves of a CD game:** in A.III. or Shin Megami Tensei save a game (the System Card keeps
+    saves in the backup RAM, bram.sav): the LED goes yellow and off. Switch off and on, load
+    the core, mount the disc again: the game finds the save. `games/tools/BRAMTool.pce` lists
+    the file of the game. If a game offers the MB128 for its saves ("MB128" on), try that too
+    and note which game offers it.
+
+**The file browser at its limit**
+
+19. **Full folder:** "HuCard" -> `browse/full/`: after a moment the list shows ".." and
+    `Full 0001.pce` .. `Full 3948.pce` (3,949 entries: the most the browser keeps), **no
+    warning**; the last entry is `Full 3948.pce`. Leave with Run/Stop.
+20. **One too many:** "HuCard" -> `browse/over/`: the warning "This directory contains more
+    files than this core is able to load into memory. ... If you continue by pressing SPACE, be
+    aware that random files will be missing."; Space: the list, **one of the 3,949 files
+    missing** (3,948 shown). Leave with Run/Stop.
+21. **Only .cue counts on the CD line:** "CD-ROM" -> `browse/over/`: only ".." (the .pce files
+    are not shown and take no room), **no warning**. Then mount A.III. from `cd/a3/`: it starts
+    as in step 10 (the drive's tables are not in the browser's memory).
+
+**No regression (P2B)**
+
+22. `test/testcard.pce` with "Backup RAM" -> `test/test.sav`: BACKUP RAM green, BOOT COUNT
+    counts up; Bomberman 93 (`games/bram`) with "Turbo Tap" on: players 1 and 2; a SuperGrafx
+    game (`games/sgx`); Space on the line HuCard ejects it. "Backup RAM" -> `bram.sav` at the
+    end.
+
+## Decisions to review (P3 and CD1: the one list; the recommended option was taken each time)
+
+**P3 parts 1-3** (details in "Decisions to review" above)
+1. "MB128" off at the start, as upstream.
+2. mb128.sav mounted at the start whether "MB128" is on or off.
+3. Block RAM for the MB128 and its mount buffer (64 tiles).
+4. Byte order of mb128.sav: the MiSTer layout.
+5. The PC Engine held in reset while mb128.sav loads (about 0.6 s).
+6. "6-button pad: Auto" = exactly 2.5 MB (ROM_SZ 280h).
+7. Parts 1 and 3 in one commit.
+8. MENU_HEAP_SIZE 2,304.
+9. No change of the HuCard loader (it is already the sector copy).
+
+**CD1 S1** (the Shell drive)
+10. The System Card file is `/pce/cd_bios.rom` (MiSTer's name), 262,144 bytes or 262,656 with a
+    512-byte header; the Japanese Super CD-ROM System 3.0; loaded again at every mount. US
+    cards need the region (CD3).
+11. At most 384 extents for all files of a disc: a contiguous copy needs one per file; a more
+    fragmented disc is refused ("The files of the disc are too fragmented: copy them again.").
+12. The .cue parser refuses what MiSTer leaves undefined (a FILE that is not BINARY, track
+    modes other than AUDIO, MODE1/2352, MODE1/2048, an INDEX before any FILE, no track, more
+    than 99 files); as MiSTer only spaces are skipped at the start of a line, 127 characters
+    per line.
+13. All pending events in one poll, in the order command, data-out, can-read-next, reset.
+14. An SD read error or a sector beyond the map is counted (CDV_ERRS) and the sector is sent
+    anyway (no eject, no error status).
+15. A new SD card while a disc is in the drive ejects the disc (the CD mode stays).
+16. CD1 audio: PLAY moves 1 + CDDAFirst sectors per tick without data; states and statuses as
+    MiSTer (the music itself is CD2).
+17. mb_we_any_drive (P3) is an equivalent mutant.
+    (S1's decision 2, the tables in QNICE RAM, was replaced by Paolo's decision of 2026-12-06:
+    the tables are in window 1 of cd_link.)
+
+**CD1 S2** (the HDL)
+18. The drive's tables in a 4,096 x 16 block RAM (2 RAMB36) for 2,572 words, not a 3,072-word
+    RAM with an address check.
+19. The registers of cd_link answer in every window (S3: every window except the CSR window
+    0xFFFF), so the drive never switches windows to poll; window 1's table starts at 020.
+20. The CD RAMs share the CPU's ROM slot in the SDRAM (no new slot, as upstream's single SDRAM
+    port); the ADPCM RAM in block RAM (16 RAMB36) instead of the SDRAM.
+21. The CD unit runs only in CD mode (CTRL bit 0, set at the end of the System Card download);
+    any other download or an eject turns it off. Upstream keeps it on with a HuCard.
+22. Pause stops the whole CD unit, the SCSI timers too; cd_link still takes statuses and data.
+23. The fast-seek bit (COMM byte 13 bit 7) comes from the menu line "CD fast seek" (S3; off at
+    the start).
+24. mutate_cd_pause's dram_slots_ungated is an equivalent mutant.
+
+**CD1 S3** (the integration)
+25. The System Card loads through its own loader device C_DEV_PCE_SYSCARD 0x0106 (a third
+    device of pce_load into the PCE ROM slot), not through the HuCard device: the line HuCard
+    never shows the System Card as a HuCard. Starting any of the three downloads idles the
+    other two, so a disc mount empties the lines HuCard and SuperGrafx.
+26. The line CD-ROM gets its state from a CSR window 0xFFFF of cd_link (STATUS bits 3-0), so
+    the framework's CRT/ROM manager handles it like the HuCard lines.
+27. The handled-load value (M2M-UPSTREAM in shell.asm): R8 = 0xFFFF from PREP_LOAD_IMAGE for a
+    CRT/ROM means "loaded by the core": OK, image type 0, nothing copied, the CSR untouched.
+    For a drive 0xFFFF stays an error code.
+28. A HuCard or SuperGrafx card that is accepted turns the CD-ROM off (CD_OFF, the line CD-ROM
+    empty); Space on the line CD-ROM ejects (CD_EJECTL; the System Card sees an empty drive).
+29. CORE_VERSION stays "P3": the settings file of P3 is new anyway; the copy of the SD folder
+    overwrites the one of the checkpoint e031271e (whose menu had fewer lines).
+30. LOAD_TIMING is on in this test build (Paolo's rule): the box after every load from the
+    menu, Return each time. A release leaves it out (one #define in m2m-rom.asm).
+31. LT_WAIT (Return pressed and released, HANDLE_IO meanwhile) instead of HM_NET_WAIT of the
+    C64 netshare branch, which this framework does not have.
+32. mount_reject's handled_for_drives mutant is argued equivalent (a disk image never reaches
+    the handled path).
+33. CORE.xdc: set_max_delay 8 -datapath_only for the cd_link crossings, the M2M convention,
+    not set_clock_groups -asynchronous (which would hide every other path between the clocks).
+34. Task 4 is a replay of bench (b)'s log through the real pce_cd.asm, not a co-simulation; the
+    log has no can-read-next events, so the replay places one 1 ms before each following
+    sector. A.III. in 512-byte clusters cut into chunks of 8-40 clusters exceeds the 384
+    extents (decision 11): the replay uses 4 KB clusters with 2 to 4 pieces per file.
+35. The SD folder: four Japanese discs picked from the approved CD collection (A.III., Shin
+    Megami Tensei, Juuouki Rev 5, Akumajou Dracula X); the browser folders hold empty files.
