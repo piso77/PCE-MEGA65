@@ -20,10 +20,13 @@ R6 only. Nothing pushed anywhere.
   ~/builds/pce/main-e031271e/sd/pce (P2B games/ copied, 25 files identical by MD5; blank
   mb128.sav; test/ with the new test HuCards, mb128_count5.sav and a README) is not for Paolo
   either. `CORE_VERSION` is "P3": a new settings file `pcemega65-P3.cfg` (115 bytes).
-- **CD1 (2026-12-05): S1 done** (the Shell drive, in the QNICE emulator), see "CD1" below; S2
-  (the HDL) and S3 (menu, build, SD folder, the hardware list) are not started.
-- The fork CORE/TurboGrafx16_MiSTer is not changed (still 350e87d): mb128.sv is its
-  `rtl/mb128.sv` as it is; only its Xilinx RAM (`CORE/xilinx/dpram_difclk_xil.sv`) is new.
+- **CD1 done (2026-12-06):** S1 (the Shell drive), S2 (the HDL in xsim) and S3 (the
+  integration), see "CD1" below. **The P3 build for Paolo is `main-69155f29`**: the "Hardware
+  test list (P3 with CD1)" and its SD folder ~/builds/pce/main-69155f29/sd/pce replace the
+  checkpoint e031271e and the draft list of parts 1-3.
+- The fork CORE/TurboGrafx16_MiSTer (branch mega65): parts 1-3 left it at 350e87d (mb128.sv is
+  its `rtl/mb128.sv` as it is; only its Xilinx RAM `CORE/xilinx/dpram_difclk_xil.sv` is new);
+  CD1 S2 added bc39956 and ab799b8, S3 9e8404e (the MSM5205 fix, Paolo's decision).
 - **A slip in the order of work:** Part 3 was started before Part 1 had its own commit, and both
   touch the same files (pce_core.sv, main.vhd, config.vhd, mega65.vhd, the benches). Parts 1 and
   3 are therefore one commit, tested together; Part 2 (a test only) has its own.
@@ -286,7 +289,7 @@ at most 48 ms at once.
   only MB128 data. Paolo's collection (1,478 files, searched by file name only) has no MB128 tool:
   only BRAMTool, which is for the backup RAM.
 
-## CD1: CD-ROM² (S1 done: the Shell side; S2: the HDL in xsim, bench (a) open)
+## CD1: CD-ROM² (S1, S2 and S3 done; the build `main-69155f29`)
 
 Design: the study ~/mega65_stuff/port-studies/pcengine-cd/NOTES.md (verdict GO). S1 ports the
 drive of MiSTer (Main_MiSTer support/pcecd: pcecdd.cpp, pcecd.cpp, seektime.cpp) to the Shell.
@@ -593,7 +596,7 @@ tests (pce_cd_ref.Drive, equal to pce_cd.asm in 687 outputs), the sectors from t
 - The hardware tests: the System Card boot, a data-only game, CD-DA, ADPCM, a pause in the
   middle of each, the browser with a full folder.
 
-### S3: integration (2026-12-06; state of 13:20)
+### S3: integration (2026-12-06; done, build `main-69155f29`)
 
 **The Shell side** (`fd795c7`): FILTER_FILES and PREP_LOAD_IMAGE for `.cue` (CD_MOUNT, then the
 System Card `/pce/cd_bios.rom` through its own loader device C_DEV_PCE_SYSCARD 0x0106), the
@@ -699,9 +702,58 @@ Tensei, Juuouki Rev 5, Akumajou Dracula X, with cd/README.txt), games/ (the P2B 
 README of checkpoint e031271e), browse/ (full/ 3,946 and over/ 3,947 empty .pce files, with
 browse/README.txt), README.txt. The build adds the settings file, bram.sav, mb128.sav and test/.
 
-**Left:** the build; the SD folder into the build folder; the build name in the list.
+### The P3 build `main-69155f29` (2026-12-06, 16:08 to 16:19)
 
-## Hardware test list (P3 with CD1, build @BUILD@)
+From `69155f2` (fork `9e8404e`), a clean tree, through `~/builds/study-vivado.sh
+~/builds/pce/build.sh` (log `~/builds/pce/build-69155f2.log`): check_units 140 design units, no
+name used twice; no RAM built of flip-flops (Synth 8-4767: 0); no unconnected VHDL input with a
+non-zero default; **timing met at the first pass, no re-roll**. Bitstream
+`~/builds/pce/main-69155f29/pce-main-69155f29-r6.bit`.
+
+| | P2B `main-6c06b264` | P3 1-3 `main-e031271e` | S2 estimate | **P3 `main-69155f29`** | vs e031271e |
+|---|---|---|---|---|---|
+| Slice LUTs | 28,940 | 29,324 | about 30,800 | **31,051** (23.2 %) | +1,727 |
+| Registers | 24,760 | 24,983 | | **26,161** (9.8 %) | +1,178 |
+| BRAM tiles | 150 | 214 | about 236 | **236** (64.7 %) | +22 |
+| DSP | 67 | 68 | | **78** (10.5 %) | +10 |
+| WNS | +0.428 | +0.376 | | **+0.171** (qnice_clk) | -0.205 |
+| WHS | +0.036 | +0.010 | | **+0.036** | +0.026 |
+
+- **Against the S2 estimate:** BRAM as estimated, LUTs 0.8 % above. The 10 DSPs: 7 for the
+  ADPCM filter of pce_core.sv (IIR_filter with 6 taps; the DSP table of synthesis: IIR_filter
+  4 -> 5, iir_filter_tap 12 -> 18) and 3 in the CD unit (cd.vhd); before S3 the CD unit had no
+  output and synthesis dropped both.
+- **Per clock:** clk +2.852, hdmi_clk +2.203, hr_clk +0.920, main_clk +3.199, **qnice_clk
+  +0.171**, sdram_clk +3.642, hr_rwds +0.377, audio, sdcard: large; hold all at least +0.036.
+- **The worst path is not the CD:** qnice_clk's half cycle (rise to fall, 10 ns) from the QNICE
+  CPU's ADDR_Bus_reg[10] to the address pins of the file browser's name store (fb_names_ram,
+  0 logic levels, 8.835 of 9.214 ns route). The same kind of path was the worst of e031271e
+  (ADDR_Bus to the MB128 mount buffer, +0.413); P2B's worst qnice_clk path had +0.714. The
+  QNICE address bus reaches more block RAMs on a fuller chip at each stage: **the margin
+  shrinks** (decision 38).
+- **The cd_link constraints (CORE.xdc), checked in the routed report:** no "No valid object"
+  and no Vivado 12-* warning in synthesis or implementation; every cd_link crossing is
+  reported with "MaxDelay Path 8.000ns -datapath_only": qnice_clk -> main_clk worst **+6.693**
+  (ctrl -> s_ctrl_s1, 1.232 ns), the s_val and s_req lines +6.821 to +6.991; main_clk ->
+  qnice_clk worst **+4.237** (the framework's main_pause synchroniser
+  i_qnice2main/syncstages_ff_reg[3][1] -> q_pause_s1, the worst path of that pair), s_comm ->
+  comm_q +6.453 and more. Both pairs (qnice_clk -> main_clk WNS +3.815, main_clk -> qnice_clk
+  +4.237) have no hold check at all: every path between the two clocks is datapath-only, so
+  no cd_link path is timed by the 50 / 42.95 MHz edge relation. check_timing as in e031271e
+  (no unconstrained internal endpoint; the framework's 29 inputs and 58 outputs without
+  delays); routed: 55,907 nets, 0 errors.
+
+**The SD folder** `~/builds/pce/main-69155f29/sd/pce/` (`~/builds/pce/cd1-work/s3/sd_merge.sh`):
+7,995 files, 805 MB. From the build: pcemega65-P3.cfg, bram.sav (formatted), **mb128.sav**
+(131,072 bytes of 00h), test/ (the test HuCards with the 6-button, Turbo Tap and MB128 rows,
+the sf2card files, test.sav, wrong_size.sav, **mb128_count5.sav**). Staged: README.txt,
+**cd_bios.rom** (262,144 bytes, MD5 38179df8f4ac870017db21ebcbf53114), cd/ (778 MB: a3 36 MB,
+shin_megami_tensei 145 MB, juuouki 100 MB, dracula_x 497 MB, cd/README.txt), games/ (17 MB, the
+P2B HuCards, SF2' for the 6 buttons), browse/ (full/ 3,946 and over/ 3,947 empty .pce files),
+test/README.txt. `~/builds/pce/main-69155f29/sd/MD5SUMS`: 101 files (browse/ left out); the
+discs equal the staged copies. Every file the test list names is there.
+
+## Hardware test list (P3 with CD1, build main-69155f29)
 
 Setup (the SD card in before loading the core). The new `sd/pce` (about 800 MB: four discs)
 holds the settings file pcemega65-P3.cfg (FFh: new, older ones are not read), **bram.sav**
@@ -713,8 +765,8 @@ browser: browse/README.txt). The copy overwrites bram.sav and mb128.sav: once th
 you want to keep, copy the rest without them.
 
 ```
-rm -rf /tmp/pce && scp -r 'nasone:builds/pce/@BUILD@/sd/pce' /tmp/ && mkdir -p /media/flag/MEGA65FDISK/pce && cp -r /tmp/pce/* /media/flag/MEGA65FDISK/pce/
-scp 'nasone:builds/pce/@BUILD@/pce-@BUILD@-r6.bit' /tmp/ && m65 -q /tmp/pce-@BUILD@-r6.bit
+rm -rf /tmp/pce && scp -r 'nasone:builds/pce/main-69155f29/sd/pce' /tmp/ && mkdir -p /media/flag/MEGA65FDISK/pce && cp -r /tmp/pce/* /media/flag/MEGA65FDISK/pce/
+scp 'nasone:builds/pce/main-69155f29/pce-main-69155f29-r6.bit' /tmp/ && m65 -q /tmp/pce-main-69155f29-r6.bit
 ```
 
 This build shows a box **"Load time"** after every load from the menu: `total` (the whole
@@ -903,3 +955,29 @@ where a step asks for them.
     so a sum beyond +-4095 lands on the other rail (a full-scale click); the fork saturates on
     the true sign (bit 15; the sum stays within +-4957). Found by the ADPCM bench of S3 (516 of
     8,192 samples wrong, from 28 sums beyond +-4095). Out of context 115 -> 125 LUT, 32 -> 35 FF.
+38. The build met timing at the first pass with WNS +0.171 ns: accepted as it is. The worst
+    path is the framework's (the QNICE address bus to the file browser's name store, a half
+    cycle of qnice_clk), and its margin shrinks with each block RAM on the QNICE bus (P2B
+    +0.714, e031271e +0.413, now +0.171). A fix (a register or a copy of the address for the
+    name store, or a placement block) waits until a build misses; build.sh re-rolls a miss of
+    up to 0.3 ns.
+
+## What is not verified (P3 with CD1)
+
+- **Everything on the board:** the whole test list above.
+- **The real Shell drive against the HDL** only as a replay of bench (b)'s log (task 4), not a
+  co-simulation: the SD card's latency is not in it (the sectors come at the ticks of the
+  model), and it covers the A.III. boot (READ6, TEST UNIT READY, GETDIRINFO); 3 drive mutants
+  need paths that boot does not take (pce_cd_test.py catches all 68).
+- **The System Card through pce_load device 2 on the full path:** the system benches load the
+  System Card through main.vhd's ioctl directly; device 2 is checked by tb_pce_load (unit, 19
+  checks, 5 mutants), the full-path bench runs devices 0 and 1 (66 checks). The decode of
+  0x0106 in mega65.vhd is in no bench (like the MB128 mount buffer in P3): the first disc mount
+  on the board tests it.
+- **The CSR window of cd_link under the real Shell:** CRTROM_MLST_GET polls it on the board; the
+  emulator models it (TB_BANK) and tb_cd_link test M checks the HDL.
+- **CD-DA** (CD2), **the Arcade Card and US discs** (CD3); **ADPCM** repeat, ad_cplay streaming,
+  the half-way IRQ, ad_read, the fade and rates other than 14.
+- **The browser at 3,947 entries:** heap arithmetic; steps 19-20 check it.
+- **Load times:** the expected numbers in the list are estimates; the box shows the real ones.
+- **The MB128 with a CD game:** no CD game ran with the MB128 in xsim (step 18 asks Paolo).
