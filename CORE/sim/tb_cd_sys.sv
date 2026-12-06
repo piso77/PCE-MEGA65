@@ -11,12 +11,19 @@
 //      go to cd_cosim.py over a named pipe, its outputs come back (status, data request, data)
 //      and the bench writes them as the Shell does: BUSY clear first, the sector into the buffer
 //      (window 0), then DATA;
-//   3. RUN (the Return key) every 1.6 s until the second READ6 (the boot records are the first);
+//   3. RUN (the Return key) for 100 ms at +run_first ms and then every +run_every ms (defaults
+//      1000 and 1600) until the second READ6 (the boot records are the first);
 //   4. checks: the marker of the test IPL program (+marker) in the CD RAM, or a time limit
 //      (+ms=n). At the end the CD RAM (256 KB at SDRAM byte 600000h) goes to cdram.hex for
 //      cd_sys_check.py, and the last frame to a PPM.
+//   5. S3, +adpcm=1 (the disc of make_cd_disc.py ... adpcm): after the cd_read of the test
+//      program, its ADPCM test (ad_trans, ad_play of the System Card); the audio of main every
+//      62.5 us and the markers of the program go to adpcm.txt, the signals of the MSM5205 to
+//      adpcm.vcd (cd_adpcm.tcl); the run ends 20 ms after the program marks the end of the
+//      play (adpcm_check.py).
 //
 // Plusargs: +bios=<System Card> +to_py=<fifo> +from_py=<fifo> +work=<dir> +ms=<limit> +marker=1
+//           +run_first=<ms> +run_every=<ms> +adpcm=1
 //
 // done by Paolo Pisati in 2026 and licensed under GPL v3
 
@@ -317,8 +324,23 @@ task automatic poll();
 	end
 endtask
 
+// ---------------------------------------------------------------- ADPCM (S3, +adpcm=1)
+// The samples of the MSM5205 come from the simulator: run_cd_sys.sh runs xsim with cd_adpcm.tcl,
+// which logs the signals of the CD unit into adpcm.vcd (xelab cannot take a hierarchical name
+// from here into the CD unit: main.vhd, pce_core.sv and pce_top.vhd change the language twice,
+// and xsim 2025.2 crashes or refuses; a bind into a VHDL entity is ignored). The bench logs
+// the audio of main and the markers into adpcm.txt.
+integer    adpcm = 0, ad_log = 0, ad_end = 0;
+initial begin : ad_audio                   // the audio of main every 62.5 us
+	forever begin
+		#62500;
+		if (ad_log != 0) $fdisplay(ad_log, "S %0d %0d %0d", $time / 1000, a_left, a_right);
+	end
+end
+
 // ---------------------------------------------------------------- the run
-integer next_run = 0, run_off = 0, t_ms = 0, mk_seen = 0, v;
+integer next_run = 0, run_off = 0, t_ms = 0, mk_seen = 0, v, run_first = 1000, run_every = 1600;
+integer ad_marker = 0;
 initial begin
 	if (!$value$plusargs("bios=%s", bios_name)) begin $display("ERROR: +bios=<file>"); $finish; end
 	if (!$value$plusargs("to_py=%s", to_py_name)) to_py_name = "to_py";
@@ -326,6 +348,9 @@ initial begin
 	if (!$value$plusargs("work=%s", work)) work = ".";
 	v = $value$plusargs("ms=%d", ms_limit);
 	v = $value$plusargs("marker=%d", marker);
+	v = $value$plusargs("run_first=%d", run_first);
+	v = $value$plusargs("run_every=%d", run_every);
+	v = $value$plusargs("adpcm=%d", adpcm);
 	to_py = $fopen(to_py_name, "w");
 	from_py = $fopen(from_py_name, "r");
 	repeat (100) @(posedge clk);
@@ -336,7 +361,7 @@ initial begin
 	repeat (20) @(posedge qclk);
 	download_bios();
 	drive_on = 1'b1;
-	next_run = 1000;
+	next_run = run_first;
 	while (!done && t_ms < ms_limit) begin
 		#1ms;
 		t_ms++;
@@ -351,7 +376,7 @@ initial begin
 		end
 		if (run_key && t_ms >= run_off) begin
 			run_key <= 1'b0;
-			next_run = t_ms + 1500;
+			next_run = t_ms + run_every - 100;
 		end
 		// the marker of the test IPL program: A5 5A at CD RAM 7FF0h (bank 83h, BFF0h)
 		if (marker && mk_seen == 0 && sd_byte(32'h607FF0) == 8'hA5 && sd_byte(32'h607FF1) == 8'h5A) begin
@@ -360,12 +385,26 @@ initial begin
 			$fdisplay(to_py, "L marker 1");
 			$fflush(to_py);
 		end
-		if (marker && mk_seen && sd_byte(32'h607FF2) == 8'hC3) begin
+		if (marker && mk_seen && sd_byte(32'h607FF2) == 8'hC3 && ad_log == 0 && ad_end == 0) begin
 			$display("the IPL program read its sectors with cd_read: marker 2 at %0d ms", t_ms);
 			$fdisplay(to_py, "L marker 2");
 			$fflush(to_py);
-			done = 1'b1;
+			if (adpcm) begin
+				ad_log = $fopen({work, "/adpcm.txt"}, "w");
+				$fdisplay(ad_log, "# tb_cd_sys ADPCM log: S <us> <audio L> <audio R> (every 62.5 us), M <us> <marker of the program at BFF4h>");
+			end else
+				done = 1'b1;
 		end
+		// the ADPCM test of the program: A1 (ad_trans), A2 (ad_play), AD (the end) or E1 / E2
+		if (adpcm && ad_log != 0 && sd_byte(32'h607FF4) != ad_marker) begin
+			ad_marker = sd_byte(32'h607FF4);
+			$display("ADPCM: marker %h at %0d ms", ad_marker[7:0], t_ms);
+			$fdisplay(ad_log, "M %0d %h", $time / 1000, ad_marker[7:0]);
+			$fdisplay(to_py, "L ADPCM marker %h", ad_marker[7:0]);
+			$fflush(to_py);
+			if (ad_marker == 8'hAD || ad_marker == 8'hE1 || ad_marker == 8'hE2) ad_end = t_ms;
+		end
+		if (ad_end != 0 && t_ms >= ad_end + 20) done = 1'b1;
 		if (t_ms % 500 == 0) dump_ppm($sformatf("%s/cd_sys_%05d.ppm", work, t_ms));
 		if (t_ms % 250 == 0)
 			$display("%0d ms: frame %0d, %0d polls, %0d commands, %0d READ6, %0d sectors, BUSY at most %0d reads",
@@ -385,6 +424,11 @@ initial begin
 	if (marker) begin
 		checks++;
 		if (mk_seen == 0) begin errors++; $display("ERROR: no marker of the IPL program"); end
+	end
+	if (adpcm) begin
+		checks++;
+		if (ad_marker != 8'hAD) begin errors++; $display("ERROR: the ADPCM test did not end (marker %h)", ad_marker[7:0]); end
+		if (ad_log != 0) $fclose(ad_log);
 	end
 	$display("tb_cd_sys: %0d ms, %0d frames, %0d polls, %0d commands, %0d READ6, %0d sectors, BUSY at most %0d reads",
 	         t_ms, frame_no, n_polls, n_cmds, n_read6, n_sectors, max_busy);

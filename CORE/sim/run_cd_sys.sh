@@ -8,6 +8,16 @@
 #                                                  one run: the bench and cd_cosim.py, their logs
 #                                                  in <out dir>; then cd_sys_check.py
 #   BIOS=<file>: the System Card, needed by run (the benches used the Super CD-ROM System 3.0, Japan)
+#   WORK=<dir>: the work directory (default work_cd_sys; one per running xsim; it must be a
+#               folder of CORE/sim: dpram_xil.vhd opens the .mif files two levels up)
+#   DEBUG=wave: compile with the signals visible to the simulator (the ADPCM bench needs it)
+#
+# S3: bench (a), the synthetic disc (the cheap regression), and the ADPCM bench:
+#   python3 -I make_cd_disc.py "$BIOS" <dir>/disc_a; ./run_cd_sys.sh run <dir>/disc_a/disc.cue \
+#       <dir>/sys_a +marker=1 +ms=4000 +run_first=400 +run_every=400
+#   python3 -I make_cd_disc.py "$BIOS" <dir>/disc_adpcm adpcm; ./run_cd_sys.sh run \
+#       <dir>/disc_adpcm/disc.cue <dir>/sys_adpcm +marker=1 +adpcm=1 +ms=5000 +run_first=400 +run_every=400
+#   (then adpcm_check.py on adpcm.vcd and adpcm.txt; compile with DEBUG=wave first)
 #
 # The material (System Card, games) is read only; nothing of it goes into git.
 set -e
@@ -41,7 +51,7 @@ if [ "$MODE" = compile ]; then
         "$CORE/vhdl/pce_bram_sd.vhd" "$CORE/vhdl/pce_cd_link.vhd" "$CORE/vhdl/main.vhd" \
         > xvhdl_full.log 2>&1 || { grep -E "ERROR" xvhdl_full.log | head -20; exit 1; }
     nice xvlog -sv --relax -d FULLPATH $(cat sv_files.txt) > xvlog_sv.log 2>&1 || { grep -E "ERROR" xvlog_sv.log | head -20; exit 1; }
-    nice xelab --relax -debug off -timescale 1ns/1ps -L unisims_ver -L xpm tb_cd_sys glbl -s tb_cd_sys \
+    nice xelab --relax -debug "${DEBUG:-off}" -timescale 1ns/1ps -L unisims_ver -L xpm tb_cd_sys glbl -s tb_cd_sys \
         > xelab.log 2>&1 || { grep -E "ERROR" xelab.log | head -20; exit 1; }
     echo "xelab warnings: $(grep -c WARNING xelab.log)"
     exit 0
@@ -59,11 +69,18 @@ ARGS=(--testplusarg "bios=$OUT/bios.pce" --testplusarg "to_py=$OUT/to_py" --test
       --testplusarg "work=$OUT")
 for a in "$@"; do ARGS+=(--testplusarg "${a#+}"); done
 START=$(date +%s)
-nice xsim tb_cd_sys -R "${ARGS[@]}" > "$OUT/xsim.log" 2>&1 || true
+if printf '%s\n' "$@" | grep -q '^+adpcm=1$'; then   # S3: the signals of the MSM5205 into adpcm.vcd
+    ADPCM_VCD="$OUT/adpcm.vcd" nice xsim tb_cd_sys -tclbatch "$SIM/cd_adpcm.tcl" "${ARGS[@]}" > "$OUT/xsim.log" 2>&1 || true
+else
+    nice xsim tb_cd_sys -R "${ARGS[@]}" > "$OUT/xsim.log" 2>&1 || true
+fi
 wait $PY || true
 echo "xsim: $(( $(date +%s) - START )) s" >> "$OUT/xsim.log"
 for p in "$OUT"/cd_sys_*.ppm; do                # the screen every 500 ms and at the end
     [ -f "$p" ] && python3 -I "$SIM/ppm2png.py" "$p" "${p%.ppm}.png" && rm -f "$p"
 done
 python3 -I "$SIM/cd_sys_check.py" "$CUE" "$OUT" ${KEY:+"$KEY"} | tee "$OUT/check.txt"
+if [ -f "$OUT/adpcm.vcd" ]; then                # S3: the ADPCM test (+adpcm=1)
+    python3 -I "$SIM/adpcm_check.py" "$CUE" "$OUT" | tee "$OUT/adpcm_check.txt"
+fi
 grep -h "^tb_cd_sys:" "$OUT/xsim.log"
