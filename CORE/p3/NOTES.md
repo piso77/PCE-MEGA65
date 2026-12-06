@@ -286,7 +286,7 @@ at most 48 ms at once.
   only MB128 data. Paolo's collection (1,478 files, searched by file name only) has no MB128 tool:
   only BRAMTool, which is for the backup RAM.
 
-## CD1: CD-ROM² (stage S1 done: the Shell side)
+## CD1: CD-ROM² (S1 done: the Shell side; S2: the HDL in xsim, bench (a) open)
 
 Design: the study ~/mega65_stuff/port-studies/pcengine-cd/NOTES.md (verdict GO). S1 ports the
 drive of MiSTer (Main_MiSTer support/pcecd: pcecdd.cpp, pcecd.cpp, seektime.cpp) to the Shell.
@@ -322,7 +322,8 @@ drive of MiSTer (Main_MiSTer support/pcecd: pcecdd.cpp, pcecd.cpp, seektime.cpp)
   tests/pce_cd_seek.py, tests/pce_cd_test.py (the emulator); pce_callbacks_test.py stubs
   CD_INIT and CD_SERVICE (the drive has its own tests).
 
-The cd_link registers the Shell expects (device 0x0105, window 0; S2 builds them): 7000 events
+The cd_link registers the Shell expects (device 0x0105; S2 built them, see S2 below for the
+windows: registers in every window, the buffer in window 0, the tables in window 1): 7000 events
 (sticky: bit 0 command, 1 data-out, 2 can-read-next, 3 reset; bit 8 BUSY while a status, data
 request or data is not out yet), 7001 ACK (clears the written events), 7002 milliseconds (stop
 while the core is paused), 7003 CTRL (bit 0: CD mode after the HuCard download), 7004 STATUS
@@ -352,14 +353,14 @@ sizes, extracted from Paolo's folder with python3 -I; nothing of it is in git).
 | Path | Instructions | Time |
 |---|---|---|
 | a tick that reads a sector (lookup, 4-5 SD blocks, 2,048 bytes into cd_link) | 7,640-7,770 (32 KB clusters), at most 8,254 (512-byte clusters, a new extent) | about 0.6 ms |
-| reading at 1x (MiSTer: a sector per 16 ms tick, 62.5 per second) | about 0.48 M per second | about 3.8 % of the QNICE |
+| reading at 1x (MiSTer: a sector per 16 ms tick, 62.5 per second) | about 0.48 M per second | 3.8 % counts the instructions only; with the SD card (the study: about 4.6 blocks per sector at about 0.65 ms each on the card of the C64 numbers, about 3.0 ms) a sector costs about 3.6 ms: **about 22 % (20-25 %) of the QNICE busy at 1x** (S2 correction) |
 | READ6 with a seek (TRKBYLBA, CD_SEEK) | 1,866; CD_SEEK alone 21-2,702 (mean 2,368) | at most 0.2 ms |
 | CD_SERVICE without a tick (CD mode) | 50-53; a tick without work 92; outside CD mode about 8 | under 10 us |
 | mount: CD_PARSE (lines, opens, FAT chains) | disc A (4 files, 32 KB clusters) 99,426; the 541 real cues: mean 5.19 M, at most 36.4 M (93 tracks, small clusters: the FAT chain is walked entry by entry) | mean 0.4 s, at most 2.8 s |
 | mount: the System Card (LI_COPY of 256 KB, 7.84 per byte in P3) | about 2.1 M | about 0.16 s |
 
 SD card: about 4.5 blocks of 512 bytes per sector, so about 140 KB/s at 1x. The SDRAM
-bandwidth is a question of S2 (ADPCM and the CD RAMs).
+bandwidth: S2 adds no traffic (see S2).
 
 Write-backs and the drive: the saves of the backup RAM and the MB128 run in HANDLE_IO after
 CD_SERVICE. A save step (FLUSH_CACHE: 100 bytes, 1.2 ms; an MB128 request blocks the Shell at
@@ -370,9 +371,12 @@ as MiSTer's drive under load. A sector costs the saves about 0.6 ms per main loo
 ### Shell ROM and RAM
 
 - ROM: the Shell **23,344 of 28,672 words** (+3,971: drive, parser, seek tables, strings); free
-  **5,328** of the 9,299 of the budget, for S3 (mount hooks, menu line).
-- RAM: 2,667 words of variables (TOC 800, extents 1,536 = 384 x 4, files 100, the .cue line
+  **5,328** of the 9,299 of the budget, for S3 (mount hooks, menu line). S2 (the windows):
+  **23,393** (+49), free 5,279.
+- RAM (S1): 2,667 words of variables (TOC 800, extents 1,536 = 384 x 4, files 100, the .cue line
   128, the drive about 100); the heap ends at 0xF84C, 148 words below the stack (was 127).
+  S2 moved the tables into cd_link (see S2): **95 words** of variables, HEAP_SIZE back to 27,904,
+  the heap ends at 0xF8C0, **32 words** below the stack.
 
 ### Decisions to review (S1)
 
@@ -381,7 +385,8 @@ as MiSTer's drive under load. A sector costs the saves about 0.6 ms per main loo
    every mount. US cards need the region (CD3).
 2. TOC and extent maps in QNICE RAM (2,667 words, the heap 2,688 smaller: the file browser holds
    about 10 % fewer entries) instead of a BRAM window of cd_link: testable in the emulator,
-   no HDL.
+   no HDL. **Replaced in S2 by Paolo's decision of 2026-12-06: the tables are in window 1 of
+   cd_link** (see S2).
 3. At most 384 extents for all files of a disc: a contiguous copy needs one per file (at most
    99); a more fragmented disc is refused ("copy them again").
 4. The parser refuses what MiSTer leaves undefined: a FILE that is not BINARY, track modes other
@@ -404,21 +409,189 @@ as MiSTer's drive under load. A sector costs the saves about 0.6 ms per main loo
   BUSY (never set) and ACK (clears the taken events).
 - The CD unit's "can read next": the reference (and the drive) expect it only after a data
   sector; a READ6 of an audio track stalls after its first sector without it (as the
-  reference). S2 must check the semantics in the HDL of the core and MiSTer.
+  reference). S2 must check the semantics in the HDL of the core and MiSTer. **Answered in S2:
+  as MiSTer, no change** (see S2).
 - Mount times are estimates from instruction counts.
 
-### Next: S2 (the HDL) and S3 (integration)
+### S2: the HDL in xsim (2026-12-06)
 
-- S2: the cd_link device (registers above; a 2 KB buffer streamed into the data port of the CD
-  unit; the millisecond counter, stopped while paused; sticky events with ACK; BUSY), wired in
-  mega65.vhd and main.vhd; the fork's rtl/cd/* in pce_core.sv; ADPCM RAM and the Super CD RAM;
-  the CD mode bit at the end of the HuCard download; pause stops the CD unit. Benches: a
-  synthetic image served by a Shell model, then the real System Card with a real data track.
-- S3: PREP_LOAD_IMAGE and FILTER_FILES for .cue, UNLOAD_CRTROM (CD_EJECTL), CD_OFF when a HuCard
+**cd_link** (`vhdl/pce_cd_link.vhd`, device 0x0105, in main.vhd; mega65.vhd decodes it):
+- Registers in **every window** (offsets 000-01F): 000 EVENTS (bits 3-0 sticky: command,
+  data-out, can-read-next, SCSI reset; bit 8 BUSY), 001 ACK, 002 MS (stops while paused), 003
+  CTRL (bit 0: CD mode after the next HuCard download), 004 STATUS, 005 DREQ, 006 DATA (bit 15
+  DM, bits 11-0 n, more than 2048: 2048; a byte every 3 clk_sys), 010-01D COMM (14 bytes; 13
+  bit 7: fast seek, from the menu in S3, tied to 0 now).
+- **Window 0**, 800-FFF: the 2 KB buffer (one byte per word), streamed into the SCSI FIFO on
+  clk_sys. **Window 1**, 020-FFF: 4,064 words of block RAM for the tables of the drive (below).
+  Other offsets of window 0 and windows 2 and up: read 0, writes ignored.
+- Clock domains: registers, events and the ms counter on the falling edge of the QNICE clock;
+  the requests and the stream on clk_sys; toggles through two flip-flops (ASYNC_REG) both ways,
+  data stable by the protocol (BUSY). A request at the clock of a core reset is acknowledged, so
+  BUSY never sticks (a bug the reset sweep of the bench found). S3: set_max_delay
+  -datapath_only for the crossings in CORE.xdc.
+- Bench `sim/tb_cd_link.sv` (`run_cd_link.sh`): phases A-L and a reset sweep, **405 checks
+  PASS**; `mutate_cd_link.sh`: **27 of 27 mutants caught** (sticky/ACK races, COMM timing,
+  pause of the ms counter, BUSY, kinds, DM, clamp, stream length, resets, CD mode, 5 window
+  faults).
+
+**The CD unit** (`rtl/pce_core.sv`): pce_top with CD_UNIT 1, wired as upstream TurboGrafx16.sv
+(hps_ext and ioctl replaced by cd_link); `xilinx/cd_fifo_xil.vhd`: the CD-DA, subcode and
+SCSI FIFOs for Vivado (from the study). CD mode: `cd_en` is set at the end of a download when
+CTRL bit 0 was set (the System Card), cleared by any other download or eject; the fork's
+pce_top enables the unit with CD_EN (upstream: always), so a HuCard sees a console without it.
+- Memory (the study's map): **CD RAM 64 KB + Super CD RAM 192 KB in the SDRAM** at byte address
+  {001, cd_ram_a} = 0x600000-0x63FFFF (bank 0, above the HuCard), through the ROM read slot of
+  the controller (pce_top gates ROM_RD with the CD RAM select) and its CPU write port with byte
+  masks; **ADPCM RAM 64 KB in block RAM** (upstream dpram 128K x 4 in cd.vhd).
+- The brief assumed DQML/DQMH always 00: the P2 controller already writes bytes (`rq_b`, the
+  masks from rq_a[0] at the write command, 350e87d). S2 proves it on the CD RAM map:
+  `tb_sdram.sv` RAM_LO 0x600000, 256 KB: seeds 1, 2, 3 on the fast board **PASS** (13,239 /
+  12,026 / 13,917 CPU cycles, 1,040 / 879 / 1,017 byte writes; rd_rdy waits 146 / 152 / 149
+  clk, the longest 6: the slot timing holds); `mutate_sdram.py` **20 of 20** (byte masks
+  swapped, no masks among them), the controls PASS.
+- **SDRAM bandwidth: no new traffic.** The CD RAMs take the CPU's ROM slot (a CPU cycle reads
+  either the HuCard/System Card or a CD RAM), the ADPCM RAM and the FIFOs are block RAM; the
+  controller's slots are those of P2.
+- Audio: ADPCM through upstream's IIR filter, mixed as upstream (CD-DA + PSG + ADPCM, the boost
+  options off).
+- **Pause stops the CD unit** (fork bc39956): cd.vhd PAUSE port: the SCSI phases and their
+  delays (SCSI.vhd CE), the ADPCM RAM slots and DMA, the MSM5205 clock, CD-DA, subcode and fader
+  stop and go on where they stopped; commands, statuses and data of the drive are still taken.
+  Bench `sim/tb_cd_pause.sv` (unit level): 10 checks PASS; `mutate_cd_pause.sh`: 4 of 5
+  caught, the fifth (the ADPCM RAM slots ungated) is equivalent: the slots only serve the
+  ADPCM, whose clock is gated. Fork ab799b8: initial values for four never-reset signals
+  (simulation only: the ADPCM never played in xsim).
+- Regressions: core alone with the CD unit (testcard, MB128 off) **52 checks PASS**; full path
+  (main.vhd, the SDRAM chip model, the Shell's loader protocol) **66 checks PASS**; tb_keys
+  **178 checks PASS** (its pce_core stub got the CD ports), mutate_keys 10 of 10; tb_bram_sd
+  93 checks PASS, mutate_bram_sd 29 of 29; mutate_core.sh (33 mutants of the whole core bench, rerun on the S2 core): **10 caught, 0 missed** when these notes were written, the run goes on (sim/work/mut_all.txt). The mutate scripts now delete the log
+  of an earlier run first (a compile error had shown an old PASS: found when the keys stub
+  lacked the CD ports).
+
+**Can read next** (the open question of S1): the CD unit raises CD_DATA_END when the SCSI FIFO
+runs empty after the CPU's last ACK of a data-in phase; upstream passes it to hps_ext, and
+Main_MiSTer (support/pcecd) sets can_read_next only on it. A READ6 of an audio track sends one
+sector, the CPU never sees data, so MiSTer's drive stalls after it too. The Shell does the same:
+**no change**; the drive test has that case (READ6 of LBA 0, an audio track).
+
+**Paolo's decision 2026-12-06: the tables in cd_link** ("In FPGA memory"):
+- Window 1 of cd_link holds TOC (020, 800 words), FX (340, 100), EXT (3A4, 1,536 = 384 x 4),
+  the .cue line (9A4, 128) and the zero track (A24, 8): 2,572 words; S1's limits stay (99
+  tracks, 384 extents). pce_cd_vars.asm: 2,667 -> **95 words**.
+- **HEAP_SIZE 27,904** (RELEASE) and 4,864 (debug) again: the file browser holds (27,904 -
+  259) / 7 = **3,949 entries** again (S1: 3,565; **+384**; 7 words per entry, the names are in
+  the name store). Heap end 0xF8C0: 32 words below the stack (before S1: 127).
+- Window rule (pce_cd.asm, header): the routines the Shell calls (CD_INIT, CD_EJECT, CD_EJECTL,
+  CD_OFF, CD_MOUNT, CD_SERVICE) save M2M$RAMROM_DEV and _4KWIN, select cd_link and restore both
+  on every way out; inside the drive window 1 is selected (CD_SELDEV); only the buffer writes
+  select window 0 (CD_SELBUF: CD_READF, the subcode Q, REQUEST SENSE, GETDIRINFO) and window 1
+  right after. CD_EJECT selects by itself (it runs after CD_BIOS has the HuCard device selected).
+- Instructions (emulator, no test hooks; `pce_cd_test.py count`), before -> after:
+  sector tick (32 KB clusters) mean 7,636 -> **7,655**, max 7,765 -> 7,785; 512-byte clusters
+  interleaved mean 7,658 -> 7,681, max 8,254 -> 8,293 (an extent change: two more selects);
+  READ6 with a seek 7,758 -> 7,778; mount of disc A (CD_PARSE) 99,426 -> **99,441** (+15:
+  CD_EJECT); the 541 real cues mean 5,191,462, max 36,435,766 (+15 each); idle poll 53 -> 54.
+- Block RAM: 4,096 x 16 for the tables (2 RAMB36; a 3,072-word table would take 1.5, see the
+  decisions).
+- Tests: the emulator has no devices, so the test build keeps M2M$RAMROM_DEV and _4KWIN in RAM
+  (a copy of sysdef.asm) and **TB_BANK** shows in 0x7000-0x7FFF what they select (cd_link window
+  0, window 1, or another device: poison everywhere, the registers too); the block RAM starts
+  as poison (the Shell may restart without a new bitstream); the stubs of LI_COPY, CRTROM_CSR_W
+  and HANDLE_CRTROM_M select their device. Before every call the testbed selects another
+  device (0x0102, window 5) and after it checks that device and window are back (else a line
+  WE: the run fails); inside CD_SERVICE the test build checks window 1 after every tick and
+  every command (TB_CHK1). TB_BANK subtracts its own instructions from the counts (op CAL
+  proves it: 9 -> 11 for two MOVEs). New op OFF (CD_OFF), and the mount test compares the
+  tables after CD_MOUNT with CD_PARSE alone.
+- Results after the move: synth 0 errors, seek 3,400 pairs 0 errors, mount 5 of 5 (and CD_OFF),
+  drive 687 outputs equal, **cues 541 of 541**, count PASS, the other Shell tests PASS;
+  **mutants 54 of 54** (21 new for the windows: a missing select, a missing restore, the
+  buffer selected too early or never left). The first run caught 53: the drive could leave
+  window 0 selected after GETDIRINFO without a visible fault in the test, until the TB_CHK1
+  checks.
+
+**The CD-ROM² system in xsim** (`sim/tb_cd_sys.sv`, `run_cd_sys.sh`): main.vhd on the full
+path (the CD unit, cd_link, the SDRAM chip model behind the board model), the real System Card
+(Super CD-ROM System 3.0, loaded with CTRL bit 0 set, as CD_BIOS does), RUN pressed every 1.6 s
+until the first READ6. The bench is the QNICE side of CD_SERVICE register by register (a poll
+per ms: EVENTS, MS, COMM, ACK; BUSY clear before every write; the sector into window 0, then
+DATA); the drive is `cd_cosim.py` over two named pipes: the reference drive of the emulator
+tests (pce_cd_ref.Drive, equal to pce_cd.asm in 687 outputs), the sectors from the .bin files.
+`cd_sys_check.py` compares the CD RAM at the end (dumped from the chip model) with the sectors.
+- **(b) the real System Card with A.III. - A Ressha de Ikou III** (BIN/CUE; data track 2 at LBA
+  3590, the audio tracks only as sizes from members.json): after RUN the System Card asks the
+  TOC (GETDIRINFO 0, 1 and 2 for tracks 1 and 2: 4-byte answers), reads the boot records
+  (READ6 lba 3590 count 2), checks them and **accepts the disc: READ6 lba 3623 count 16**
+  (IPLBLK 21h, IPLBLN 16) 15 ms after the status, at 1.7 s of simulated time. So statuses, data
+  of 4 and 2,048 bytes (buffer, stream, SCSI FIFO, the CPU), can-read-next and the SCSI reset
+  work on the full path with the real System Card. The run goes on to 6 s; cd_sys_check.py then
+  compares the program in the CD RAM with records 33-48 (~/builds/pce/cd1-work/s2/sys_b/
+  check.txt): **not seen when these notes were written**.
+- **(a) the synthetic disc** (`make_cd_disc.py`: an audio track, a data track whose record 1
+  holds the IPL header and the signature copied from the System Card, the program `cd_ipl.s`
+  in record 2 that marks the CD RAM and reads 4 records with cd_read): the System Card reads the
+  TOC and the boot records the same way, then resets the CD unit 3 ms after the status and
+  reads nothing more: it **rejects the disc**. Header and signature are equal to A.III.'s (but
+  IPLBLK); A.III.'s record 0 holds a Shift-JIS copyright text, the synthetic one a pattern.
+  **Open:** what the System Card checks beyond the signature (a disassembly of the BIOS, or
+  record 0 of a real disc in the work folder). The rerun dumps the screen every 500 ms
+  (sys_a/cd_sys_*.png).
+- Speed: about 40 ms of simulated time per minute of xsim (1 s in 25 minutes).
+
+**Resources and timing** (OOC synthesis of main.vhd, `sim/synth_ooc.tcl`, xc7a200t-2, clk_sys
+42.95 MHz, SDRAM 85.9 MHz, QNICE 50 MHz asynchronous):
+
+| Part | LUT | FF | Block RAM | 
+|---|---:|---:|---:|
+| main (all) | 14,263 | 12,037 | 101 RAMB36 + 10 RAMB18 (106 tiles), 22 DSP |
+| CD unit (cd.vhd: SCSI, ADPCM, MSM5205, FIFOs) | 876 | 615 | 19 RAMB36 + 1 RAMB18 |
+| ADPCM IIR filter (pce_core) | 404 | 152 | 0 |
+| cd_link | 141 | 358 | 2 RAMB36 (tables) + 1 RAMB18 (buffer) |
+
+- Timing met on every clock: WNS clk_main +8.427, clk_sdram +8.114, clk_qnice +7.493 ns, WHS
+  +0.156; 0 failing endpoints. The study estimated cd_link at 400-600 LUT and 5.5 BRAM (with a
+  ring buffer); the CD unit at 1,005 LUT and 21.5 BRAM.
+- For the R6 build (S3), from P3 `main-e031271e` (214 tiles, 29,324 LUT, 68 DSP): about
+  **236 BRAM tiles of 365 (65 %)** and about 30.8k LUT (23 %).
+
+### Decisions to review (S2)
+
+1. The tables of the drive in a 4,096 x 16 block RAM (2 RAMB36) for 2,572 words: a 3,072-word
+   RAM would take 1.5 RAMB36 but needs an address check; kept the plain 12-bit offset.
+2. The registers of cd_link answer in every window, so the drive never switches windows to
+   poll; window 1's table starts at 020.
+3. The CD RAMs share the CPU's ROM slot in the SDRAM (no new slot), as upstream's single
+   SDRAM port does; ADPCM RAM in block RAM (16 RAMB36) instead of SDRAM.
+4. The CD unit runs only in CD mode (CTRL bit 0 at the end of the System Card download); any
+   other download or an eject turns it off. Upstream keeps it on with a HuCard.
+5. Pause stops the whole CD unit, the SCSI timers too; cd_link still takes statuses and data
+   (the Shell's ticks stop anyway: the ms counter stops).
+6. The fast-seek bit (COMM byte 13 bit 7) is 0 until the menu line of S3.
+7. mutate_cd_pause's dram_slots_ungated is equivalent (see above), like P3's mb_we_any_drive.
+
+### Not verified (S2)
+
+- Everything on hardware: the crossings of cd_link (no xdc constraints yet), the SDRAM byte
+  writes on the real chip, the CD unit's audio.
+- The real pce_cd.asm against the HDL: the system bench runs the reference drive (checked
+  against pce_cd.asm in the emulator), with the QNICE register protocol written as
+  CD_SERVICE does it; the SD card latency is not there (sectors come at the ticks of the
+  model).
+- ADPCM and CD-DA playback: no bench plays them (the ADPCM only in the unit-level pause bench).
+- Timing: OOC synthesis only; the full R6 build is S3.
+- The System Card's cd_read and a program from the disc running: bench (a) is rejected
+  (above), bench (b) stops being watched at the program load.
+
+### Next: S3 (integration)
+
+- CORE.xdc: set_max_delay -datapath_only for the cd_link crossings (toggles and their data).
+- PREP_LOAD_IMAGE and FILTER_FILES for .cue, UNLOAD_CRTROM (CD_EJECTL), CD_OFF when a HuCard
   or SGX card is loaded, the shell.asm patch (R6 = 0xFFFF: handled, nothing copied; marked
-  M2M-UPSTREAM), the menu line and the settings version, log stubs for CD_MOUNT, CD_OFF and
-  CD_EJECTL in pce_callbacks_test.py, Help and README, the one R6 build, the SD folder and the
-  hardware list.
+  M2M-UPSTREAM), the menu line (fast seek: COMM byte 13 bit 7) and the settings version, log
+  stubs for CD_MOUNT, CD_OFF and CD_EJECTL in pce_callbacks_test.py, Help and README, the one
+  R6 build, the SD folder and the hardware list.
+- The hardware tests: the System Card boot, a data-only game, CD-DA, ADPCM, a pause in the
+  middle of each, the browser with a full folder.
 
 ## Hardware test items, parts 1-3 (draft)
 
