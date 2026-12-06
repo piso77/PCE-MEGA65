@@ -731,22 +731,24 @@ END_OF_ROM      .DW 0
 ; The On-Screen-Menu uses the heap for several data structures. This heap
 ; is located before the main system heap in memory.
 ; You need to deduct MENU_HEAP_SIZE from the actual heap size below.
-; Example: If your HEAP_SIZE would be 30208, then you write 30208-2304=27904
+; Example: If your HEAP_SIZE would be 30208, then you write 30208-2320=27888
 ; instead, but when doing the sanity check calculations, you use 30208
 ;
-; 2304 words comfortably fit the current menu: 115 items, 8 submenus and a
+; 2320 words comfortably fit the current menu: 115 items, 8 submenus and a
 ; 1263-character OPTM_ITEMS string give budget 1 = 22 + 1263 + 4 * 115 = 1745
 ; words (record header + item string + the groups/stdsel/lines/dependency
 ; arrays, one word per item each). Budget 2 = (2 * VDRIVES_NUM + submenus +
-; CRTROM_MAN_NUM) x OSM width = 14 x 26 = 364 words for the "%s" replacement
-; strings and the parking slots of the drives. Peak use is 1745 + 364 = 2109,
-; leaving 195 words of headroom (CD1: the lines CD-ROM and CD fast seek, two
+; CRTROM_MAN_NUM) x OSM width = 15 x 26 = 390 words for the "%s" replacement
+; strings and the parking slots of the drives. Peak use is 1745 + 390 = 2135,
+; leaving 185 words of headroom (menu_test.py wants 180; S3: 2304 -> 2320
+; for the third CRT/ROM line, the browser keeps 3947 entries instead of
+; 3949; CD1: the lines CD-ROM and CD fast seek, two
 ; separators fewer; P3: two drives, nine more lines; P2B had a peak of 1887
 ; in 2176 words; see LOG_HEAP1/LOG_HEAP2 on the serial console for the live
 ; numbers).
 ; The OPTM_ITEMS string is read through a 4K window of config.vhd, so it must
 ; stay below 4096 characters (1263 now); pce_menu_check.py checks it.
-MENU_HEAP_SIZE  .EQU 2304
+MENU_HEAP_SIZE  .EQU 2320
 
 #ifndef RELEASE
 
@@ -754,14 +756,14 @@ MENU_HEAP_SIZE  .EQU 2304
 ; this needs to be the last variable before the monitor variables as it is
 ; only defined as "BLOCK 1" to avoid a large amount of null-values in
 ; the ROM file
-HEAP_SIZE       .EQU 4864                       ; 7168 - 2304 = 4864
+HEAP_SIZE       .EQU 4848                       ; 7168 - 2320 = 4848
 HEAP            .BLOCK 1
 
 ; in RELEASE mode: 27k of heap which leads to a better user experience when
 ; it comes to folders with a lot of files
 #else
 
-HEAP_SIZE       .EQU 27904                      ; 30208 - 2304 = 27904
+HEAP_SIZE       .EQU 27888                      ; 30208 - 2320 = 27888
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract

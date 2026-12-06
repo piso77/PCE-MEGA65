@@ -31,6 +31,11 @@
 --                      so the file browser has its heap back); not seen by the core
 --   any other offset of window 0, any of windows 2 and up: reads 0, writes are ignored
 --
+-- Window 0xFFFF (CD1 S3) is the CSR of the CRT/ROM loader protocol for the line CD-ROM of the
+-- menu (C_CRTROMS_MAN): 000 STATUS r/w (bits 3-0), which the Shell sets (CD_CSROK: a disc, OK;
+-- CD_CSRIDLE: none) and the menu polls (CRTROM_MLST_GET); every other offset reads 0. The
+-- registers above are not in this window. STATUS is cleared by the QNICE reset.
+--
 -- STATUS, DREQ and DATA are taken only while BUSY is clear (the Shell waits for it, CD_WAITIDLE);
 -- a write while BUSY is set is ignored. The core side never waits: it is not reset with the core
 -- (a status or data for a CD unit in reset goes nowhere), so BUSY clears within about 150 us.
@@ -122,6 +127,8 @@ architecture synthesis of pce_cd_link is
    signal tab_q        : std_logic_vector(15 downto 0);
    signal q_win        : std_logic_vector(15 downto 0);
    signal q_reg, q_buf, q_tab : std_logic;
+   signal q_csr        : std_logic;                             -- window 0xFFFF: the CSR
+   signal csr_status   : std_logic_vector(3 downto 0) := (others => '0');
 
    -- core side
    signal s_src_d      : std_logic_vector(3 downto 0) := (others => '0');
@@ -151,7 +158,8 @@ begin
    q_a   <= qnice_addr_i(11 downto 0);
    q_win <= qnice_addr_i(27 downto 12);
    q_wr  <= qnice_ce_i and qnice_we_i;
-   q_reg <= '1' when q_a(11 downto 5) = "0000000" else '0';                       -- every window
+   q_csr <= '1' when q_win = x"FFFF" else '0';
+   q_reg <= '1' when q_a(11 downto 5) = "0000000" and q_csr = '0' else '0';       -- every window but the CSR
    q_buf <= '1' when q_win = x"0000" and q_a(11) = '1' else '0';
    q_tab <= '1' when q_win = x"0001" and q_reg = '0' else '0';
 
@@ -213,10 +221,16 @@ begin
             end case;
          end if;
 
+         -- the CSR of the line CD-ROM (window 0xFFFF)
+         if q_wr = '1' and q_csr = '1' and q_a = x"000" then
+            csr_status <= qnice_data_i(3 downto 0);
+         end if;
+
          -- the toggles are not reset: a request on its way is finished by the core side
          if rst_qnice_i = '1' then
-            events <= (others => '0');
-            ctrl   <= '0';
+            events     <= (others => '0');
+            ctrl       <= '0';
+            csr_status <= (others => '0');
          end if;
       end if;
    end process q_proc;
@@ -248,7 +262,11 @@ begin
    begin
       idx := to_integer(unsigned(q_a(3 downto 0)));
       qnice_data_o <= x"0000";
-      if q_buf = '1' then
+      if q_csr = '1' then
+         if q_a = x"000" then
+            qnice_data_o <= x"000" & csr_status;
+         end if;
+      elsif q_buf = '1' then
          qnice_data_o <= x"00" & buf_q;
       elsif q_tab = '1' then
          qnice_data_o <= tab_q;

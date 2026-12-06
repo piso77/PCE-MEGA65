@@ -45,11 +45,19 @@ MUTANTS=(
 "rst_no_ack@@            s_ack_t   <= s_req_s2;@@            null;@@a core reset during a stream leaves BUSY set for ever"
 "qrst_ignored@@         if rst_qnice_i = '1' then@@         if false then@@the QNICE reset clears neither the events nor CTRL"
 "buf_any_window@@   q_buf <= '1' when q_win = x\"0000\" and q_a(11) = '1' else '0';@@   q_buf <= q_a(11);@@the buffer in every window (over the tables at 800-FFF of window 1)"
-"regs_window0_only@@   q_reg <= '1' when q_a(11 downto 5) = \"0000000\" else '0';                       -- every window@@   q_reg <= '1' when q_win = x\"0000\" and q_a(11 downto 5) = \"0000000\" else '0';@@the registers only in window 0"
+"regs_window0_only@@   q_reg <= '1' when q_a(11 downto 5) = \"0000000\" and q_csr = '0' else '0';       -- every window but the CSR@@   q_reg <= '1' when q_win = x\"0000\" and q_a(11 downto 5) = \"0000000\" else '0';@@the registers only in window 0"
 "tab_not_written@@         if q_wr = '1' and q_tab = '1' then@@         if false then@@the tables are never written"
 "tab_any_window@@   q_tab <= '1' when q_win = x\"0001\" and q_reg = '0' else '0';@@   q_tab <= '1' when q_win /= x\"0000\" and q_reg = '0' else '0';@@the tables in windows 2 and up too"
 "tab_in_window0@@   q_tab <= '1' when q_win = x\"0001\" and q_reg = '0' else '0';@@   q_tab <= '1' when q_reg = '0' and q_a(11) = '0' else '0';@@the tables at 020-7FF of every window (window 0 too)"
 "mode_never@@   cd_mode_o     <= s_ctrl_s2;@@   cd_mode_o     <= '0';@@CTRL bit 0 never reaches the core"
+"csr_regs_visible@@   q_reg <= '1' when q_a(11 downto 5) = \"0000000\" and q_csr = '0' else '0';@@   q_reg <= '1' when q_a(11 downto 5) = \"0000000\" else '0';@@S3: the registers also answer in the CSR window 0xFFFF"
+"csr_not_written@@            csr_status <= qnice_data_i(3 downto 0);@@            null;@@S3: a write to the CSR STATUS is lost"
+"csr_no_reset@@            csr_status <= (others => '0');
+         end if;@@         end if;@@S3: the QNICE reset leaves the CSR STATUS"
+"csr_any_offset@@         if q_a = x\"000\" then
+            qnice_data_o <= x\"000\" & csr_status;@@         if true then
+            qnice_data_o <= x\"000\" & csr_status;@@S3: every offset of window 0xFFFF reads the CSR STATUS"
+"csr_in_window0@@   q_csr <= '1' when q_win = x\"FFFF\" else '0';@@   q_csr <= '1' when q_win = x\"FFFF\" or q_win = x\"0000\" else '0';@@S3: the CSR also in window 0 (the drive would read it instead of the events)"
 )
 
 caught=0; total=0

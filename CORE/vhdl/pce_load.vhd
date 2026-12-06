@@ -1,10 +1,11 @@
 ----------------------------------------------------------------------------------
 -- PC Engine for MEGA65
 --
--- HuCard loader: two QNICE devices (PC Engine / TurboGrafx-16 and SuperGrafx, see
--- C_DEV_PCE_* in globals.vhd) that take a file from the Shell and stream it into the
--- core like the MiSTer framework does (hps_io ioctl: download, index, file extension,
--- one byte after the other with wait).
+-- HuCard loader: three QNICE devices (PC Engine / TurboGrafx-16, SuperGrafx and, CD1 S3,
+-- the System Card of a CD, see C_DEV_PCE_* in globals.vhd) that take a file from the Shell
+-- and stream it into the core like the MiSTer framework does (hps_io ioctl: download,
+-- index, file extension, one byte after the other with wait). The System Card is a HuCard
+-- for the core (index 0, "PCE"); its own device keeps the line HuCard of the menu apart.
 --
 -- QNICE side (CRT/ROM loader protocol of the Shell, M2M/rom/crts-and-roms.asm):
 --   * the file in 4K windows from window 0 on (M2M$RAMROM_4KWIN), one byte per address
@@ -39,7 +40,8 @@ entity pce_load is
       -- QNICE clock domain (devices act on the falling edge)
       qnice_clk_i     : in  std_logic;
       qnice_rst_i     : in  std_logic;
-      qnice_dev_i     : in  natural range 0 to 1;               -- 0 PC Engine (.pce), 1 SuperGrafx (.sgx)
+      qnice_dev_i     : in  natural range 0 to 2;               -- 0 PC Engine (.pce), 1 SuperGrafx (.sgx),
+                                                                -- 2 the System Card (CD1 S3)
       qnice_addr_i    : in  std_logic_vector(27 downto 0);
       qnice_data_i    : in  std_logic_vector(15 downto 0);
       qnice_ce_i      : in  std_logic;
@@ -84,8 +86,8 @@ architecture synthesis of pce_load is
    constant C_CMD_EJECT    : std_logic_vector(1 downto 0) := "11";
    constant C_CMD_WIDTH    : natural := 2 + 2 + 25 + 8;
 
-   type status_t is array (0 to 1) of std_logic_vector(3 downto 0);
-   type length_t is array (0 to 1) of std_logic_vector(22 downto 0);
+   type status_t is array (0 to 2) of std_logic_vector(3 downto 0);
+   type length_t is array (0 to 2) of std_logic_vector(22 downto 0);
 
    -- QNICE domain
    signal req_status       : status_t := (others => C_REQ_IDLE);
@@ -174,7 +176,7 @@ begin
                         hs_send <= '1';
                         if new_kind = C_CMD_START then
                            -- a new cartridge replaces the one of every device
-                           for i in 0 to 1 loop
+                           for i in 0 to 2 loop
                               if i /= qnice_dev_i then
                                  req_status(i)  <= C_REQ_IDLE;
                                  resp_status(i) <= C_RESP_IDLE;
@@ -274,7 +276,7 @@ begin
                         if dev_v = "01" then
                            main_index_o    <= x"01";          -- MiSTer: FS1 (SuperGrafx)
                            main_file_ext_o <= x"53475800";    -- "SGX"
-                        else
+                        else                                  -- 0, and 2: the System Card
                            main_index_o    <= x"00";          -- MiSTer: FS0 (TurboGrafx)
                            main_file_ext_o <= x"50434500";    -- "PCE"
                         end if;

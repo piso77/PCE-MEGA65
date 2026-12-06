@@ -94,7 +94,10 @@ constant C_DEV_PCE_VDRIVES    : std_logic_vector(15 downto 0) := x"0102";     --
 constant C_DEV_PCE_MOUNT      : std_logic_vector(15 downto 0) := x"0103";     -- mount buffer of the backup RAM file (2 KB)
 -- P3: the MB128 file (drive 1 of the same vdrives.vhd)
 constant C_DEV_PCE_MB128      : std_logic_vector(15 downto 0) := x"0104";     -- mount buffer of the MB128 file (128 KB)
-constant C_DEV_PCE_CDLINK     : std_logic_vector(15 downto 0) := x"0105";     -- CD1: cd_link (pce_cd_link.vhd), window 0
+constant C_DEV_PCE_CDLINK     : std_logic_vector(15 downto 0) := x"0105";     -- CD1: cd_link (pce_cd_link.vhd); its CSR
+                                                                               -- (window 0xFFFF) is the one of the line CD-ROM
+constant C_DEV_PCE_SYSCARD    : std_logic_vector(15 downto 0) := x"0106";     -- CD1 S3: the System Card (pce_load device 2,
+                                                                               -- ioctl index 0 "PCE"); not a menu line
 constant C_DEV_VFILTERS       : std_logic_vector(15 downto 0) := x"010B";     -- HDMI filter coefficients (read-only BRAM, video_filters.vhd)
 
 ----------------------------------------------------------------------------------------------------------
@@ -145,9 +148,12 @@ constant C_CRTROMTYPE_OPTIONAL   : std_logic_vector(15 downto 0) := x"0004";
 --       else it is a 4k window in HyperRAM or in SDRAM
 -- In case we are loading to a QNICE device, then the control and status register is located at the 4k window 0xFFFF.
 -- @TODO: See @TODO for more details about the control and status register
-constant C_CRTROMS_MAN_NUM       : natural := 2;                                       -- Amount of manually loadable ROMs and carts, maximum is 16
+constant C_CRTROMS_MAN_NUM       : natural := 3;                                       -- Amount of manually loadable ROMs and carts, maximum is 16
 constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_DEV_PCE_HUCARD,  -- HuCard:     (*.pce, *.bin)
                                                          C_CRTROMTYPE_DEVICE, C_DEV_PCE_SGX,     -- SuperGrafx: (*.sgx)
+                                                         C_CRTROMTYPE_DEVICE, C_DEV_PCE_CDLINK,  -- CD-ROM:     (*.cue), CD1: the
+                                                                                                 -- Shell loads it (pce_cd.asm),
+                                                                                                 -- the menu polls the CSR STATUS
                                                          x"EEEE");                     -- Always finish the array using x"EEEE"
 
 

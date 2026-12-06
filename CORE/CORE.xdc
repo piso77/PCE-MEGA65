@@ -54,3 +54,17 @@ set_multicycle_path -hold  -end 1 -from [get_clocks main_clk] -to $sdram_rq
 # synchronizer only moves the moment bk_written clears (a write of the MB128 sets it and wins), so
 # no write is lost. Build main-a7aaa292 without this: WNS -6.943 ns on this path alone.
 set_max_delay 8 -datapath_only -from [get_clocks qnice_clk] -to [get_pins -hierarchical -filter {NAME =~ *i_mb128/bk_written_reg/D}]
+
+## CD1: cd_link (vhdl/pce_cd_link.vhd, instance i_pce_cd_link of main.vhd) between the QNICE clock
+## (its registers, on the falling edge) and clk_sys (the CD unit). The framework does not declare
+## the two clocks asynchronous, so without these lines Vivado times the crossings as synchronous
+## paths (like the MB128 path above). The shapes, bounded as the M2M generic CDC does (common.xdc:
+## 8 ns, -datapath_only):
+##  * toggles and levels into two flip-flops (ASYNC_REG): req_t, ctrl -> s_req_s1, s_ctrl_s1;
+##    s_ev_t, s_ack_t and the pause -> q_ev_s1, q_ack_s1, q_pause_s1
+##  * the data of a request (req_kind, req_val -> s_kind, s_val) and of a command (s_comm ->
+##    comm_q): the other side takes it two clocks after its toggle passed the synchronizer (40 ns
+##    and more after the launch), so 8 ns keeps it stable at the capture
+## The 2 KB buffer is a block RAM with one port in each clock: no timed path through the array.
+set_max_delay 8 -datapath_only -from [get_clocks qnice_clk] -to [get_pins -hierarchical -filter {NAME =~ CORE/main_inst/i_pce_cd_link/s_req_s1_reg/D || NAME =~ CORE/main_inst/i_pce_cd_link/s_ctrl_s1_reg/D || NAME =~ CORE/main_inst/i_pce_cd_link/s_kind_reg[*]/D || NAME =~ CORE/main_inst/i_pce_cd_link/s_val_reg[*]/D}]
+set_max_delay 8 -datapath_only -from [get_clocks main_clk] -to [get_pins -hierarchical -filter {NAME =~ CORE/main_inst/i_pce_cd_link/q_ev_s1_reg[*]/D || NAME =~ CORE/main_inst/i_pce_cd_link/q_ack_s1_reg/D || NAME =~ CORE/main_inst/i_pce_cd_link/q_pause_s1_reg/D || NAME =~ CORE/main_inst/i_pce_cd_link/comm_q_reg[*]/D}]

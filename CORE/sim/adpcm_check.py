@@ -23,6 +23,10 @@ every 62.5 us and the markers of the program (their times in us). The checks:
      correlated with AD_S (the low-pass filter and the mixer of pce_core in between):
      correlation at least 0.9.
 
+ADPCM_REF=upstream: a control: the reference decoders take the clamp of upstream's MSM5205.vhd
+(bits 12 and 11 of the sum only), which the fork fixed (S3, Paolo's decision): on the output of
+the fixed HDL this variant must FAIL.
+
 done by Paolo Pisati in 2026 and licensed under GPL v3
 """
 import os
@@ -188,7 +192,10 @@ def main():
 
     # 3. the decoder: the MSM5205 against the independent decoder, from the reset of the play
     trace = []
-    ref = decode(got, trace=trace)
+    upstream = os.environ.get("ADPCM_REF") == "upstream"
+    if upstream:
+        print("  (control ADPCM_REF=upstream: the reference has the clamp of upstream's MSM5205.vhd)")
+    ref = decode(got, clamp_12_11=upstream, trace=trace)
     hdl = [d[2] for d in play]
     bad = [i for i in range(len(hdl)) if hdl[i] != ref[i] * 16]
     check(not bad, "MSM5205 output = the independent decoder x 16, %d samples%s" %
@@ -203,7 +210,7 @@ def main():
         print("  with the clamp of MSM5205.vhd (bits 12 and 11 of the sum only: a sum beyond +-4095 "
               "goes to the other rail) %d samples differ; sums beyond +-4095: %d" %
               (n12, sum(1 for t in trace if abs(t[4]) > 4095)))
-    exp = decode(got[:stale] + disc_nib)
+    exp = decode(got[:stale] + disc_nib, clamp_12_11=upstream)
     n = min(len(exp), len(hdl))
     bad2 = [i for i in range(n) if hdl[i] != exp[i] * 16]
     check(not bad2 and n == len(exp), "the decoder on the data of the disc: %d samples, %d differ" % (n, len(bad2)))

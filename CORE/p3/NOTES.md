@@ -620,8 +620,8 @@ after S3 put CD_CSRIDLE before the restore; fixed: **pce_cd_test.py mutants 68 o
 - **Bench (a) rerun** (PID 1794514, the synthetic disc; ended 11:41): FAIL as in S2: two READ6
   of records 0-1 (150 x2, twice), then no READ6 of the program: the System Card rejects the
   disc. Fork A's task (below).
-- **mutate_core.sh** (PID 1712292): still running at 13:20; 23 results, all controls ok and
-  every mutant caught so far (`CORE/sim/work/mut_all.txt`).
+- **mutate_core.sh** (PID 1712292, ended 15:10): **25 of 25 mutants caught, 8 controls ok**
+  (copy: `~/builds/pce/cd1-work/s3/mut_all_s2.txt`).
 
 **Task 4, the real Shell code against the HDL** (`tests/pce_cd_replay.py`, `2d62aaf`,
 `ab6e633`): bench (b)'s cosim.log replayed through the reference drive (it must give the log
@@ -634,9 +634,9 @@ read across a track end, a READ6 of 120 sectors at the current LBA, a seek of ex
 sectors). A.III. in 512-byte clusters cut into chunks of 8-40 clusters needs more than 384
 extents: "too fragmented", as S1 decided.
 
-**The HDL patch** (applied after mutate_core; `~/builds/pce/cd1-work/s3/hdl_patch/`, which also
-holds unrelated files of the shared scratch: only hdl/, edit_hdl_s3.py, edit_tb_cdl.py,
-ooc*.sh/tcl, mut_cdl_csr.txt, pce_menu_check.py.full and CORE-R6.xpr.before are S3's):
+**The HDL patch** (applied at 15:11 by `~/builds/pce/cd1-work/s3/hdl_patch/apply_s3.sh`; that
+folder also holds unrelated files of the shared scratch: only hdl/, the edit_/fix_/apply_
+scripts, ooc*.sh/tcl, mut_cdl_csr.txt, pce_menu_check.py.full and CORE-R6.xpr.before are S3's):
 - `edit_hdl_s3.py <repo>`: globals.vhd (C_DEV_PCE_SYSCARD 0x0106; C_CRTROMS_MAN gets
   C_DEV_PCE_CDLINK, NUM 3), mega65.vhd (qnice_load_dev 0 to 2, the SYSCARD decode),
   pce_load.vhd (3 devices, device 2 loads the PCE slot; START of one idles the others),
@@ -659,21 +659,47 @@ ooc*.sh/tcl, mut_cdl_csr.txt, pce_menu_check.py.full and CORE-R6.xpr.before are 
   pce_bram_sd, whose own constraints need the clocks before synthesis (the project flow has
   them; P2B met timing with the same cells): the routed report of the build decides.
 
-**Uncommitted in the tree:** CORE-R6.xpr (+7 files it lacked: arcade.sv, CEGen.vhd,
+**Applied and committed with it:** CORE-R6.xpr (+7 files it lacked: arcade.sv, CEGen.vhd,
 cd_fifo_xil.vhd, MSM5205.vhd, SCSI.vhd, cd.vhd, pce_cd_link.vhd, by xilinx/update_xpr.sh),
-CORE.xdc (the cd_link lines), pce_menu_check.py (needs the patched globals.vhd), and fork A's
-files (cd_ipl.s, cd_sys_check.py, make_cd_disc.py, tb_cd_sys.sv, adpcm_check.py, cd_adpcm.tcl,
-run_cd_sys3.sh: bench (a) PASS and the ADPCM bench, still running).
+CORE.xdc (the cd_link lines), pce_menu_check.py (C_CRTROMS_MAN with the CD-ROM line),
+**MENU_HEAP_SIZE 2,304 -> 2,320** (menu_test.py run failed with 169 words of headroom, it wants
+180; now 185; HEAP_SIZE 27,904 -> 27,888: the file browser keeps **3,947** entries, was 3,949),
+and the **MSM5205 fix** (fork `9e8404e`, Paolo's decision; below).
+- Regressions after the patch, all PASS: tb_cd_link **417 checks**, mutate_cd_link **32 of 32**;
+  tb_pce_load **19 checks**, mutate_pce_load **5 of 5**; tb_keys **178 checks**; tb_bram_sd **93
+  checks**; the core alone **52 checks**; the full path (main.vhd, pce_load with three devices,
+  the SDRAM chip model, the Shell's loader protocol) **66 checks**; pce_menu_check PASS;
+  menu_test.py run ALL TESTS PASSED; the Shell suites (pce_bram_auto, bram_writeback,
+  callbacks, hucard_load, bankdepth, browse_nav, hidden_redraw, loadcopy, loadtime,
+  mount_reject, next_disk, remount, rosm_save, saving_text, typematic) PASS, pce_cd_test mount
+  10 cases PASS, strrom_test only its P1 failures (C64 entries); make_rom: Shell ROM **23,957**
+  of 28,672 words (+1: the third entry of the CRT/ROM tables).
+
+**Bench (a) and the ADPCM bench** (fork A, `136667d`; checked by hand):
+- Bench (a) **PASS**: the System Card compares record 0 with 1,237 bytes of its own ($DAE1,
+  then 74 zero bytes; upstream's listing lines 170-235); make_cd_disc.py copies them from the
+  System Card given on its command line into the disc it writes into the work folder (no byte
+  of the card in git). The card loads the program (32 KB equal), the program runs (A5 5A), its
+  cd_read of records 40-43 has 0 bytes wrong. 1,600 ms in 56 min: the cheap regression.
+- **ADPCM bench**: ad_trans of 8,192 nibbles (a 300 Hz - 3 kHz sweep, then pseudo-random data)
+  from the disc through cd_link and the CD unit, ad_play at rate 14; adpcm_check.py decodes the
+  disc on its own. Before the fix: 2 errors, 516 samples wrong from 28 sums beyond +-4095 (the
+  clamp of upstream's MSM5205.vhd); everything else right. **With the fix** (run on a copy of the
+  tree while mutate_core ran; its MSM5205.vhd is byte for byte the fork commit): **PASS, all
+  8,192 samples equal**, 16,044.0 Hz (programmed 16,043.75), AD_S = SOUT x 1023/1024, silence
+  before, correlation 0.975 with main's audio; tb 3 checks PASS; cd_sys_check PASS (marker AD).
+  The control ADPCM_REF=upstream (the reference with the upstream clamp) **FAILs** on the fixed
+  output (516 differ), as it must. 2,416 ms in 58 min.
+- **ADPCM not verified** (open, not for this build): repeat, ad_cplay streaming, the half-way
+  IRQ, ad_read, the fade, rates other than 14; and CD-DA (CD2).
 
 **SD folder, staged** in `~/builds/pce/cd1-work/sd_stage/pce/` (moves into the build folder):
 cd_bios.rom (262,144 bytes, MD5 38179df8f4ac870017db21ebcbf53114), cd/ (A.III., Shin Megami
 Tensei, Juuouki Rev 5, Akumajou Dracula X, with cd/README.txt), games/ (the P2B games with the
-README of checkpoint e031271e), browse/ (full/ 3,948 and over/ 3,949 empty .pce files, with
+README of checkpoint e031271e), browse/ (full/ 3,946 and over/ 3,947 empty .pce files, with
 browse/README.txt), README.txt. The build adds the settings file, bram.sav, mb128.sav and test/.
 
-**Left:** mutate_core's end; the HDL patch and its regressions (tb_cd_link, tb_pce_load, their
-mutants, run_core alone and FULLPATH, keys, bram_sd); pce_menu_check, menu_test, make_rom; the
-commit; fork A's report and commit; the build; the SD folder; the build name in the list.
+**Left:** the build; the SD folder into the build folder; the build name in the list.
 
 ## Hardware test list (P3 with CD1, build @BUILD@)
 
@@ -775,12 +801,12 @@ where a step asks for them.
 **The file browser at its limit**
 
 19. **Full folder:** "HuCard" -> `browse/full/`: after a moment the list shows ".." and
-    `Full 0001.pce` .. `Full 3948.pce` (3,949 entries: the most the browser keeps), **no
-    warning**; the last entry is `Full 3948.pce`. Leave with Run/Stop.
+    `Full 0001.pce` .. `Full 3946.pce` (3,947 entries: the most the browser keeps), **no
+    warning**; the last entry is `Full 3946.pce`. Leave with Run/Stop.
 20. **One too many:** "HuCard" -> `browse/over/`: the warning "This directory contains more
     files than this core is able to load into memory. ... If you continue by pressing SPACE, be
-    aware that random files will be missing."; Space: the list, **one of the 3,949 files
-    missing** (3,948 shown). Leave with Run/Stop.
+    aware that random files will be missing."; Space: the list, **one of the 3,947 files
+    missing** (3,946 shown). Leave with Run/Stop.
 21. **Only .cue counts on the CD line:** "CD-ROM" -> `browse/over/`: only ".." (the .pce files
     are not shown and take no room), **no warning**. Then mount A.III. from `cd/a3/`: it starts
     as in step 10 (the drive's tables are not in the browser's memory).
@@ -867,3 +893,13 @@ where a step asks for them.
     extents (decision 11): the replay uses 4 KB clusters with 2 to 4 pieces per file.
 35. The SD folder: four Japanese discs picked from the approved CD collection (A.III., Shin
     Megami Tensei, Juuouki Rev 5, Akumajou Dracula X); the browser folders hold empty files.
+36. MENU_HEAP_SIZE 2,304 -> 2,320 (HEAP_SIZE 27,904 -> 27,888, debug 4,864 -> 4,848): the third
+    CRT/ROM line (the CD-ROM, decision 26) needs one more "%s" slot of 26 words, and
+    menu_test.py wants 180 words of headroom (now 185). The file browser keeps 3,947 entries
+    instead of 3,949. The other way, using 16 of the 32 free words below the stack, would need
+    the framework's menu_test.py (HEAP_TOTAL 30,208) changed.
+37. **Paolo's decision (2026-12-06): the MSM5205 clamp is fixed in our fork** (fork `9e8404e`;
+    no upstream report). Upstream's rtl/cd/MSM5205.vhd clamps on bits 12 and 11 of the sum only,
+    so a sum beyond +-4095 lands on the other rail (a full-scale click); the fork saturates on
+    the true sign (bit 15; the sum stays within +-4957). Found by the ADPCM bench of S3 (516 of
+    8,192 samples wrong, from 28 sums beyond +-4095). Out of context 115 -> 125 LUT, 32 -> 35 FF.

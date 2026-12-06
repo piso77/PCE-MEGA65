@@ -6,8 +6,8 @@ menu line numbers that ../../vhdl/mega65.vhd uses (C_MENU_* and the subtypes).
   * OPTM_ITEMS and OPTM_GROUPS have OPTM_SIZE entries, one OPTM_G_START
   * every radio group has exactly one OPTM_G_STDSEL; every line fits OPTM_DX
   * the main menu and every submenu fit OPTM_DY (the OSM: 32 x 28 characters)
-  * three OPTM_G_LOAD_ROM lines: HuCard, SuperGrafx (in the order of C_CRTROMS_MAN, globals.vhd)
-    and (CD1) the CD-ROM line
+  * three OPTM_G_LOAD_ROM lines in the order of C_CRTROMS_MAN (globals.vhd): HuCard, SuperGrafx
+    and (CD1) the CD-ROM line, whose CSR is the one of cd_link (window 0xFFFF of C_DEV_PCE_CDLINK)
   * P2B: one OPTM_G_MOUNT_DRV line (the backup RAM file) for C_VDNUM = 1 (globals.vhd), and
     it fits OPTM_DX with OPTM_S_MOUNT and OPTM_S_SAVING; P3: two lines (also the MB128 file,
     drive 1) for C_VDNUM = 2
@@ -79,8 +79,10 @@ for i, g in enumerate(groups):
 loads = [items[i].strip() for i, g in enumerate(groups) if "OPTM_G_LOAD_ROM" in g]
 check(loads == ["HuCard:%s", "SuperGrafx:%s", "CD-ROM:%s"], f"CRT/ROM lines in order: {loads}")
 man = re.search(r"C_CRTROMS_MAN\s*:\s*crtrom_buf_array\s*:=\s*\((.*?)\);", glb, re.S)
-check(man is not None and re.findall(r"C_DEV_PCE_\w+", man.group(1)) == ["C_DEV_PCE_HUCARD", "C_DEV_PCE_SGX"],
-      "C_CRTROMS_MAN: HuCard, SuperGrafx (the order of the menu lines)")
+check(man is not None and re.findall(r"C_DEV_PCE_\w+", man.group(1)) == ["C_DEV_PCE_HUCARD", "C_DEV_PCE_SGX",
+                                                                       "C_DEV_PCE_CDLINK"]
+      and const("C_CRTROMS_MAN_NUM", glb) == 3,
+      "C_CRTROMS_MAN: HuCard, SuperGrafx, CD-ROM (cd_link) (the order of the menu lines), C_CRTROMS_MAN_NUM 3")
 # P2B: the backup RAM file is the only virtual drive
 mounts = [items[i].strip() for i, g in enumerate(groups) if "OPTM_G_MOUNT_DRV" in g]
 check(mounts == ["Backup RAM:%s", "MB128 file:%s"], f"OPTM_G_MOUNT_DRV lines: {mounts} (drive 0, drive 1)")

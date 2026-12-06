@@ -28,6 +28,10 @@
 //   L  the windows (2026-12-06): the 4064 words of the tables in window 1 (020-FFF) write and
 //      read back; the registers in windows 1 and 2 as in window 0; the buffer only in window 0
 //      (unchanged by the tables at 800-FFF of window 1); window 0 020-7FF and window 2 read 0
+//   M  the CSR of the line CD-ROM (CD1 S3): window 0xFFFF has STATUS (bits 3-0, r/w) at 000 and
+//      nothing else: the registers are not there (CTRL, STATUS, ACK writes do nothing, the reads
+//      give 0, 000 gives the CSR with an event pending); window 0 at 000 still gives the events;
+//      the QNICE reset clears the CSR
 //
 // Done by Paolo Pisati <p.pisati@gmail.com> in 2026, GPL v3.
 
@@ -104,6 +108,7 @@ endtask
 
 // ------------------------------------------------------------------ the CD unit model (clk_sys)
 integer n_stat = 0, n_dreq = 0, n_bytes = 0, n_bad_pulse = 0;
+integer n_dreq_m = 0;                      // M: n_dreq before the writes to window 0xFFFF
 reg  [15:0] last_stat;
 reg   [7:0] got [0:4095];
 reg         got_dm [0:4095];
@@ -151,8 +156,8 @@ task automatic wait_q(input integer n);
 endtask
 
 // ------------------------------------------------------------------ the phases
-reg  [15:0] v, v2;
-integer     k, i, t0, t1, ms0, ms1;
+reg  [15:0] v, v2, v3;
+integer     k, i, t0, t1, ms0, ms1, n0;
 reg   [7:0] pat [0:2047];
 
 initial begin
@@ -441,6 +446,53 @@ initial begin
 	qread(12'h900, v2);
 	check(v == (16'(12'h100 * 16'h9E37) ^ 16'h5A5A) && v2 == (16'(12'h900 * 16'h9E37) ^ 16'h5A5A),
 	      $sformatf("L: window 1 at 100, 900: %04x %04x after the writes to windows 0 and 2", v, v2));
+	q_win = 16'd0;
+
+	// M: the CSR of the line CD-ROM (window 0xFFFF)
+	q_win = 16'hFFFF;
+	qread(12'h000, v);
+	check(v == 16'h0000, $sformatf("M: CSR STATUS %04x at the start (expected 0)", v));
+	qwrite(12'h000, 16'h0003);
+	qread(12'h000, v);
+	check(v == 16'h0003, $sformatf("M: CSR STATUS %04x after 0003", v));
+	qwrite(12'h000, 16'hFFF1);
+	qread(12'h000, v);
+	check(v == 16'h0001, $sformatf("M: CSR STATUS %04x after FFF1 (bits 3-0 only: 0001)", v));
+	qwrite(12'h000, 16'h0003);
+	n0 = n_stat;
+	n_dreq_m = n_dreq;
+	qwrite(12'h003, 16'h0000);                 // CTRL: cd_mode is 1 since L
+	qwrite(12'h004, 16'h0C0D);                 // STATUS: no request
+	qwrite(12'h005, 16'h0001);                 // DREQ: none
+	repeat (12) @(posedge clk);
+	check(cd_mode === 1'b1, "M: window FFFF: a write to 003 changed CTRL");
+	check(n_stat == n0 && n_dreq_m == n_dreq, $sformatf("M: window FFFF: %0d statuses, %0d data requests sent",
+	      n_stat - n0, n_dreq - n_dreq_m));
+	qread(12'h002, v); qread(12'h004, v2); qread(12'h010, v3);
+	check(v == 16'h0000 && v2 == 16'h0000 && v3 == 16'h0000,
+	      $sformatf("M: window FFFF at 002, 004, 010: %04x %04x %04x (expected 0)", v, v2, v3));
+	qread(12'h001, v); qread(12'h800, v2); qread(12'hFFF, v3);
+	check(v == 16'h0000 && v2 == 16'h0000 && v3 == 16'h0000,
+	      $sformatf("M: window FFFF at 001, 800, FFF: %04x %04x %04x (expected 0)", v, v2, v3));
+	pulse(1);                                  // a data-out event pending
+	wait_q(8);
+	qread(12'h000, v);
+	check(v == 16'h0003, $sformatf("M: window FFFF at 000 with an event pending: %04x (expected the CSR 0003)", v));
+	qwrite(12'h001, 16'h000F);                 // not the ACK of the events
+	q_win = 16'd0;
+	qread(12'h000, v);
+	check(v[3:0] == 4'h2, $sformatf("M: window 0 at 000: EVENTS %04x (the data-out, not cleared from FFFF)", v));
+	qwrite(12'h001, 16'h0002);
+	qread(12'h004, v);
+	check(v == 16'h0A0B, $sformatf("M: window 0: STATUS %04x (still the one of L)", v));
+	q_win = 16'd1;
+	qread(12'h000, v);
+	check(v[3:0] == 4'h0, $sformatf("M: window 1 at 000: EVENTS %04x (not the CSR)", v));
+	@(posedge qclk) q_rst <= 1'b1;
+	@(posedge qclk) q_rst <= 1'b0;
+	q_win = 16'hFFFF;
+	qread(12'h000, v);
+	check(v == 16'h0000, $sformatf("M: CSR STATUS %04x after the QNICE reset", v));
 	q_win = 16'd0;
 
 	$display("tb_cd_link: %0d checks, %0d errors: %s", checks, errors, errors == 0 ? "PASS" : "FAIL");

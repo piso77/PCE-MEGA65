@@ -314,7 +314,7 @@ architecture synthesis of mega65_core is
    -- HuCard loader (pce_load.vhd) and HDMI filter coefficients
    signal   qnice_vfilters_data : std_logic_vector(15 downto 0);
    signal   qnice_load_sel      : std_logic;
-   signal   qnice_load_dev      : natural range 0 to 1;
+   signal   qnice_load_dev      : natural range 0 to 2;
    signal   qnice_load_data     : std_logic_vector(15 downto 0);
    signal   qnice_load_wait     : std_logic;
    signal   main_download       : std_logic;
@@ -607,8 +607,10 @@ begin
    -- Core specific devices (QNICE clock domain)
    ---------------------------------------------------------------------------------------------
 
-   qnice_load_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_HUCARD or qnice_dev_id_i = C_DEV_PCE_SGX else '0';
-   qnice_load_dev <= 1 when qnice_dev_id_i = C_DEV_PCE_SGX else 0;
+   qnice_load_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_HUCARD or qnice_dev_id_i = C_DEV_PCE_SGX or
+                              qnice_dev_id_i = C_DEV_PCE_SYSCARD else '0';
+   qnice_load_dev <= 1 when qnice_dev_id_i = C_DEV_PCE_SGX     else
+                     2 when qnice_dev_id_i = C_DEV_PCE_SYSCARD else 0;      -- CD1 S3: the System Card
 
    qnice_bram_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_VDRIVES else '0';
    qnice_cdl_sel  <= '1' when qnice_dev_id_i = C_DEV_PCE_CDLINK else '0';
