@@ -64,6 +64,19 @@ module pce_core
 	input         mb128_we,
 	output [15:0] mb128_dout,
 	output        mb128_written,
+	input         cd_mode,          // CD1 (S2): the CD unit and its link, unused here
+	output        cd_en,
+	output [95:0] cd_comm,
+	output        cd_comm_send,
+	output        cd_dout_send,
+	output        cd_data_end,
+	output        cd_reset,
+	input  [15:0] cd_stat,
+	input         cd_stat_get,
+	input         cd_dout_req,
+	input   [7:0] cd_data,
+	input         cd_data_wr,
+	input         cd_dm,
 	input         ioctl_download,
 	input   [7:0] ioctl_index,
 	input         ioctl_wr,
@@ -108,6 +121,12 @@ module pce_core
 	assign bram_wr     = 1'b0;
 	assign mb128_dout  = 16'h0000;
 	assign mb128_written = 1'b0;
+	assign cd_en        = 1'b0;
+	assign cd_comm      = 96'd0;
+	assign cd_comm_send = 1'b0;
+	assign cd_dout_send = 1'b0;
+	assign cd_data_end  = 1'b0;
+	assign cd_reset     = 1'b0;
 	assign ioctl_wait  = 1'b0;
 	assign ce_pix      = 1'b0;
 	assign vid_r       = 8'd0;
@@ -186,6 +205,8 @@ main #(.G_BRAM_QUIET_BITS(12)) dut
 	.ioctl_dout_i(8'd0), .ioctl_wait_o(), .eject_i(1'b0),
 	.clk_qnice_i(qclk), .rst_qnice_i(q_rst), .qnice_bram_addr_i(28'd0), .qnice_bram_data_i(16'd0),
 	.qnice_bram_data_o(q_rdata), .qnice_bram_ce_i(1'b0), .qnice_bram_we_i(1'b0),
+	.qnice_cdl_addr_i(28'd0), .qnice_cdl_data_i(16'd0), .qnice_cdl_data_o(), .qnice_cdl_ce_i(1'b0),
+	.qnice_cdl_we_i(1'b0), .cd_fast_seek_i(1'b0),
 	.drive_led_o(led), .drive_led_col_o(led_col),
 	.sdram_cke_o(), .sdram_cs_n_o(), .sdram_ras_n_o(), .sdram_cas_n_o(), .sdram_we_n_o(),
 	.sdram_ba_o(), .sdram_a_o(), .sdram_dqml_o(), .sdram_dqmh_o(), .sdram_dq_io(sd_dq)

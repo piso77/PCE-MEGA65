@@ -55,7 +55,7 @@ if [ "$MODE" = compile ] || [ "$MODE" = all ]; then
         nice xvhdl --2008 --relax "$M2M/QNICE/vhdl/tools.vhd" "$M2M/vhdl/controllers/HDMI/types_pkg.vhd" \
             "$M2M/vhdl/av_pipeline/video_modes_pkg.vhd" "$M2M/vhdl/QNICE/qnice_globals.vhd" \
             "$CORE/vhdl/globals.vhd" "$CORE/vhdl/pce_load.vhd" "$M2M/vhdl/vdrives.vhd" \
-            "${BRAM_SD:-$CORE/vhdl/pce_bram_sd.vhd}" "${MAIN_VHD:-$CORE/vhdl/main.vhd}" \
+            "${BRAM_SD:-$CORE/vhdl/pce_bram_sd.vhd}" "$CORE/vhdl/pce_cd_link.vhd" "${MAIN_VHD:-$CORE/vhdl/main.vhd}" \
             > xvhdl_full.log 2>&1 || { grep -E "ERROR" xvhdl_full.log | head -20; exit 1; }
         DEF="-d FULLPATH"
     fi

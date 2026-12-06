@@ -10,6 +10,8 @@
 --     framework; its QNICE side comes in through the qnice_bram_* ports) and the drive LED
 --   * the HuCard download (ioctl) comes from pce_load.vhd (outside: it spans the QNICE and the
 --     core clock domain)
+--   * CD1: cd_link (pce_cd_link.vhd), the device between the CD unit of the core and the CD drive
+--     of the Shell (its QNICE side comes in through the qnice_cdl_* ports)
 --   * video and audio in the form the M2M framework expects
 --
 -- based on M2M by MJoergen and sy2002
@@ -125,6 +127,14 @@ entity main is
       qnice_bram_ce_i        : in    std_logic;
       qnice_bram_we_i        : in    std_logic;    -- only while the device is selected
 
+      -- CD1: cd_link (pce_cd_link.vhd, C_DEV_PCE_CDLINK): QNICE clock domain
+      qnice_cdl_addr_i       : in    std_logic_vector(27 downto 0);
+      qnice_cdl_data_i       : in    std_logic_vector(15 downto 0);
+      qnice_cdl_data_o       : out   std_logic_vector(15 downto 0);
+      qnice_cdl_ce_i         : in    std_logic;
+      qnice_cdl_we_i         : in    std_logic;    -- only while the device is selected
+      cd_fast_seek_i         : in    std_logic;    -- the "CD Seek: Fast" option (byte 13 bit 7 of a command)
+
       -- drive LED (core clock domain): green while a backup RAM file loads, yellow until it is saved
       drive_led_o            : out   std_logic;
       drive_led_col_o        : out   std_logic_vector(23 downto 0);
@@ -185,6 +195,16 @@ architecture synthesis of main is
    signal   mb128_dout                            : std_logic_vector(15 downto 0);
    signal   mb128_written                         : std_logic;
 
+   -- CD1: the CD unit and cd_link
+   signal   cd_mode                               : std_logic;
+   signal   cd_comm                               : std_logic_vector(95 downto 0);
+   signal   cd_comm_send, cd_dout_send            : std_logic;
+   signal   cd_data_end, cd_reset                 : std_logic;
+   signal   cd_stat                               : std_logic_vector(15 downto 0);
+   signal   cd_stat_get, cd_dout_req              : std_logic;
+   signal   cd_data                               : std_logic_vector(7 downto 0);
+   signal   cd_data_wr, cd_dm                     : std_logic;
+
    -- core video and audio
    signal   vid_r, vid_g, vid_b       : std_logic_vector(7 downto 0);
    signal   vid_hs, vid_vs            : std_logic;
@@ -237,6 +257,19 @@ architecture synthesis of main is
          mb128_we       : in  std_logic;
          mb128_dout     : out std_logic_vector(15 downto 0);
          mb128_written  : out std_logic;
+         cd_mode        : in  std_logic;
+         cd_en          : out std_logic;
+         cd_comm        : out std_logic_vector(95 downto 0);
+         cd_comm_send   : out std_logic;
+         cd_dout_send   : out std_logic;
+         cd_data_end    : out std_logic;
+         cd_reset       : out std_logic;
+         cd_stat        : in  std_logic_vector(15 downto 0);
+         cd_stat_get    : in  std_logic;
+         cd_dout_req    : in  std_logic;
+         cd_data        : in  std_logic_vector(7 downto 0);
+         cd_data_wr     : in  std_logic;
+         cd_dm          : in  std_logic;
          ioctl_download : in  std_logic;
          ioctl_index    : in  std_logic_vector(7 downto 0);
          ioctl_wr       : in  std_logic;
@@ -402,6 +435,19 @@ begin
          mb128_we       => mb128_we,
          mb128_dout     => mb128_dout,
          mb128_written  => mb128_written,
+         cd_mode        => cd_mode,
+         cd_en          => open,
+         cd_comm        => cd_comm,
+         cd_comm_send   => cd_comm_send,
+         cd_dout_send   => cd_dout_send,
+         cd_data_end    => cd_data_end,
+         cd_reset       => cd_reset,
+         cd_stat        => cd_stat,
+         cd_stat_get    => cd_stat_get,
+         cd_dout_req    => cd_dout_req,
+         cd_data        => cd_data,
+         cd_data_wr     => cd_data_wr,
+         cd_dm          => cd_dm,
          ioctl_download => ioctl_download_i,
          ioctl_index    => ioctl_index_i,
          ioctl_wr       => ioctl_wr_i,
@@ -464,6 +510,38 @@ begin
       ); -- i_pce_bram_sd
 
    drive_led_o     <= bram_led;
+
+   --------------------------------------------------------------------------------------------------
+   -- CD1: cd_link, the CD unit <-> the CD drive of the Shell (pce_cd_link.vhd); its milliseconds
+   -- stop while the core is paused (the drive stops with the CD unit)
+   --------------------------------------------------------------------------------------------------
+
+   i_pce_cd_link : entity work.pce_cd_link
+      port map (
+         clk_qnice_i    => clk_qnice_i,
+         rst_qnice_i    => rst_qnice_i,
+         qnice_addr_i   => qnice_cdl_addr_i,
+         qnice_data_i   => qnice_cdl_data_i,
+         qnice_data_o   => qnice_cdl_data_o,
+         qnice_ce_i     => qnice_cdl_ce_i,
+         qnice_we_i     => qnice_cdl_we_i,
+         clk_sys_i      => clk_main_i,
+         rst_sys_i      => rst_main_i,
+         pause_i        => pause_i,
+         fast_seek_i    => cd_fast_seek_i,
+         cd_mode_o      => cd_mode,
+         cd_comm_i      => cd_comm,
+         cd_comm_send_i => cd_comm_send,
+         cd_dout_send_i => cd_dout_send,
+         cd_data_end_i  => cd_data_end,
+         cd_reset_i     => cd_reset,
+         cd_stat_o      => cd_stat,
+         cd_stat_get_o  => cd_stat_get,
+         cd_dout_req_o  => cd_dout_req,
+         cd_data_o      => cd_data,
+         cd_data_wr_o   => cd_data_wr,
+         cd_dm_o        => cd_dm
+      ); -- i_pce_cd_link
    drive_led_col_o <= x"FFFF00" when bram_led_yellow = '1' else x"00FF00";
 
    --------------------------------------------------------------------------------------------------

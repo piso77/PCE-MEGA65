@@ -191,8 +191,10 @@ function automatic logic [7:0] expect_byte(input logic [24:0] a);
     return ref_mem.exists(int'(a)) ? ref_mem[int'(a)] : 8'hxx;
 endfunction
 
-// RAM area of the byte writes (as the CD RAM): 64 hot addresses, the other byte of their word
-localparam logic [24:0] RAM_LO = 25'h1000000, RAM_SZ = 25'h0100000;
+// RAM area of the byte writes: the CD RAM and the Super CD RAM as pce_core.sv maps them (CD1:
+// {001, cd_ram_a}, 600000h-63FFFFh, bank 0 with the HuCard; P2: an area at 16 MB); 64 hot
+// addresses, the other byte of their word
+localparam logic [24:0] RAM_LO = 25'h0600000, RAM_SZ = 25'h0040000;
 logic [24:0] ram_pool [64];
 function automatic logic [24:0] pick_ram();
     int r, i;

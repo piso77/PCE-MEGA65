@@ -328,6 +328,8 @@ architecture synthesis of mega65_core is
    -- P2B: the backup RAM file: vdrives.vhd (in main.vhd: pce_bram_sd.vhd) and its mount buffer
    signal   qnice_bram_sel      : std_logic;
    signal   qnice_bram_data     : std_logic_vector(15 downto 0);
+   signal   qnice_cdl_sel       : std_logic;                       -- CD1: cd_link
+   signal   qnice_cdl_data      : std_logic_vector(15 downto 0);
    signal   qnice_mount_we      : std_logic;
    signal   qnice_mount_data    : std_logic_vector(7 downto 0);
    -- P3: the mount buffer of the MB128 file (drive 1)
@@ -493,6 +495,13 @@ begin
          qnice_bram_data_o      => qnice_bram_data,
          qnice_bram_ce_i        => qnice_dev_ce_i and qnice_bram_sel,
          qnice_bram_we_i        => qnice_dev_we_i and qnice_bram_sel,
+         -- CD1: cd_link (C_DEV_PCE_CDLINK)
+         qnice_cdl_addr_i       => qnice_dev_addr_i,
+         qnice_cdl_data_i       => qnice_dev_data_i,
+         qnice_cdl_data_o       => qnice_cdl_data,
+         qnice_cdl_ce_i         => qnice_dev_ce_i and qnice_cdl_sel,
+         qnice_cdl_we_i         => qnice_dev_we_i and qnice_cdl_sel,
+         cd_fast_seek_i         => '0',            -- S3: the menu line "CD Seek"
          drive_led_o            => main_drive_led_o,
          drive_led_col_o        => main_drive_led_col_o,
          -- P2: the SDRAM pins (the chip clock is i_sdram_clk above)
@@ -601,11 +610,13 @@ begin
    qnice_load_dev <= 1 when qnice_dev_id_i = C_DEV_PCE_SGX else 0;
 
    qnice_bram_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_VDRIVES else '0';
+   qnice_cdl_sel  <= '1' when qnice_dev_id_i = C_DEV_PCE_CDLINK else '0';
    qnice_mount_we <= qnice_dev_we_i when qnice_dev_id_i = C_DEV_PCE_MOUNT else '0';
    qnice_mb_mount_we <= qnice_dev_we_i when qnice_dev_id_i = C_DEV_PCE_MB128 else '0';
 
    qnice_dev_data_o <= qnice_load_data            when qnice_load_sel = '1' else
                        qnice_bram_data            when qnice_bram_sel = '1' else
+                       qnice_cdl_data             when qnice_cdl_sel = '1' else
                        x"00" & qnice_mount_data   when qnice_dev_id_i = C_DEV_PCE_MOUNT else
                        x"00" & qnice_mb_mount_data when qnice_dev_id_i = C_DEV_PCE_MB128 else
                        qnice_vfilters_data        when qnice_dev_id_i = C_DEV_VFILTERS else

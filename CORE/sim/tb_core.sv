@@ -192,6 +192,8 @@ main #(.G_BRAM_QUIET_BITS(12)) dut      // quiet time 82 us instead of 0.34 s
 	.clk_qnice_i(qclk), .rst_qnice_i(q_rst), .qnice_bram_addr_i(q_addr), .qnice_bram_data_i(q_wdata),
 	.qnice_bram_data_o(vd_rdata), .qnice_bram_ce_i(q_ce && q_dev == DEV_VD),
 	.qnice_bram_we_i(q_we && q_dev == DEV_VD), .drive_led_o(m_led), .drive_led_col_o(m_led_col),
+	.qnice_cdl_addr_i(28'd0), .qnice_cdl_data_i(16'd0), .qnice_cdl_data_o(), .qnice_cdl_ce_i(1'b0),
+	.qnice_cdl_we_i(1'b0), .cd_fast_seek_i(1'b0),
 	.sdram_cke_o(sd_cke), .sdram_cs_n_o(sd_ncs), .sdram_ras_n_o(sd_nras), .sdram_cas_n_o(sd_ncas),
 	.sdram_we_n_o(sd_nwe), .sdram_ba_o(sd_ba), .sdram_a_o(sd_a), .sdram_dqml_o(sd_dqml),
 	.sdram_dqmh_o(sd_dqmh), .sdram_dq_io(sd_dq_fpga)
@@ -414,6 +416,9 @@ pce_core dut
 	.mb128_we(mb_we),
 	.mb128_dout(mb_q),
 	.mb128_written(mb_written),
+	.cd_mode(1'b0), .cd_en(), .cd_comm(), .cd_comm_send(), .cd_dout_send(), .cd_data_end(),
+	.cd_reset(), .cd_stat(16'd0), .cd_stat_get(1'b0), .cd_dout_req(1'b0), .cd_data(8'd0),
+	.cd_data_wr(1'b0), .cd_dm(1'b0),
 	.ioctl_download(ioctl_download),
 	.ioctl_index(ioctl_index),
 	.ioctl_wr(ioctl_wr),

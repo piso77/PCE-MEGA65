@@ -90,6 +90,7 @@ open(sys.argv[2], "w").write(s.replace(o, n))' "$orig" "$W/$file" || { echo "$na
     START=$(date +%s)
     # check A only (unless +full), the verdict within 30 frames (healthy runs show it after about 15)
     case " $args " in *" +full "*) only=;; *) only=+only_a;; esac
+    rm -f "$W/xsim_mut_$name.log"                    # no result of an earlier run
     WORK=$W XSIM_LOG=mut_$name "$SIM/run_core.sh" run $args $only +verdict_frames=${VF:-30} +frames=mut_$name \
         > "$W/run_$name.out" 2>&1 || true
     res=$(grep -h "^RESULT" "$W/xsim_mut_$name.log" | tail -1)

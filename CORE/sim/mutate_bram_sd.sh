@@ -76,6 +76,7 @@ o, n = os.environ["OLD"], os.environ["NEW"]
 if s.count(o) != 1: sys.exit(f"pattern found {s.count(o)} times")
 open(sys.argv[2], "w").write(s.replace(o, n))' "$SRC" "$WM/pce_bram_sd.vhd" || { echo "$name: no mutant"; exit 1; }
     fi
+    rm -f "$WM/xsim_bram_sd.log"                    # no result of an earlier run
     WORK=$WM BRAM_SD=$WM/pce_bram_sd.vhd "$SIM/run_bram_sd.sh" > "$WM/run.out" 2>&1 || true
     res=$(grep -h "^RESULT" "$WM/xsim_bram_sd.log" | tail -1)
     first=$(grep -h -m2 "ERROR" "$WM/xsim_bram_sd.log" | sed 's/^/    /')

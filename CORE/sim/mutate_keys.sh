@@ -17,6 +17,7 @@ OUT=$SIM/work_keys/mut_keys_$(echo "${1:-all}" | tr -c 'A-Za-z0-9_\n' '_').txt
 
 W=$SIM/work_km_control
 mkdir -p "$W"
+rm -f "$W/xsim_keys.log"                    # no result of an earlier run
 WORK=$W "$SIM/run_keys.sh" > "$W/run_control.out" 2>&1 || true
 res=$(grep -h "^RESULT" "$W/xsim_keys.log" 2>/dev/null | tail -1)
 if echo "$res" | grep -q "PASS$"; then v="control ok"; else v="CONTROL FAILED"; fi
@@ -33,6 +34,7 @@ for m in "${MAIN_MUTANTS[@]}"; do
     mkdir -p "$W"
     make_main_mutant "$subst" "$CORE/vhdl/main.vhd" "$W/main.vhd" || { echo "$name: no mutant"; exit 1; }
     START=$(date +%s)
+    rm -f "$W/xsim_keys.log"
     MAIN_VHD=$W/main.vhd WORK=$W "$SIM/run_keys.sh" > "$W/run_$name.out" 2>&1 || true
     res=$(grep -h "^RESULT" "$W/xsim_keys.log" 2>/dev/null | tail -1)
     first=$(grep -h -m3 "ERROR" "$W/xsim_keys.log" 2>/dev/null | sed 's/^/    /')

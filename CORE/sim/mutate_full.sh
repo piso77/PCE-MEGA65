@@ -30,6 +30,7 @@ for m in "${MAIN_MUTANTS[@]}"; do
     mkdir -p "$W"
     make_main_mutant "$subst" "$CORE/vhdl/main.vhd" "$W/main.vhd" || { echo "$name: no mutant"; exit 1; }
     START=$(date +%s)
+    rm -f "$W/xsim_mut_$name.log"                    # no result of an earlier run
     FULLPATH=1 WORK=$W NOCARDS=1 MAIN_VHD=$W/main.vhd XSIM_LOG=mut_$name "$SIM/run_core.sh" all \
         +cart=$TC/testcard.pce +frames=mut_$name > "$W/run_$name.out" 2>&1 || true
     res=$(grep -h "^RESULT" "$W/xsim_mut_$name.log" 2>/dev/null | tail -1)

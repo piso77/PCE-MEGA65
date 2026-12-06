@@ -23,8 +23,14 @@
 //             audio; P2B: the backup RAM (2 KB, open at page F7 as upstream does without the
 //             CD unit) is outside (vhdl/pce_bram_sd.vhd: one file on the SD card for all
 //             HuCards), the bram_* ports are BRM_* of pce_top
-//    dropped  CD-ROM unit, Arcade Card, cheats, MB128, turbo buttons, mouse, pachinko,
-//             XE-1AP, SNAC, DDR3, OSD button
+//    CD1      the CD-ROM unit of pce_top (CD_UNIT 1: SCSI, ADPCM with the MSM5205, CD-DA and
+//             subcode FIFOs, the CD RAM and the Super CD RAM in the SDRAM) and its link to the drive
+//             of the Shell (vhdl/pce_cd_link.vhd), wired as TurboGrafx16.sv does with hps_ext and
+//             ioctl; the CD unit is on only in CD mode (cd_en: the System Card was loaded with CTRL
+//             bit 0 of cd_link set; upstream: cd_en for a mounted image); the audio mix with CD-DA
+//             and ADPCM as upstream (the boost options off); pause also stops the CD unit
+//    dropped  Arcade Card (CD3), cheats, turbo buttons, mouse, pachinko, XE-1AP, SNAC, DDR3, OSD
+//             button
 //
 //  Every name is declared before its first use (Vivado Synth 8-3848, xsim implicit nets).
 //
@@ -72,6 +78,21 @@ module pce_core
 	input         mb128_we,
 	output [15:0] mb128_dout,
 	output        mb128_written,    // bk_written (clk_sys): set by every bit that the MB128 writes
+
+	// CD1: the CD unit and its link (vhdl/pce_cd_link.vhd); all on clk_sys
+	input         cd_mode,          // CTRL bit 0 of cd_link: CD mode after the end of the next download
+	output        cd_en,            // CD mode: the CD unit is on
+	output [95:0] cd_comm,          // the bytes of a command (pce_top CD_COMM)
+	output        cd_comm_send,
+	output        cd_dout_send,     // data from the CPU (MODESELECT6)
+	output        cd_data_end,      // can read next
+	output        cd_reset,         // the SCSI reset of the CPU (a level)
+	input  [15:0] cd_stat,          // status | message << 8
+	input         cd_stat_get,
+	input         cd_dout_req,
+	input   [7:0] cd_data,          // a byte for the SCSI FIFO
+	input         cd_data_wr,
+	input         cd_dm,
 
 	// HuCard download from pce_load.vhd: bytes in order from offset 0 (hps_io ioctl, 8 bit)
 	input         ioctl_download,
@@ -140,6 +161,13 @@ wire        rom_rdy;                // the SDRAM controller's rd_rdy (clk_ram)
 wire  [7:0] rom_dout;               // the SDRAM controller's dout (clk_ram)
 wire  [7:0] rom_data;
 
+// CD1: the CD unit
+reg         cd_en_r = 1'b0;
+wire [21:0] cd_ram_a;               // CD RAM / Super CD RAM: "1000" & CPU_A(17:0)
+wire        cd_ram_rd, cd_ram_wr;
+wire  [7:0] cd_ram_do;
+wire        wr_dl;                  // a download word is on its way into the SDRAM
+
 // pads
 wire  [1:0] joy_out;
 wire  [3:0] joy_in;
@@ -165,7 +193,10 @@ wire  [7:0] r1, g1, b1;
 wire [15:0] cdda_sl, cdda_sr, adpcm_s, psg_sl, psg_sr;
 reg   [4:0] div_audio = 5'd0;
 reg         psg_ce = 1'b0;
+reg         adpcm_ce = 1'b0;
 wire [15:0] psg_l_filt, psg_r_filt;
+wire [15:0] adpcm_filt;
+reg  [16:0] adpcm_boost = 17'd0;
 reg  [17:0] pre_l = 18'd0, pre_r = 18'd0;
 reg  [17:0] audio_lr = 18'd0, audio_rr = 18'd0;
 reg  [15:0] cmp_l = 16'd0, cmp_r = 16'd0;
@@ -192,11 +223,23 @@ end
 
 assign core_reset = reset | (eject_cnt != 6'd0);
 
+// CD1: CD mode follows CTRL bit 0 of cd_link at the end of a download (the System Card) and ends
+// with the start of the next download or an eject (upstream: on with a mounted image, off with a
+// cart download; an eject of the disc keeps it, as the drive is then empty)
+always @(posedge clk_sys) begin
+	if (cart_download | eject)
+		cd_en_r <= 1'b0;
+	else if (old_download)
+		cd_en_r <= cd_mode;
+end
+
+assign cd_en = cd_en_r;
+
 //////////////////////////////////////////////////////////////////////////////
 // The machine
 //////////////////////////////////////////////////////////////////////////////
 
-pce_top #(.LITE(0), .CD_UNIT(0), .CHEATS(0)) pce_top
+pce_top #(.LITE(0), .CD_UNIT(1), .CHEATS(0)) pce_top
 (
 	.RESET(core_reset | cart_download),
 	.COLD_RESET(cart_download),
@@ -227,35 +270,35 @@ pce_top #(.LITE(0), .CD_UNIT(0), .CHEATS(0)) pce_top
 	.JOY_OUT(joy_out),
 	.JOY_IN(joy_in),
 
-	.CD_EN(1'b0),
-	.AC_EN(1'b0),
+	.CD_EN(cd_en_r),
+	.AC_EN(1'b0),                    // CD3: the Arcade Card
 
-	.CD_RAM_A(),
-	.CD_RAM_DO(),
-	.CD_RAM_DI(8'hFF),
-	.CD_RAM_RD(),
-	.CD_RAM_WR(),
+	.CD_RAM_A(cd_ram_a),
+	.CD_RAM_DO(cd_ram_do),
+	.CD_RAM_DI(rom_data),            // the SDRAM read data, as ROM_DO (upstream: the same bus)
+	.CD_RAM_RD(cd_ram_rd),
+	.CD_RAM_WR(cd_ram_wr),
 
-	.CD_STAT(8'd0),
-	.CD_MSG(8'd0),
-	.CD_STAT_GET(1'b0),
+	.CD_STAT(cd_stat[7:0]),
+	.CD_MSG(cd_stat[15:8]),
+	.CD_STAT_GET(cd_stat_get),
 
-	.CD_COMM(),
-	.CD_COMM_SEND(),
+	.CD_COMM(cd_comm),
+	.CD_COMM_SEND(cd_comm_send),
 
-	.CD_DOUT_REQ(1'b0),
-	.CD_DOUT(),
-	.CD_DOUT_SEND(),
+	.CD_DOUT_REQ(cd_dout_req),
+	.CD_DOUT(),                      // the Shell does not need the 10 bytes of MODESELECT6
+	.CD_DOUT_SEND(cd_dout_send),
 
-	.CD_REGION(1'b0),
-	.CD_RESET(),
+	.CD_REGION(1'b0),                // CD3: the US System Card
+	.CD_RESET(cd_reset),
 
-	.CD_DATA(8'd0),
-	.CD_DATA_WR(1'b0),
-	.CD_AUDIO_WR(1'b0),
+	.CD_DATA(cd_data),
+	.CD_DATA_WR(cd_data_wr),
+	.CD_AUDIO_WR(1'b0),              // CD2: CD-DA and subcode
 	.CD_SUBCD_WR(1'b0),
-	.CD_DATA_END(),
-	.CD_DM(1'b0),
+	.CD_DATA_END(cd_data_end),
+	.CD_DM(cd_dm),
 
 	.CDDA_SL(cdda_sl),
 	.CDDA_SR(cdda_sr),
@@ -298,6 +341,15 @@ pce_top #(.LITE(0), .CD_UNIT(0), .CHEATS(0)) pce_top
 // The file goes in as it is, header included, at byte offset romwr_a; reads add 200h when the
 // file has a 512-byte header (romwr_a bit 9), as upstream does. The Shell refuses files above
 // 2.5 MB plus 512 bytes (Street Fighter II with a header).
+//
+// CD1: the CD RAM (64 KB, banks 80-87) and the Super CD RAM (192 KB, banks 68-7F) are in the same
+// SDRAM, as upstream maps them: byte address {001, cd_ram_a} = 600000h-63FFFFh (bank 0, above
+// the 2.5 MB of the largest HuCard). In a CPU cycle the CPU reads or writes exactly one of ROM or
+// CD RAM (pce_top gates ROM_RD with CD_RAM_CS_N in CD mode), so the slot of the cycle serves it:
+// the SDRAM schedule of P2 does not change. A write of the CPU is a byte write (we): the same byte
+// on both halves of the word, DQMH / DQML mask the other one (sdram.v, byte masks at q = 3).
+// The download keeps the write address until its last word is in (ioctl_wait_r), as upstream
+// keeps it while cart_download is high.
 //////////////////////////////////////////////////////////////////////////////
 
 assign romwr_d = rom_swap ?
@@ -354,19 +406,20 @@ sdram #(.CLK_DDIO(0), .DQ_CLK(1)) rom_sdram
 	.clk_dq(clk_ram_dq),
 	.clkref(ce_rom),
 
-	.raddr({3'b000, rom_rdaddr + (romwr_a[9] ? 22'h200 : 22'h0)}),
-	.rd(rom_rd & ce_rom),
+	.raddr(rom_rd ? {3'b000, rom_rdaddr + (romwr_a[9] ? 22'h200 : 22'h0)} : {3'b001, cd_ram_a}),
+	.rd((rom_rd | cd_ram_rd) & ce_rom),
 	.rd_rdy(rom_rdy),
 	.dout(rom_dout),
 
-	.waddr({1'b0, romwr_a}),
-	.din(romwr_d),
-	.we(1'b0),
+	.waddr(wr_dl ? {1'b0, romwr_a} : {3'b001, cd_ram_a}),
+	.din(wr_dl ? romwr_d : {cd_ram_do, cd_ram_do}),
+	.we(~wr_dl & cd_ram_wr & ce_rom),
 	.we_req(rom_wr),
 	.we_ack(rom_wrack)
 );
 
 assign rom_data = ~card_loaded ? 8'hFF : rom_dout;
+assign wr_dl    = cart_download | ioctl_wait_r;
 
 assign ioctl_wait = ioctl_wait_r;
 
@@ -505,7 +558,8 @@ color_mix color_mix
 );
 
 //////////////////////////////////////////////////////////////////////////////
-// Audio (TurboGrafx16.sv: PSG low-pass, mixer, Master Audio Boost; no CD-DA, no ADPCM)
+// Audio (TurboGrafx16.sv: PSG low-pass, mixer, Master Audio Boost; CD1: CD-DA and ADPCM with its
+// low-pass as upstream, "CD Audio Boost" and "ADPCM Audio Boost" off: status[20] and [22] = 0)
 //////////////////////////////////////////////////////////////////////////////
 
 localparam [3:0] comp_f1 = 4;
@@ -533,6 +587,7 @@ endfunction
 
 always @(posedge clk_sys) begin
 	div_audio <= div_audio + 1'd1;
+	adpcm_ce  <= &div_audio[4:0];
 	psg_ce    <= &div_audio[3:0];
 end
 
@@ -558,9 +613,31 @@ IIR_filter #(
 	.output_r  (psg_r_filt)
 );
 
+IIR_filter #(
+	.coeff_x   (0.00002488367092441635),
+	.coeff_x0  (3),
+	.coeff_x1  (3),
+	.coeff_x2  (1),
+	.coeff_y0  (-2.94383188882174362533),
+	.coeff_y1  (2.88923013608993572987),
+	.coeff_y2  (-0.94537670406128904155),
+	.stereo    (0)
+) adpcm_filter (
+	.clk       (clk_sys),
+	.reset     (core_reset),         // as the PSG filter
+	.ce        (adpcm_ce),
+	.sample_ce (1'b1),
+	.cx(40'd0), .cx0(8'd0), .cx1(8'd0), .cx2(8'd0), .cy0(24'd0), .cy1(24'd0), .cy2(24'd0),
+	.input_l   (adpcm_s),
+	.input_r   (16'd0),
+	.output_l  (adpcm_filt),
+	.output_r  ()
+);
+
 always @(posedge clk_sys) begin
-	pre_l    <= {{2{psg_l_filt[15]}}, psg_l_filt};
-	pre_r    <= {{2{psg_r_filt[15]}}, psg_r_filt};
+	adpcm_boost <= {adpcm_filt[15], adpcm_filt};     // "ADPCM Audio Boost" off
+	pre_l    <= {{2{cdda_sl[15]}}, cdda_sl} + {{2{psg_l_filt[15]}}, psg_l_filt} + {adpcm_boost[16], adpcm_boost};
+	pre_r    <= {{2{cdda_sr[15]}}, cdda_sr} + {{2{psg_r_filt[15]}}, psg_r_filt} + {adpcm_boost[16], adpcm_boost};
 	// "CD Audio Boost" off (TurboGrafx16.sv status[20] = 0): x 1.25
 	audio_lr <= $signed(pre_l) + ($signed(pre_l) >>> 2);
 	audio_rr <= $signed(pre_r) + ($signed(pre_r) >>> 2);

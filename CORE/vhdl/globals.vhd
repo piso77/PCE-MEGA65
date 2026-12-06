@@ -94,6 +94,7 @@ constant C_DEV_PCE_VDRIVES    : std_logic_vector(15 downto 0) := x"0102";     --
 constant C_DEV_PCE_MOUNT      : std_logic_vector(15 downto 0) := x"0103";     -- mount buffer of the backup RAM file (2 KB)
 -- P3: the MB128 file (drive 1 of the same vdrives.vhd)
 constant C_DEV_PCE_MB128      : std_logic_vector(15 downto 0) := x"0104";     -- mount buffer of the MB128 file (128 KB)
+constant C_DEV_PCE_CDLINK     : std_logic_vector(15 downto 0) := x"0105";     -- CD1: cd_link (pce_cd_link.vhd), window 0
 constant C_DEV_VFILTERS       : std_logic_vector(15 downto 0) := x"010B";     -- HDMI filter coefficients (read-only BRAM, video_filters.vhd)
 
 ----------------------------------------------------------------------------------------------------------

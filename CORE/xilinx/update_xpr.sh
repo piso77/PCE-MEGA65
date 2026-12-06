@@ -15,6 +15,8 @@ echo "$CORE/vhdl/pce_load.vhd" >> "$TMP/vhdl.txt"
 # P2B: the backup RAM file (main.vhd): the framework's virtual drives and pce_bram_sd.vhd
 echo "$CORE/../M2M/vhdl/vdrives.vhd" >> "$TMP/vhdl.txt"
 echo "$CORE/vhdl/pce_bram_sd.vhd" >> "$TMP/vhdl.txt"
+# CD1: cd_link (main.vhd)
+echo "$CORE/vhdl/pce_cd_link.vhd" >> "$TMP/vhdl.txt"
 source "$VIVADO_SETTINGS" > /dev/null
 cd "$CORE"
 vivado -mode batch -nojournal -nolog -notrace -source "$X/update_xpr.tcl" \

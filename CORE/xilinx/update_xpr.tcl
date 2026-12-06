@@ -13,7 +13,7 @@ set vhdl   [read_list $vhdl_list]
 set vhdl93 [read_list $vhdl93_list]
 open_project $xpr
 # the core sources (and the SMS ones of the project this one was made from)
-set old [get_files -quiet -of_objects [get_filesets sources_1] -filter {NAME =~ */TurboGrafx16_MiSTer/* || NAME =~ */SMS_MiSTer/* || NAME =~ */xilinx/* || NAME =~ */CORE/rtl/* || NAME =~ */vhdl/sms_load.vhd || NAME =~ */vhdl/pce_load.vhd || NAME =~ */vhdl/pce_bram_sd.vhd || NAME =~ */M2M/vhdl/vdrives.vhd || NAME =~ */crtrom_loader.vhd}]
+set old [get_files -quiet -of_objects [get_filesets sources_1] -filter {NAME =~ */TurboGrafx16_MiSTer/* || NAME =~ */SMS_MiSTer/* || NAME =~ */xilinx/* || NAME =~ */CORE/rtl/* || NAME =~ */vhdl/sms_load.vhd || NAME =~ */vhdl/pce_load.vhd || NAME =~ */vhdl/pce_bram_sd.vhd || NAME =~ */vhdl/pce_cd_link.vhd || NAME =~ */M2M/vhdl/vdrives.vhd || NAME =~ */crtrom_loader.vhd}]
 puts "removing [llength $old] files"
 if {[llength $old]} { remove_files -fileset sources_1 $old }
 add_typed $sv SystemVerilog
