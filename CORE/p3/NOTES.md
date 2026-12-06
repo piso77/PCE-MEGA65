@@ -593,75 +593,87 @@ tests (pce_cd_ref.Drive, equal to pce_cd.asm in 687 outputs), the sectors from t
 - The hardware tests: the System Card boot, a data-only game, CD-DA, ADPCM, a pause in the
   middle of each, the browser with a full folder.
 
-### S3: integration (in progress; state of 2026-12-06 11:10, for the resume)
+### S3: integration (2026-12-06; state of 13:20)
 
-**Committed:**
-- `fd795c7` the Shell side: FILTER_FILES and PREP_LOAD_IMAGE for `.cue` (CD_MOUNT, then the
-  System Card `/pce/cd_bios.rom` through its own loader device C_DEV_PCE_SYSCARD 0x0106, so the
-  line HuCard keeps its state), the handled-load patch in shell.asm (R8 = 0xFFFF, M2M-UPSTREAM),
-  UNLOAD_CRTROM -> CD_EJECTL, CD_OFF when a HuCard or SuperGrafx card loads, the CSR STATUS of
-  cd_link follows the disc, LOAD_TIMING from C64MEGA65 `a4d9d53c` (marks around the System Card
-  copy; LT_WAIT instead of HM_NET_WAIT), the lines "CD-ROM:%s" and "CD fast seek", Help page 3
-  of 4 (no CD-DA yet, no Arcade Card, no US discs). Tests, mutants and instruction counts: in
-  its commit message (Shell ROM 23,393 -> 23,956 of 28,672 words; the TB_C1 borrow fix of the
-  counts).
-- Task 4, `tests/pce_cd_replay.py`: bench (b)'s cosim.log replayed through the reference drive
-  (must give the log again) and through the real pce_cd.asm in the emulator (must give the same
-  outputs). On the log up to 4,034 ms (bench (b) still running): 12 commands, **81 outputs (66
-  sectors), 59 can-read-next events placed; step 1: 0 errors (outputs and the 66 sector reads
-  equal the log); step 2: 0 errors in both layouts** (32 KB clusters contiguous; 4 KB clusters,
-  2 to 4 pieces per file); 32 s per run. A.III. in 512-byte clusters, interleaved in chunks of
-  8-40 clusters, needs more than 384 extents: the mount says "too fragmented" (S1 decision 3).
-  Rerun it on the final log.
+**The Shell side** (`fd795c7`): FILTER_FILES and PREP_LOAD_IMAGE for `.cue` (CD_MOUNT, then the
+System Card `/pce/cd_bios.rom` through its own loader device C_DEV_PCE_SYSCARD 0x0106), the
+handled-load patch in shell.asm (R8 = 0xFFFF, M2M-UPSTREAM), UNLOAD_CRTROM -> CD_EJECTL, CD_OFF
+when a HuCard or SuperGrafx card loads, the CSR STATUS of cd_link follows the disc, LOAD_TIMING
+from C64MEGA65 `a4d9d53c` (marks around the System Card copy; LT_WAIT instead of HM_NET_WAIT),
+the lines "CD-ROM:%s" and "CD fast seek", Help page 3 of 4. Tests, mutants and instruction
+counts in its commit message (Shell ROM 23,393 -> 23,956 of 28,672 words; the TB_C1 borrow fix).
+`2eaa318`: two window mutants (win_init_no_restore, win_eject_no_restore) had stale patterns
+after S3 put CD_CSRIDLE before the restore; fixed: **pce_cd_test.py mutants 68 of 68**.
 
-**Ready, not applied** (the HDL tree is compiled by mutate_core.sh, PID 1712292): everything in
-`~/builds/pce/cd1-work/s3/hdl_patch/` (a copy of the scratch, which a reboot wipes):
+**The jobs of S2, ended:**
+- **Bench (b)** (PID 1794000; A.III. with the real Super CD-ROM System 3.0; 6,000 ms simulated in
+  8,986 s, ended 12:02): the bench's own check PASS (1 check). Its wrapper printed FAIL with
+  one error, "the System Card never read the IPL record": a bug of cd_sys_check.py, which looked
+  for a READ6 that starts at record 1, while the System Card reads records 0 and 1 with one
+  READ6 of 2 (fork A fixed the line in its working copy). **Checked by hand**
+  (`~/builds/pce/cd1-work/s3/handcheck/check_b.py`, which reads the .bin itself): the CD RAM
+  dump (262,144 bytes) holds at 00000 the 32,768 bytes of records 33-48 (IPLBLK 33, IPLBLN 16,
+  IPLSTA 4000, MPR2 00): **0 bytes differ**, MD5 c755b09e96b332f657e37d4d324d62ac on both
+  sides; 11 READ6 (3590 x2 at 1,135 ms, 3623 x16 at 1,698 ms, then 4323 x4, 4867 x14, 4881 x14,
+  4895 x14, 4909 x14, 4937 x14, 3975 x4, 4951 x1, 4985 x4); 97 of the 101 sectors asked were
+  served, in order (the last READ6, at 5,862 ms, was still running at 6,000 ms).
+- **Bench (a) rerun** (PID 1794514, the synthetic disc; ended 11:41): FAIL as in S2: two READ6
+  of records 0-1 (150 x2, twice), then no READ6 of the program: the System Card rejects the
+  disc. Fork A's task (below).
+- **mutate_core.sh** (PID 1712292): still running at 13:20; 23 results, all controls ok and
+  every mutant caught so far (`CORE/sim/work/mut_all.txt`).
+
+**Task 4, the real Shell code against the HDL** (`tests/pce_cd_replay.py`, `2d62aaf`,
+`ab6e633`): bench (b)'s cosim.log replayed through the reference drive (it must give the log
+again) and through the real pce_cd.asm in the emulator (it must give the same outputs). The
+whole log: **16 commands, 116 outputs, 97 sectors, 87 can-read-next events placed; step 1: 0
+errors; step 2: 0 errors in both layouts** (32 KB clusters contiguous; 4 KB clusters, 2 to 4
+pieces per file); 21 s. Controls (REPLAY_MUTANTS=1): the log with one sector byte changed is
+caught; 11 of 14 drive mutants are caught; the other 3 need what the A.III. boot does not do (a
+read across a track end, a READ6 of 120 sectors at the current LBA, a seek of exactly 644
+sectors). A.III. in 512-byte clusters cut into chunks of 8-40 clusters needs more than 384
+extents: "too fragmented", as S1 decided.
+
+**The HDL patch** (applied after mutate_core; `~/builds/pce/cd1-work/s3/hdl_patch/`, which also
+holds unrelated files of the shared scratch: only hdl/, edit_hdl_s3.py, edit_tb_cdl.py,
+ooc*.sh/tcl, mut_cdl_csr.txt, pce_menu_check.py.full and CORE-R6.xpr.before are S3's):
 - `edit_hdl_s3.py <repo>`: globals.vhd (C_DEV_PCE_SYSCARD 0x0106; C_CRTROMS_MAN gets
   C_DEV_PCE_CDLINK, NUM 3), mega65.vhd (qnice_load_dev 0 to 2, the SYSCARD decode),
   pce_load.vhd (3 devices, device 2 loads the PCE slot; START of one idles the others),
   pce_cd_link.vhd (CSR window 0xFFFF: STATUS bits 3-0 at 000, r/w, cleared by the QNICE reset;
-  the registers 000-01F answer in every window but 0xFFFF).
-- `edit_tb_cdl.py <repo>`: tb_cd_link test M (the CSR); `hdl/sim/`: new tb_pce_load.sv,
-  run_pce_load.sh, mutate_pce_load.sh; mutate_cd_link.sh with 5 CSR mutants.
-- Results on the copy: tb_cd_link **417 checks PASS, 5 of 5 CSR mutants** (+ control);
-  tb_pce_load **19 checks PASS, 5 of 5 mutants**.
-- Out of context (study-vivado.sh, `~/builds/pce/cd1-work/s3/ooc_*`): main with the CSR
-  **14,288 LUT, 12,041 FF, 106 BRAM tiles, 22 DSP**, WNS +5.760 (clk_main -> clk_sdram), WHS
-  +0.156; pce_cd_link 166 LUT, 362 FF, 2 RAMB36 + 1 RAMB18. pce_load HEAD -> 3 devices: 123 ->
-  **132 LUT**, 252 -> **283 FF**, WNS +7.099 -> +7.617.
-- After it: pce_menu_check (its C_CRTROMS_MAN part is in the tree, fails until globals.vhd),
-  menu_test run and the MENU_HEAP_SIZE comment (budget 2 = 15 x 26 = 390, peak 2,135, headroom
-  169), make_rom, run_core FULLPATH (devices 0 and 1 again), tb_cd_link, tb_pce_load, mutants.
+  the registers 000-01F answer in every window but 0xFFFF). Dry run at 13:10 on copies of the
+  current files: the same result as the tested copy.
+- `edit_tb_cdl.py <repo>`: tb_cd_link test M (the CSR); new tb_pce_load.sv, run_pce_load.sh,
+  mutate_pce_load.sh; mutate_cd_link.sh with 5 CSR mutants.
+- Results on the copy: tb_cd_link **417 checks PASS, 5 of 5 CSR mutants**; tb_pce_load **19
+  checks PASS, 5 of 5 mutants**.
+- **Out of context** (study-vivado.sh): main with the CSR **14,288 LUT, 12,041 FF, 106 BRAM
+  tiles, 22 DSP**, WNS +5.760, WHS +0.156; pce_cd_link 166 LUT, 362 FF, 2 RAMB36 + 1 RAMB18;
+  pce_load 123 -> **132 LUT**, 252 -> **283 FF**, WNS +7.099 -> +7.617. **mega65_core** (mega65.vhd
+  with main, pce_load, the mount buffers, clk.vhd, video_filters; `ooc_m65.tcl`): **14,528 LUT,
+  12,326 FF, 139 BRAM tiles, 22 DSP**; no RAM inference warning. The xdc lines of cd_link, with
+  the clock names of the full design: every pattern matches (s_req_s1 1 pin, s_ctrl_s1 1,
+  s_kind 2, s_val 16, q_ev_s1 4, q_ack_s1 1, q_pause_s1 1, comm_q 97 of 112 bits, the rest
+  constant); the cd_link crossings get the 8 ns (s_comm -> comm_q: slack +7.197 of 8.000). The
+  other qnice_clk/main_clk paths that fail in this flow are the XPM CDC cells of pce_load and
+  pce_bram_sd, whose own constraints need the clocks before synthesis (the project flow has
+  them; P2B met timing with the same cells): the routed report of the build decides.
 
 **Uncommitted in the tree:** CORE-R6.xpr (+7 files it lacked: arcade.sv, CEGen.vhd,
-cd_fifo_xil.vhd, MSM5205.vhd, SCSI.vhd, cd.vhd, pce_cd_link.vhd, by xilinx/update_xpr.sh; the
-noise reverted), CORE.xdc (the cd_link crossings, set_max_delay 8 -datapath_only, the M2M
-convention; to check in the routed report), pce_menu_check.py (above), and the files of fork A
-(agent a5ef2d2c41bab0920, running: bench (a) PASS with record 0 built in the work folder only,
-the ADPCM bench; cd_ipl.s, cd_sys_check.py, make_cd_disc.py, tb_cd_sys.sv, new adpcm_check.py,
-cd_adpcm.tcl, run_cd_sys3.sh; work in `~/builds/pce/cd1-work/s3/sys_a/`).
+cd_fifo_xil.vhd, MSM5205.vhd, SCSI.vhd, cd.vhd, pce_cd_link.vhd, by xilinx/update_xpr.sh),
+CORE.xdc (the cd_link lines), pce_menu_check.py (needs the patched globals.vhd), and fork A's
+files (cd_ipl.s, cd_sys_check.py, make_cd_disc.py, tb_cd_sys.sv, adpcm_check.py, cd_adpcm.tcl,
+run_cd_sys3.sh: bench (a) PASS and the ADPCM bench, still running).
 
-**Running:** PID 1712292 mutate_core.sh (S2, about half done at 11:00, results
-`CORE/sim/work/mut_all.txt`); PID 1794000 bench (b) to 6 s and PID 1794514 bench (a) rerun
-(S2); PID 2179602 `pce_cd_test.py mutants` (all CD mutants with S3's, log
-`~/builds/pce/cd1-work/s3/cdt_mut.log`, written at its end).
+**SD folder, staged** in `~/builds/pce/cd1-work/sd_stage/pce/` (moves into the build folder):
+cd_bios.rom (262,144 bytes, MD5 38179df8f4ac870017db21ebcbf53114), cd/ (A.III., Shin Megami
+Tensei, Juuouki Rev 5, Akumajou Dracula X, with cd/README.txt), games/ (the P2B games with the
+README of checkpoint e031271e), browse/ (full/ 3,948 and over/ 3,949 empty .pce files, with
+browse/README.txt), README.txt. The build adds the settings file, bram.sav, mb128.sav and test/.
 
-**Left, in order:** (1) PID 1712292 ended: record mut_all.txt (each mutant caught or argued
-equivalent), apply hdl_patch, run the tests above, commit HDL + xpr + xdc + menu check;
-(2) 1794000/1794514 ended: record them, check bench (b)'s CD RAM against records 33-48 by hand
-from its xsim log and dumps, rerun pce_cd_replay.py on the final log; (3) fork A's report:
-review, commit; (4) the one P3 build (`~/builds/study-vivado.sh ~/builds/pce/build.sh`, clean
-tree), against P2B `main-6c06b264` (150 BRAM, 67 DSP, 24,760 FF, 28,940 LUT, WNS +0.428, WHS
-+0.036), checkpoint `e031271e` (214, 68, 24,983, 29,324, +0.376, +0.010) and S2's estimate
-(about 236 BRAM tiles, 30.8k LUT); (5) the SD folder (P2B games, P3 files, the CD folder staged
-by fork B in `~/builds/pce/cd1-work/sd_stage/pce/`, cd_bios.rom MD5
-38179df8f4ac870017db21ebcbf53114, a full browser folder of 3,949 entries); (6) the combined
-hardware test list, Decisions to review (S1 + S2 + S3), Not verified.
-
-**Decisions taken in S3 so far:** the System Card through its own loader device 0x0106; a CSR
-window 0xFFFF in cd_link for the CRT/ROM manager; the handled-load value 0xFFFF in shell.asm
-(M2M-UPSTREAM); CORE_VERSION stays "P3"; LT_WAIT instead of HM_NET_WAIT; mount_reject's
-handled_for_drives mutant argued equivalent (a disk image never reaches the handled path).
+**Left:** mutate_core's end; the HDL patch and its regressions (tb_cd_link, tb_pce_load, their
+mutants, run_core alone and FULLPATH, keys, bram_sd); pce_menu_check, menu_test, make_rom; the
+commit; fork A's report and commit; the build; the SD folder; the build name in the list.
 
 ## Hardware test list (P3 with CD1, build @BUILD@)
 
