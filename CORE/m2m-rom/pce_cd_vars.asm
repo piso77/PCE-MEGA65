@@ -1,7 +1,9 @@
 ; ****************************************************************************
 ; PC Engine CD-ROM drive (CD1): the variables of pce_cd.asm
-; CD_INIT zeroes CDV_ACTIVE .. CDV_TOC (exclusive); CD_DRVRESET zeroes
+; CD_INIT zeroes CDV_ACTIVE .. CDV_SAVWIN (the last one); CD_DRVRESET zeroes
 ; CDV_LAT .. CDV_INTP (the fields of pcecdd_t::Reset), so keep the order.
+; The tables (TOC, extent maps, the .cue line) are in window 1 of cd_link
+; (pce_cd.asm, 2026-12-06), not here.
 ;
 ; done by Paolo Pisati in 2026 and licensed under GPL v3
 ; ****************************************************************************
@@ -64,9 +66,4 @@ CDV_PT          .BLOCK  1
 CDV_ADJ         .BLOCK  1
 CDV_Q           .BLOCK  10      ; the subcode Q bytes of this tick
 CDV_SAVDEV      .BLOCK  1       ; the device and window of the Shell
-CDV_SAVWIN      .BLOCK  1
-CDV_TOC         .BLOCK  800     ; 100 tracks (the last one: the end) x CD_TRKW words
-CDV_FX          .BLOCK  100     ; the first extent of each file (and of the next one)
-CDV_EXT         .BLOCK  1536    ; CD_MAXEXT x 4 words: first SD block, blocks
-CDV_LINE        .BLOCK  128     ; a line of the .cue
-CDV_ZTRK        .BLOCK  8       ; a track that is not there (all zero)
+CDV_SAVWIN      .BLOCK  1       ; (the last one: CD_INIT)

@@ -692,7 +692,8 @@ END_OF_ROM      .DW 0
 #include "../../M2M/rom/shell_vars.asm"
 #include "../../M2M/rom/shortcuts_vars.asm"
 
-; CD1: the drive, the TOC and the extent maps of the disc (2667 words)
+; CD1: the variables of the drive (95 words; its TOC and extent maps are in
+; window 1 of cd_link, not in QNICE RAM)
 #include "pce_cd_vars.asm"
 
 ; ----------------------------------------------------------------------------
@@ -724,14 +725,14 @@ MENU_HEAP_SIZE  .EQU 2304
 ; this needs to be the last variable before the monitor variables as it is
 ; only defined as "BLOCK 1" to avoid a large amount of null-values in
 ; the ROM file
-HEAP_SIZE       .EQU 2176                       ; 7168 - 2304 - 2688 (CD1) = 2176
+HEAP_SIZE       .EQU 4864                       ; 7168 - 2304 = 4864
 HEAP            .BLOCK 1
 
 ; in RELEASE mode: 27k of heap which leads to a better user experience when
 ; it comes to folders with a lot of files
 #else
 
-HEAP_SIZE       .EQU 25216                      ; 30208 - 2304 - 2688 (CD1) = 25216
+HEAP_SIZE       .EQU 27904                      ; 30208 - 2304 = 27904
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract

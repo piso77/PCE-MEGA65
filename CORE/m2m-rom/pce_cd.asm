@@ -23,12 +23,24 @@
 ;
 ; Test hooks: with PCE_CD_TB defined, the outputs go to TB_LOG_S (status),
 ; TB_LOG_D (data), TB_LOG_Q (data request) and TB_ACK (events cleared) of the
-; testbed (tests/pce_cd_test.py).
+; testbed (tests/pce_cd_test.py). With PCE_CD_BANK defined (every test build)
+; TB_BANK follows each change of M2M$RAMROM_DEV and M2M$RAMROM_4KWIN: the
+; emulator has no devices, the testbed shows the window that they select.
 ;
 ; done by Paolo Pisati in 2026 and licensed under GPL v3
 ; ****************************************************************************
 
-; the cd_link device and its registers (window 0)
+; The cd_link device: its registers are in every window (0x7000 .. 0x701F),
+; the buffer in window 0, the tables of the drive in window 1: block RAM of
+; cd_link, so the TOC, the extent maps and the .cue line take no QNICE RAM
+; (Paolo, 2026-12-06). The rule of the windows: the routines that the Shell
+; calls (CD_INIT, CD_EJECT, CD_EJECTL, CD_OFF, CD_MOUNT, CD_SERVICE) keep the
+; device and window of the Shell: they save both, select cd_link themselves
+; and restore both on every way out. Inside the drive window 1 is selected
+; (CD_SELDEV); only the writes into the buffer select window 0 (CD_SELBUF),
+; and window 1 again right after them. After a call that selects another
+; device (CD_BIOS: LI_COPY and the CRT/ROM registers) the drive touches no
+; window before it selects cd_link again (CD_EJECT does it itself).
 CD_DEV          .EQU    0x0105                  ; C_DEV_PCE_CDLINK in globals.vhd
 CD_CRID         .EQU    2                       ; the CRT/ROM id of the CD line
 CDL_EVENTS      .EQU    0x7000                  ; events (sticky), BUSY
@@ -39,7 +51,14 @@ CDL_STATUS      .EQU    0x7004                  ; status | message << 8
 CDL_DREQ        .EQU    0x7005                  ; a data request
 CDL_DATA        .EQU    0x7006                  ; send the buffer: bit 15 DM, length
 CDL_COMM        .EQU    0x7010                  ; 14 bytes of the command
-CDL_BUF         .EQU    0x7800                  ; 2048 bytes, one per word
+CDL_BUF         .EQU    0x7800                  ; window 0: 2048 bytes, one per word
+
+; window 1: the tables (4064 words of block RAM from 0x7020; 2572 used)
+CDV_TOC         .EQU    0x7020                  ; 100 tracks (the last: the end) x CD_TRKW
+CDV_FX          .EQU    0x7340                  ; 100: the first extent of each file (and the next)
+CDV_EXT         .EQU    0x73A4                  ; CD_MAXEXT x 4: first SD block, blocks
+CDV_LINE        .EQU    0x79A4                  ; 128: a line of the .cue
+CDV_ZTRK        .EQU    0x7A24                  ; 8: a track that is not there (all zero)
 
 CDL_EV_CMD      .EQU    0x0001
 CDL_EV_DOUT     .EQU    0x0002
@@ -76,15 +95,25 @@ CD_MAXEXT       .EQU    384                     ; extents of all files together
 ; ----------------------------------------------------------------------------
 CD_INIT         INCRB
                 MOVE    CDV_ACTIVE, R0
-                MOVE    CDV_TOC, R1
+                MOVE    CDV_SAVWIN, R1
 _CDI_CLR        MOVE    0, @R0++
                 CMP     R0, R1
-                RBRA    _CDI_CLR, !Z
+                RBRA    _CDI_CLR, !N            ; (R0 <= R1)
+                MOVE    M2M$RAMROM_DEV, R2      ; the device and window of the Shell
+                MOVE    @R2, R3
+                MOVE    M2M$RAMROM_4KWIN, R4
+                MOVE    @R4, R5
+                RSUB    CD_SELDEV, 1
                 MOVE    CDV_ZTRK, R0
                 MOVE    CD_TRKW, R1
 _CDI_Z          MOVE    0, @R0++
                 SUB     1, R1
                 RBRA    _CDI_Z, !Z
+                MOVE    R3, @R2
+                MOVE    R5, @R4
+#ifdef PCE_CD_BANK
+                RSUB    TB_BANK, 1
+#endif
                 MOVE    CDV_STATE, R0
                 MOVE    CD_ST_NODISC, @R0
                 MOVE    CDV_KFILE, R0
@@ -109,11 +138,21 @@ CD_EJECT        INCRB
                 MOVE    0, @R0
                 MOVE    CDV_STATE, R0
                 MOVE    CD_ST_NODISC, @R0
+                MOVE    M2M$RAMROM_DEV, R2      ; the device and window of the caller
+                MOVE    @R2, R3
+                MOVE    M2M$RAMROM_4KWIN, R4
+                MOVE    @R4, R5
+                RSUB    CD_SELDEV, 1
                 MOVE    CDV_TOC, R0             ; tracks[0]: the end, 0
                 MOVE    CD_TRKW, R1
 _CDE_Z          MOVE    0, @R0++
                 SUB     1, R1
                 RBRA    _CDE_Z, !Z
+                MOVE    R3, @R2
+                MOVE    R5, @R4
+#ifdef PCE_CD_BANK
+                RSUB    TB_BANK, 1
+#endif
                 DECRB
                 RET
 
@@ -144,6 +183,9 @@ CD_OFF          INCRB
                 MOVE    0, @R4
                 MOVE    R1, @R0
                 MOVE    R3, @R2
+#ifdef PCE_CD_BANK
+                RSUB    TB_BANK, 1
+#endif
                 DECRB
                 RET
 
@@ -161,12 +203,20 @@ _CL0_RET        MOVE    R0, R8
                 DECRB
                 RET
 
-; CD_SELDEV: cd_link, window 0
+; CD_SELDEV: cd_link, window 1: the tables (and the registers, which are in
+; every window); CD_SELBUF: cd_link, window 0: the buffer. All registers kept.
+CD_SELBUF       INCRB
+                XOR     R1, R1
+                RBRA    _CSD_SET, 1
 CD_SELDEV       INCRB
-                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    1, R1
+_CSD_SET        MOVE    M2M$RAMROM_DEV, R0
                 MOVE    CD_DEV, @R0
                 MOVE    M2M$RAMROM_4KWIN, R0
-                MOVE    0, @R0
+                MOVE    R1, @R0
+#ifdef PCE_CD_BANK
+                RSUB    TB_BANK, 1
+#endif
                 DECRB
                 RET
 
@@ -182,6 +232,7 @@ CD_MOUNT        INCRB
                 MOVE    @R0, R4
                 MOVE    M2M$RAMROM_4KWIN, R0
                 MOVE    @R0, R5
+                RSUB    CD_SELDEV, 1
                 RSUB    CD_PARSE, 1
                 CMP     0, R8
                 RBRA    _CM_ERR, !Z
@@ -206,6 +257,9 @@ _CM_RET         MOVE    M2M$RAMROM_DEV, R0
                 MOVE    R4, @R0
                 MOVE    M2M$RAMROM_4KWIN, R0
                 MOVE    R5, @R0
+#ifdef PCE_CD_BANK
+                RSUB    TB_BANK, 1
+#endif
                 DECRB
                 RET
 
@@ -1112,6 +1166,7 @@ CD_READF        INCRB
                 RSUB    CD_LOOKUP, 1
                 CMP     0, R8
                 RBRA    _RF_RET, !Z
+                RSUB    CD_SELBUF, 1            ; the copies: window 0
 _RF_BLK         MOVE    CDV_BLO, R10
                 MOVE    @R10++, R8
                 MOVE    @R10, R9
@@ -1168,15 +1223,18 @@ _RF_CD          CMP     0, R3
                 ADD     1, @R8++
                 ADDC    0, @R8
                 RBRA    _RF_BLK, 1
-_RF_LK          MOVE    R0, R8                  ; the next extent
+_RF_LK          RSUB    CD_SELDEV, 1            ; the next extent (window 1)
+                MOVE    R0, R8
                 MOVE    R1, R9
                 MOVE    R7, R10
                 RSUB    CD_LOOKUP, 1
                 CMP     0, R8
                 RBRA    _RF_RET, !Z
+                RSUB    CD_SELBUF, 1
                 RBRA    _RF_BLK, 1
 _RF_OK          XOR     R8, R8
-_RF_RET         DECRB
+_RF_RET         RSUB    CD_SELDEV, 1            ; window 1 again
+                DECRB
                 RET
 
 ; CD_RDSEC: the 2048 bytes of the data sector CDV_LBA of track CDV_INDEX into
@@ -1269,6 +1327,9 @@ _CS_ARMED       SUB     @R2, R1                 ; now - next: negative = not yet
                 AND     0x8000, R1
                 RBRA    _CS_EV, !Z
                 RSUB    CD_TICK, 1
+#ifdef PCE_CD_TB
+                RSUB    TB_CHK1, 1              ; the rule: window 1 again
+#endif
 _CS_EV          MOVE    CDL_EVENTS, R0
                 MOVE    @R0, R7
                 AND     0x000F, R7
@@ -1291,6 +1352,9 @@ _CS_CMD         MOVE    @R0++, R3
                 SUB     1, R2
                 RBRA    _CS_CMD, !Z
                 RSUB    CD_CMDEXEC, 1
+#ifdef PCE_CD_TB
+                RSUB    TB_CHK1, 1              ; the rule: window 1 again
+#endif
 _CS_E1          MOVE    R7, R6
                 AND     CDL_EV_DOUT, R6         ; data from the CPU (MODESELECT6)
                 RBRA    _CS_E2, Z
@@ -1311,6 +1375,9 @@ _CS_DONE        MOVE    CDV_SAVDEV, R1
                 MOVE    @R1++, @R0
                 MOVE    M2M$RAMROM_4KWIN, R0
                 MOVE    @R1, @R0
+#ifdef PCE_CD_BANK
+                RSUB    TB_BANK, 1
+#endif
 _CS_RET0        DECRB
                 RET
 
@@ -1509,12 +1576,14 @@ _CU_PSQ         MOVE    CDV_SUBQ, R1
 _CU_SQ          CMP     0, R6                   ; R6: send the subcode Q
                 RBRA    _CU_RET, Z
                 RSUB    CD_WAITIDLE, 1
+                RSUB    CD_SELBUF, 1
                 MOVE    CDV_Q, R0
                 MOVE    CDL_BUF, R1
                 MOVE    10, R2
 _CU_SQL         MOVE    @R0++, @R1++
                 SUB     1, R2
                 RBRA    _CU_SQL, !Z
+                RSUB    CD_SELDEV, 1
                 MOVE    10, R8
                 RSUB    CD_SENDDATA, 1
                 XOR     R8, R8
@@ -1664,6 +1733,7 @@ _CX_TU          MOVE    CDV_STATE, R0           ; TEST UNIT READY
                 RBRA    _CX_ST, 1
 
 _CX_RS          RSUB    CD_WAITIDLE, 1          ; REQUEST SENSE: 18 bytes
+                RSUB    CD_SELBUF, 1
                 MOVE    CDL_BUF, R0
                 MOVE    R0, R1
                 MOVE    18, R2
@@ -1686,6 +1756,7 @@ _CX_RS1         MOVE    0, @R1++
                 MOVE    0, @R1++
                 MOVE    @R1, @R2
                 MOVE    0, @R1
+                RSUB    CD_SELDEV, 1
                 MOVE    18, R8
                 RSUB    CD_SENDDATA, 1
                 RBRA    _CX_GOOD, 1
@@ -1699,10 +1770,11 @@ _CX_GDI         RSUB    CD_WAITIDLE, 1          ; GETDIRINFO: 4 bytes
                 RBRA    _CX_GD1, Z
                 CMP     2, R1
                 RBRA    _CX_GD2, Z
-                MOVE    1, @R6++                ; 0 (and others): the tracks
-                MOVE    CDV_NTRK, R8
+                MOVE    CDV_NTRK, R8            ; 0 (and others): the tracks
                 MOVE    @R8, R8
                 RSUB    CD_BCD, 1
+                RSUB    CD_SELBUF, 1
+                MOVE    1, @R6++
                 MOVE    R8, @R6++
                 MOVE    0, @R6++
                 MOVE    0, @R6
@@ -1725,12 +1797,14 @@ _CX_GD2         MOVE    @R0, R8                 ; 2: a track: start, type
                 MOVE    @R8++, R1
                 MOVE    @R8, R9
                 MOVE    R1, R8
-_CX_GD3         ADD     150, R8
+_CX_GD3         ADD     150, R8                 ; (the TOC read: window 1)
                 ADDC    0, R9
                 MOVE    R6, R10
+                RSUB    CD_SELBUF, 1
                 RSUB    CD_PUTMSF, 1
                 MOVE    R4, @R10
-_CX_GD4         MOVE    4, R8
+_CX_GD4         RSUB    CD_SELDEV, 1
+                MOVE    4, R8
                 RSUB    CD_SENDDATA, 1
                 RBRA    _CX_GOOD, 1
 

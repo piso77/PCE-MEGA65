@@ -216,17 +216,30 @@ class Vol:
 
 TB_HEAD = r'''#include "{q}/dist_kit/sysdef.asm"
 #include "{q}/dist_kit/monitor.def"
-#include "{r}/M2M/rom/sysdef.asm"
+#include "{sysdef}"
 {define}
+; the windows: the emulator has no devices; M2M$RAMROM_DEV and _4KWIN are RAM
+; here (the sysdef.asm of this build) and TB_BANK shows in 0x7000 .. 0x7FFF
+; what they select (bank 0, 1: cd_link window 0, 1; bank 2: another device)
+TB_POISON       .EQU    0xEEEE                  ; what another device shows
+TB_SDEV         .EQU    0x0102                  ; the device and window of the
+TB_SWIN         .EQU    0x0005                  ; Shell around a call of the drive
+TB_BW1          .EQU    0x5000                  ; bank 1 while not shown (0x020 ..)
+TB_BW0          .EQU    0x6000                  ; bank 0: the buffer
+TB_BREGS        .EQU    0x6800                  ; the registers of cd_link
+
                 .ORG    0x8000
                 MOVE    0xFEE0, SP
+                RSUB    TB_BINIT, 1
                 MOVE    HANDLE_DEV, R8
                 MOVE    1, R9
                 SYSCALL(f32_mnt_sd, 1)
                 MOVE    R9, R8
                 MOVE    TB_S_MNT, R9
                 RSUB    TB_LINE1, 1
+                RSUB    TB_OTHER, 1
                 RSUB    CD_INIT, 1
+                RSUB    TB_BACK, 1
                 MOVE    TB_PROG, R6
 TB_LOOP         MOVE    @R6++, R0
                 RBRA    TB_END, Z
@@ -248,6 +261,10 @@ TB_LOOP         MOVE    @R6++, R0
                 RBRA    TB_SDCHG, Z
                 CMP     9, R0
                 RBRA    TB_DUMP, Z
+                CMP     10, R0
+                RBRA    TB_CAL, Z
+                CMP     11, R0
+                RBRA    TB_OFF, Z
 TB_END          MOVE    TB_S_END, R8
                 SYSCALL(puts, 1)
                 HALT
@@ -261,7 +278,47 @@ TB_DUMP         MOVE    TB_S_V, R8              ; V: the drive, CDV_STATE .. CDV
 TB_ACT          MOVE    CDV_ACTIVE, R0
                 MOVE    1, @R0
                 RBRA    TB_LOOP, 1
-TB_EJECT        RSUB    CD_EJECT, 1
+TB_EJECT        RSUB    TB_OTHER, 1
+                RSUB    CD_EJECT, 1
+                RSUB    TB_BACK, 1
+                RBRA    TB_LOOP, 1
+
+; OFF: CD_OFF, then CTRL and CDV_ACTIVE, CDV_LOADED
+TB_OFF          RSUB    TB_OTHER, 1
+                RSUB    CD_OFF, 1
+                RSUB    TB_BACK, 1
+                MOVE    TB_S_OFF, R8
+                SYSCALL(puts, 1)
+                MOVE    CDL_CTRL, R0
+                MOVE    1, R1
+                RSUB    TB_WORDS, 1
+                MOVE    TB_S_STATE, R8
+                SYSCALL(puts, 1)
+                MOVE    CDV_ACTIVE, R0
+                MOVE    2, R1
+                RSUB    TB_WORDS, 1
+                RBRA    TB_LOOP, 1
+
+; CAL: the instructions of TB_BANK are not counted: an empty measurement, then
+; one with three calls of TB_BANK (two switch) and two MOVEs: 2 more
+TB_CAL          RSUB    TB_C0, 1
+                RSUB    TB_C1, 1
+                MOVE    TB_S_CAL, R8
+                SYSCALL(puts, 1)
+                RSUB    TB_CYCP, 1
+                SYSCALL(crlf, 1)
+                MOVE    M2M$RAMROM_4KWIN, R0
+                RSUB    TB_C0, 1
+                RSUB    TB_BANK, 1
+                MOVE    0, @R0
+                RSUB    TB_BANK, 1
+                MOVE    1, @R0
+                RSUB    TB_BANK, 1
+                RSUB    TB_C1, 1
+                MOVE    TB_S_CAL, R8
+                SYSCALL(puts, 1)
+                RSUB    TB_CYCP, 1
+                SYSCALL(crlf, 1)
                 RBRA    TB_LOOP, 1
 TB_SDCHG        MOVE    SD_CHANGED, R0
                 MOVE    1, @R0
@@ -287,6 +344,7 @@ TB_MOUNT        MOVE    HANDLE_DEV, R8
                 RSUB    TB_C0, 1
                 RSUB    CD_PARSE, 1
                 RSUB    TB_C1, 1
+                RSUB    TB_CHK1, 1
                 MOVE    R8, R1
                 MOVE    TB_S_M, R8
                 SYSCALL(puts, 1)
@@ -304,7 +362,11 @@ TB_M2           MOVE    R1, R8
                 SYSCALL(puthex, 1)
 TB_M3           RSUB    TB_CYCP, 1
                 SYSCALL(crlf, 1)
-                MOVE    TB_S_N, R8
+                RSUB    TB_DUMPT, 1
+                RBRA    TB_LOOP, 1
+
+; TB_DUMPT: the tables (window 1): N, T rows, F, X rows
+TB_DUMPT        MOVE    TB_S_N, R8
                 SYSCALL(puts, 1)
                 MOVE    CDV_NTRK, R0
                 MOVE    5, R1
@@ -330,14 +392,14 @@ TB_M4           MOVE    TB_S_T, R8
                 MOVE    @R5, R5
                 MOVE    CDV_EXT, R0
                 CMP     0, R5
-                RBRA    TB_LOOP, Z
+                RBRA    TB_M6, Z
 TB_M5           MOVE    TB_S_X, R8
                 SYSCALL(puts, 1)
                 MOVE    4, R1
                 RSUB    TB_WORDS, 1
                 SUB     1, R5
                 RBRA    TB_M5, !Z
-                RBRA    TB_LOOP, 1
+TB_M6           RET
 
 ; FULL: CD_MOUNT (the System Card through the stubs), its result
 TB_FULL         MOVE    HANDLE_DEV, R8
@@ -350,7 +412,9 @@ TB_FULL         MOVE    HANDLE_DEV, R8
                 XOR     R11, R11
                 SYSCALL(f32_fopen, 1)
                 MOVE    TB_CUEFH, R8
+                RSUB    TB_OTHER, 1
                 RSUB    CD_MOUNT, 1
+                RSUB    TB_BACK, 1
                 MOVE    R9, R1
                 MOVE    TB_S_MF, R9
                 RSUB    TB_LINE1, 1
@@ -374,6 +438,7 @@ TB_F1           MOVE    TB_S_STATE, R8
                 MOVE    CDL_CTRL, R0
                 MOVE    1, R1
                 RSUB    TB_WORDS, 1
+                RSUB    TB_DUMPT, 1
                 RBRA    TB_LOOP, 1
 
 ; POLL time, events [, 14 command bytes]: CD_SERVICE
@@ -405,9 +470,11 @@ TB_R1           MOVE    CDL_MS, R0
                 RBRA    TB_LOOP, 1
 
 TB_SVC          INCRB
+                RSUB    TB_OTHER, 1
                 RSUB    TB_C0, 1
                 RSUB    CD_SERVICE, 1
                 RSUB    TB_C1, 1
+                RSUB    TB_BACK, 1
                 MOVE    CDL_EVENTS, R0          ; the events are taken (the ACK of
                 AND     0xFFF0, @R0             ; cd_link; also without the hooks)
                 MOVE    TB_CYCN, R0             ; cycles: 1 = of the calls that do
@@ -449,6 +516,9 @@ TB_SEEK         MOVE    @R6++, R8
 
 ; the cycle counter (the emulator counts instructions)
 TB_C0           INCRB
+                MOVE    TB_HOOK, R0
+                MOVE    0, @R0++
+                MOVE    0, @R0
                 MOVE    IO$CYC_STATE, R0
                 MOVE    1, @R0
                 DECRB
@@ -459,7 +529,197 @@ TB_C1           INCRB
                 MOVE    TB_CYC, R2
                 MOVE    @R0, @R2++
                 MOVE    @R1, @R2
+                MOVE    TB_HOOK, R3             ; minus the instructions of TB_BANK
+                SUB     @R3++, @R2
+                SUB     1, R2
+                SUBC    @R3, @R2
                 DECRB
+                RET
+
+; ----------------------------------------------------------------------------
+; The banks of the window
+; ----------------------------------------------------------------------------
+; TB_BINIT: another device shown; the block RAM of cd_link holds anything (the
+; Shell may start again without a new bitstream): poison in the tables too
+TB_BINIT        INCRB
+                MOVE    0x7000, R0
+                MOVE    0x1000, R1
+_TBI_1          MOVE    TB_POISON, @R0++
+                SUB     1, R1
+                RBRA    _TBI_1, !Z
+                MOVE    TB_BW1, R0
+                MOVE    0x1800, R1              ; TB_BW1 and TB_BW0
+_TBI_2          MOVE    TB_POISON, @R0++
+                SUB     1, R1
+                RBRA    _TBI_2, !Z
+                MOVE    TB_CURB, R0
+                MOVE    2, @R0
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    TB_SDEV, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    TB_SWIN, @R0
+                DECRB
+                RET
+
+; TB_OTHER: the Shell has another device selected before it calls the drive
+TB_OTHER        INCRB
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    TB_SDEV, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    TB_SWIN, @R0
+                RSUB    TB_BANK, 1
+                DECRB
+                RET
+
+; TB_BACK: after a call: the device and window of the Shell must be there
+; again (else a line WE device window); then cd_link window 1 for the testbed
+TB_BACK         INCRB
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$RAMROM_4KWIN, R1
+                CMP     TB_SDEV, @R0
+                RBRA    _TBK_E, !Z
+                CMP     TB_SWIN, @R1
+                RBRA    _TBK_OK, Z
+_TBK_E          RSUB    TB_WERR, 1
+_TBK_OK         MOVE    CD_DEV, @R0
+                MOVE    1, @R1
+                RSUB    TB_BANK, 1
+                DECRB
+                RET
+
+; TB_CHK1: inside the drive: cd_link window 1 (else a line WE)
+TB_CHK1         INCRB
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$RAMROM_4KWIN, R1
+                CMP     CD_DEV, @R0
+                RBRA    _TBC_E, !Z
+                CMP     1, @R1
+                RBRA    _TBC_OK, Z
+_TBC_E          RSUB    TB_WERR, 1
+_TBC_OK         DECRB
+                RET
+
+; TB_WERR: WE @R0 @R1 (registers kept)
+TB_WERR         MOVE    R8, @--SP
+                MOVE    TB_S_WE, R8
+                SYSCALL(puts, 1)
+                MOVE    @R0, R8
+                RSUB    TB_HEX, 1
+                MOVE    @R1, R8
+                RSUB    TB_HEX, 1
+                SYSCALL(crlf, 1)
+                MOVE    @SP++, R8
+                RET
+
+; TB_VBUF, TB_VBACK: the testbed looks at the buffer (window 0), then shows
+; what was selected before again
+TB_VBUF         INCRB
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$RAMROM_4KWIN, R1
+                MOVE    TB_VSAV, R2
+                MOVE    @R0, @R2++
+                MOVE    @R1, @R2
+                MOVE    CD_DEV, @R0
+                MOVE    0, @R1
+                RSUB    TB_BANK, 1
+                DECRB
+                RET
+TB_VBACK        INCRB
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    M2M$RAMROM_4KWIN, R1
+                MOVE    TB_VSAV, R2
+                MOVE    @R2++, @R0
+                MOVE    @R2, @R1
+                RSUB    TB_BANK, 1
+                DECRB
+                RET
+
+; TB_BANK: 0x7000 .. 0x7FFF as M2M$RAMROM_DEV and _4KWIN select: cd_link
+; window 0 (bank 0: the registers, zeros, the buffer), window 1 (bank 1: the
+; registers, the tables), anything else (bank 2: TB_POISON, the registers
+; too). The banks not shown are kept at TB_BW0, TB_BW1 and TB_BREGS. All
+; registers and the flags are kept. Its instructions go to TB_HOOK (TB_C1
+; subtracts them): the drive is measured as if TB_BANK was not there.
+TB_BANK         MOVE    SR, @--SP
+                INCRB
+                MOVE    IO$CYC_LO, R0
+                MOVE    @R0, R1                 ; R1: the counter (with these 5)
+                MOVE    2, R2                   ; R2: the bank to show
+                MOVE    M2M$RAMROM_DEV, R3
+                CMP     CD_DEV, @R3
+                RBRA    _TBB_1, !Z
+                MOVE    M2M$RAMROM_4KWIN, R3
+                MOVE    @R3, R3
+                CMP     R3, 1
+                RBRA    _TBB_1, N               ; (window > 1)
+                MOVE    R3, R2
+_TBB_1          MOVE    TB_CURB, R3
+                MOVE    @R3, R4                 ; R4: the bank shown
+                CMP     R4, R2
+                RBRA    _TBB_RET, Z
+                MOVE    R2, @R3
+                CMP     2, R4                   ; keep the bank shown
+                RBRA    _TBB_S2, Z
+                CMP     1, R4
+                RBRA    _TBB_S1, Z
+                MOVE    0x7800, R5              ; bank 0: the buffer
+                MOVE    TB_BW0, R6
+                MOVE    0x0800, R7
+                RSUB    TB_MCOPY, 1
+                RBRA    _TBB_SR, 1
+_TBB_S1         MOVE    0x7020, R5              ; bank 1: the tables
+                MOVE    TB_BW1, R6
+                MOVE    0x0FE0, R7
+                RSUB    TB_MCOPY, 1
+_TBB_SR         CMP     2, R2                   ; to bank 2: the registers too
+                RBRA    _TBB_S2, !Z
+                MOVE    0x7000, R5
+                MOVE    TB_BREGS, R6
+                MOVE    0x0020, R7
+                RSUB    TB_MCOPY, 1
+_TBB_S2         CMP     2, R2                   ; show the new bank
+                RBRA    _TBB_L, !Z
+                MOVE    0x7000, R5              ; bank 2: poison
+                MOVE    0x1000, R7
+_TBB_P          MOVE    TB_POISON, @R5++
+                SUB     1, R7
+                RBRA    _TBB_P, !Z
+                RBRA    _TBB_RET, 1
+_TBB_L          CMP     2, R4                   ; from bank 2: the registers
+                RBRA    _TBB_L1, !Z
+                MOVE    TB_BREGS, R5
+                MOVE    0x7000, R6
+                MOVE    0x0020, R7
+                RSUB    TB_MCOPY, 1
+_TBB_L1         CMP     1, R2
+                RBRA    _TBB_L0, !Z
+                MOVE    TB_BW1, R5              ; bank 1
+                MOVE    0x7020, R6
+                MOVE    0x0FE0, R7
+                RSUB    TB_MCOPY, 1
+                RBRA    _TBB_RET, 1
+_TBB_L0         MOVE    0x7020, R5              ; bank 0: zeros, the buffer
+                MOVE    0x07E0, R7
+_TBB_Z          MOVE    0, @R5++
+                SUB     1, R7
+                RBRA    _TBB_Z, !Z
+                MOVE    TB_BW0, R5
+                MOVE    0x7800, R6
+                MOVE    0x0800, R7
+                RSUB    TB_MCOPY, 1
+_TBB_RET        MOVE    @R0, R2                 ; the counter
+                SUB     R1, R2
+                ADD     13, R2                  ; and the 13 instructions around
+                MOVE    TB_HOOK, R3
+                ADD     R2, @R3++
+                ADDC    0, @R3
+                DECRB
+                MOVE    @SP++, SR
+                RET
+; TB_MCOPY: R7 words from R5 to R6
+TB_MCOPY        MOVE    @R5++, @R6++
+                SUB     1, R7
+                RBRA    TB_MCOPY, !Z
                 RET
 TB_CYCP         INCRB
                 MOVE    R8, R0
@@ -518,6 +778,7 @@ TB_LOG_Q        INCRB
                 RET
 TB_LOG_D        INCRB
                 MOVE    R8, R0
+                RSUB    TB_VBUF, 1
                 MOVE    TB_S_D, R8
                 RSUB    TB_TIME, 1
                 MOVE    R0, R8
@@ -555,6 +816,7 @@ TB_D2           MOVE    @R1++, R8
                 SUB     1, R2
                 RBRA    TB_D2, !Z
                 SYSCALL(crlf, 1)
+                RSUB    TB_VBACK, 1
                 MOVE    R0, R8
                 DECRB
                 RET
@@ -601,6 +863,7 @@ CRTROM_CSR_W    INCRB
                 MOVE    R10, R8
                 RSUB    TB_HEX, 1
                 SYSCALL(crlf, 1)
+                RSUB    TB_CSRDEV, 1
                 MOVE    R0, R8
                 DECRB
                 RET
@@ -624,6 +887,11 @@ LI_COPY         INCRB
                 MOVE    @R1, R8
                 RSUB    TB_HEX, 1
                 SYSCALL(crlf, 1)
+                MOVE    M2M$RAMROM_DEV, R1      ; LI_COPY selects the device
+                MOVE    R9, @R1
+                MOVE    M2M$RAMROM_4KWIN, R1
+                MOVE    R10, @R1
+                RSUB    TB_BANK, 1
                 MOVE    TB_LIRES, R8
                 MOVE    @R8, R8
                 DECRB
@@ -637,11 +905,22 @@ HANDLE_CRTROM_M INCRB
                 MOVE    R9, R8
                 RSUB    TB_HEX, 1
                 SYSCALL(crlf, 1)
+                RSUB    TB_CSRDEV, 1
                 MOVE    CRTROM_MAN_LDF, R1
                 ADD     R9, R1
                 MOVE    1, @R1
                 XOR     R8, R8
                 XOR     R9, R9
+                DECRB
+                RET
+; TB_CSRDEV: the CSR window of device R0 selected, as CRTROM_CSR_W does
+TB_CSRDEV       INCRB
+                MOVE    R0, R1
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    R1, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    0xFFFF, @R0
+                RSUB    TB_BANK, 1
                 DECRB
                 RET
 
@@ -672,6 +951,9 @@ TB_S_CTRL       .ASCII_W "CTRL"
 TB_S_BIOSE      .ASCII_W "BIOSERR\n"
 TB_S_SP         .ASCII_W " "
 TB_S_END        .ASCII_W "END\n"
+TB_S_WE         .ASCII_W "WE"
+TB_S_CAL        .ASCII_W "CAL"
+TB_S_OFF        .ASCII_W "OFF"
 TB_ERRTAB       .DW     0, 0x0030, CD_S_NOFILE, 0x004E, CD_S_FTYPE, 0x0054, CD_S_MODE, 0x004D
                 .DW     CD_S_FILES, 0x0046, CD_S_FRAG, 0x0047, CD_S_CHAIN, 0x0043
                 .DW     CD_S_NOTRK, 0x004B, 0xFFFF, 0xFFFF
@@ -685,6 +967,9 @@ CRTROM_MAN_LDF  .BLOCK  3
 LI_PERIOD       .BLOCK  2
 SD_CHANGED      .BLOCK  1
 TB_CYC          .BLOCK  2
+TB_HOOK         .BLOCK  2
+TB_CURB         .BLOCK  1
+TB_VSAV         .BLOCK  2
 HANDLE_DEV      .BLOCK  18
 TB_CUEFH        .BLOCK  12
 TB_FH0          .BLOCK  12
@@ -728,8 +1013,11 @@ def run_tb(prog, img=None, hooks=True, src=None, lires=0, cycn=0, timeout=600):
     """assembles and runs a testbed: the output lines (None: assembly failed or no END)"""
     src = src or SRC
     with tempfile.TemporaryDirectory() as d:
+        sysdef = os.path.join(d, "sysdef_tb.asm")
+        open(sysdef, "w").write(sysdef_tb())
         tb = TB_HEAD.format(q=QNICE, r=REPO, src=src, vars=VARS, data=prog.text(), lires=lires,
-                            cycn=cycn, define="#define PCE_CD_TB" if hooks else "")
+                            cycn=cycn, sysdef=sysdef,
+                            define="#define PCE_CD_BANK\n#define PCE_CD_TB" if hooks else "#define PCE_CD_BANK")
         open(os.path.join(d, "tb.asm"), "w").write(tb)
         r = subprocess.run([ASM, "tb.asm"], cwd=d, capture_output=True, text=True)
         out = os.path.join(d, "tb.out")
@@ -747,7 +1035,28 @@ def run_tb(prog, img=None, hooks=True, src=None, lires=0, cycn=0, timeout=600):
         lines = [l.strip() for l in text.replace("\r", "").splitlines() if l.strip()]
         if "END" not in lines:
             return None
-        return lines[:lines.index("END")]
+        lines = lines[:lines.index("END")]
+        we = [l for l in lines if l.startswith("WE")]
+        if we:
+            if src == SRC:
+                print("  the window of the Shell not restored (device, window):", we[:3])
+            return None
+        return lines
+
+
+def sysdef_tb():
+    """M2M/rom/sysdef.asm with M2M$RAMROM_DEV and M2M$RAMROM_4KWIN in RAM: the emulator has no
+    devices; the testbed (TB_BANK) shows in 0x7000 .. 0x7FFF the window that they select"""
+    text = open(os.path.join(REPO, "M2M", "rom", "sysdef.asm")).read()
+    out, n = [], 0
+    for line in text.split("\n"):
+        m = re.match(r"(M2M\$RAMROM_(DEV|4KWIN))\s+\.EQU\s+0x[0-9A-Fa-f]+(.*)$", line)
+        if m:
+            line = "%-19s .EQU 0x%04X%s" % (m.group(1), 0x6FF0 if m.group(2) == "DEV" else 0x6FF1, m.group(3))
+            n += 1
+        out.append(line)
+    assert n == 2, "sysdef.asm: M2M$RAMROM_DEV / _4KWIN not found"
+    return "\n".join(out)
 
 
 def words(line):
@@ -1298,11 +1607,35 @@ def test_mount(work):
         vol.build(img)
         prog = Prog()
         prog.op(7, prog.s("/G"), prog.s("m.cue"))
+        prog.op(11)
         lines = run_tb(prog, img, lires=lires)
         if lines is None:
             print("  mount %s: no END" % case)
             errors += 1
             continue
+        # the tables that CD_MOUNT left in window 1: as CD_PARSE alone gives them (a run of
+        # its own), or tracks[0] zero after a failure
+        tabs = [l for l in lines if l.split()[0] in ("N", "T", "F", "X")]
+        if exp_ok:
+            p2 = Prog()
+            p2.op(1, p2.s("/G"), p2.s("m.cue"))
+            l2 = run_tb(p2, img, lires=lires) or []
+            ref_tabs = [l for l in l2 if l.split()[0] in ("N", "T", "F", "X")]
+            if not ref_tabs or tabs != ref_tabs:
+                print("  mount %s: the tables after CD_MOUNT differ from CD_PARSE: %s / %s" %
+                      (case, tabs[:3], ref_tabs[:3]))
+                errors += 1
+        else:
+            trows = [words(l) for l in tabs if l.startswith("T")]
+            if not trows or trows[0] != [0] * 8:
+                print("  mount %s: tracks[0] after the failure: %s" % (case, trows[:1]))
+                errors += 1
+        off = [l for l in lines if l.startswith("OFF")]
+        st_off = [l for l in lines if l.startswith("A ")]
+        if not off or words(off[0]) != [0] or len(st_off) < 2 or words(st_off[-1]) != [0, 0]:
+            print("  mount %s: CD_OFF: %s %s" % (case, off, st_off))
+            errors += 1
+        lines = lines[:max(i for i, l in enumerate(lines) if l.startswith("CTRL")) + 1]
         mf = [l for l in lines if l.startswith("MF")]
         st = [l for l in lines if l.startswith("A ")]
         ldf = [l for l in lines if l.startswith("LDF")]
@@ -1325,13 +1658,23 @@ def test_mount(work):
             print("  mount %s: %s" % (case, " | ".join(l for l in lines if l[:2] in ("MF", "A ", "LD", "CT")
                                                        or l[0] in "WLHO")))
             errors += 1
-    print("mount: 5 cases, %d errors: %s" % (errors, "PASS" if not errors else "FAIL"))
+    print("mount: 5 cases (and CD_OFF after each), %d errors: %s" % (errors, "PASS" if not errors else "FAIL"))
     return errors
 
 
 def test_count(work):
-    """instruction counts without the test hooks"""
+    """instruction counts without the test hooks (TB_BANK, which shows the windows, subtracts its
+    own instructions; the CAL op proves it)"""
     res = {}
+    prog = Prog()
+    prog.op(10)
+    lines = run_tb(prog, None, hooks=False)
+    cal = [(words(l)[0] << 16) | words(l)[1] for l in (lines or []) if l.startswith("CAL")]
+    if len(cal) != 2 or cal[1] != cal[0] + 2:
+        print("count: the calibration of TB_BANK failed: %s" % cal)
+        res["CALIBRATION FAILED"] = [1]
+    else:
+        print("count: TB_BANK not counted (calibration: %d, %d)" % tuple(cal))
     vol, img, tracks, tend, rs = drive_disc_a(work, 64, None)
     for label, sched in (("sector, 32 KB clusters", [(5, cmd(0x08, 0x00, 0x01, 0xC2, 60))]),
                          ("seek", [(5 + 40 * k, cmd(0x08, 0x00, (lba >> 8) & 0xFF, lba & 0xFF, 1, 0, 0, 0, 0,
@@ -1423,6 +1766,70 @@ MUTANTS = [
     ("bios_no_cd_mode", "                MOVE    CDL_CTRL, R1\n                MOVE    1, @R1", "                MOVE    CDL_CTRL, R1\n                MOVE    0, @R1"),
     ("bios_hucard_kept", "                MOVE    CRTROM_MAN_LDF, R1      ; no HuCard in the menu\n                MOVE    0, @R1++",
      "                MOVE    CRTROM_MAN_LDF, R1      ; no HuCard in the menu\n                MOVE    1, @R1++"),
+    # the windows of cd_link (2026-12-06): restores, selects, the buffer brackets
+    ('win_service_no_restore',
+     '_CS_DONE        MOVE    CDV_SAVDEV, R1\n                MOVE    M2M$RAMROM_DEV, R0\n                MOVE    @R1++, @R0\n                MOVE    M2M$RAMROM_4KWIN, R0\n                MOVE    @R1, @R0\n',
+     '_CS_DONE        MOVE    CDV_SAVDEV, R1\n'),
+    ('win_service_window_1',
+     '                MOVE    @R1++, @R0\n                MOVE    M2M$RAMROM_4KWIN, R0\n                MOVE    @R1, @R0\n',
+     '                MOVE    @R1++, @R0\n                MOVE    M2M$RAMROM_4KWIN, R0\n                MOVE    1, @R0\n'),
+    ('win_service_no_sel',
+     '                MOVE    @R0, @R1\n                RSUB    CD_SELDEV, 1\n                MOVE    SD_CHANGED, R0',
+     '                MOVE    @R0, @R1\n                MOVE    SD_CHANGED, R0'),
+    ('win_init_no_restore',
+     '                RBRA    _CDI_Z, !Z\n                MOVE    R3, @R2\n                MOVE    R5, @R4\n',
+     '                RBRA    _CDI_Z, !Z\n'),
+    ('win_init_no_sel',
+     '                MOVE    @R4, R5\n                RSUB    CD_SELDEV, 1\n                MOVE    CDV_ZTRK, R0\n',
+     '                MOVE    @R4, R5\n                MOVE    CDV_ZTRK, R0\n'),
+    ('win_eject_no_restore',
+     '                RBRA    _CDE_Z, !Z\n                MOVE    R3, @R2\n                MOVE    R5, @R4\n',
+     '                RBRA    _CDE_Z, !Z\n'),
+    ('bios_eject_no_sel',
+     '                MOVE    @R4, R5\n                RSUB    CD_SELDEV, 1\n                MOVE    CDV_TOC, R0             ; tracks[0]: the end, 0\n',
+     '                MOVE    @R4, R5\n                MOVE    CDV_TOC, R0             ; tracks[0]: the end, 0\n'),
+    ('bios_win_no_restore',
+     '_CM_RET         MOVE    M2M$RAMROM_DEV, R0\n                MOVE    R4, @R0\n                MOVE    M2M$RAMROM_4KWIN, R0\n                MOVE    R5, @R0\n',
+     '_CM_RET         MOVE    M2M$RAMROM_DEV, R0\n'),
+    ('bios_win_no_sel',
+     '                RSUB    CD_SELDEV, 1\n                RSUB    CD_PARSE, 1\n',
+     '                RSUB    CD_PARSE, 1\n'),
+    ('bios_off_no_restore',
+     '                MOVE    0, @R4\n                MOVE    R1, @R0\n                MOVE    R3, @R2\n',
+     '                MOVE    0, @R4\n'),
+    ('bios_off_no_sel',
+     '                MOVE    @R2, R3\n                RSUB    CD_SELDEV, 1\n                MOVE    CDL_CTRL, R4\n',
+     '                MOVE    @R2, R3\n                MOVE    CDL_CTRL, R4\n'),
+    ('win_readf_no_selbuf',
+     '                RBRA    _RF_RET, !Z\n                RSUB    CD_SELBUF, 1            ; the copies: window 0\n',
+     '                RBRA    _RF_RET, !Z\n'),
+    ('win_readf_no_back',
+     '_RF_RET         RSUB    CD_SELDEV, 1            ; window 1 again\n',
+     '_RF_RET         MOVE    R0, R0\n'),
+    ('win_readf_lk_no_sel',
+     '_RF_LK          RSUB    CD_SELDEV, 1            ; the next extent (window 1)\n',
+     '_RF_LK          MOVE    R0, R0\n'),
+    ('win_readf_lk_no_selbuf',
+     '                RBRA    _RF_RET, !Z\n                RSUB    CD_SELBUF, 1\n                RBRA    _RF_BLK, 1\n',
+     '                RBRA    _RF_RET, !Z\n                RBRA    _RF_BLK, 1\n'),
+    ('win_subq_no_selbuf',
+     '                RSUB    CD_WAITIDLE, 1\n                RSUB    CD_SELBUF, 1\n                MOVE    CDV_Q, R0\n',
+     '                RSUB    CD_WAITIDLE, 1\n                MOVE    CDV_Q, R0\n'),
+    ('win_sense_no_selbuf',
+     '_CX_RS          RSUB    CD_WAITIDLE, 1          ; REQUEST SENSE: 18 bytes\n                RSUB    CD_SELBUF, 1\n',
+     '_CX_RS          RSUB    CD_WAITIDLE, 1          ; REQUEST SENSE: 18 bytes\n'),
+    ('win_gdi_selbuf_early',
+     '_CX_GDI         RSUB    CD_WAITIDLE, 1          ; GETDIRINFO: 4 bytes\n',
+     '_CX_GDI         RSUB    CD_WAITIDLE, 1          ; GETDIRINFO: 4 bytes\n                RSUB    CD_SELBUF, 1\n'),
+    ('win_gdi_no_back',
+     '_CX_GD4         RSUB    CD_SELDEV, 1\n',
+     '_CX_GD4         MOVE    R0, R0\n'),
+    ('win_selbuf_window_1',
+     'CD_SELBUF       INCRB\n                XOR     R1, R1\n',
+     'CD_SELBUF       INCRB\n                MOVE    1, R1\n'),
+    ('win_sel_no_dev',
+     '_CSD_SET        MOVE    M2M$RAMROM_DEV, R0\n                MOVE    CD_DEV, @R0\n',
+     '_CSD_SET        MOVE    M2M$RAMROM_DEV, R0\n'),
 ]
 
 
