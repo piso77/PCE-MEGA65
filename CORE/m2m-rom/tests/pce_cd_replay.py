@@ -27,6 +27,10 @@ Usage: pce_cd_replay.py <cosim.log> <cue> <work dir> [audio sizes: name=bytes ..
        The .bin files are taken from the folder of the .cue; a file that is not there needs its
        size on the command line (its content is then a pattern: only the data tracks are read).
        Ends with "RESULT: PASS".
+       REPLAY_MUTANTS=1: then the controls: step 1 against a log with one sector byte changed,
+       and step 2 (the layout in pieces) with drive mutants of pce_cd_test.py that touch what the
+       log exercises (the ticks, READ6, the sector reads, the extents, the seek times, the
+       buffer window); each must give errors. "CONTROLS: PASS" when all do.
 
 done by Paolo Pisati in 2026 and licensed under GPL v3
 """
@@ -41,8 +45,9 @@ import pce_cd_test as cdt       # noqa: E402
 
 
 def parse_log(path):
-    """(events by ms, expected outputs, sectors read) of a cosim.log"""
-    ev, outs, reads = {}, [], []
+    """(events by ms, expected outputs, sectors read, the end: the ms of the last poll + 1 or
+    None) of a cosim.log"""
+    ev, outs, reads, end = {}, [], [], None
     last_read6 = None
     prev_sector = None
     for line in open(path, encoding="latin-1"):
@@ -73,7 +78,9 @@ def parse_log(path):
         elif tag == "R":
             w = rest.split()
             reads.append((t, int(w[1]), int(w[3])))
-    return ev, outs, reads
+        elif tag == "polls":                    # the last line: the bench polled ms 0 .. t - 1
+            end = t
+    return ev, outs, reads, end
 
 
 def replay_ref(ev, tracks, tend, read_sector, t_from, t_to):
@@ -175,11 +182,11 @@ def main():
         d = handles[n].read(2048)
         return d + bytes(2048 - len(d))
 
-    ev, outs, reads = parse_log(log)
+    ev, outs, reads, end = parse_log(log)
     if not outs:
         sys.exit("no outputs in %s" % log)
     t_from = min(ev) - 1
-    t_to = max(max(ev), max(o[1] for o in outs)) + 50
+    t_to = end if end is not None else max(max(ev), max(o[1] for o in outs)) + 50
     ncmd = sum(1 for es in ev.values() for e in es if isinstance(e, tuple))
     ncrn = sum(1 for es in ev.values() for e in es if e == "crn")
     print("log: %d commands, %d outputs (%d sectors), %d can-read-next placed, ms %d .. %d"
@@ -201,8 +208,7 @@ def main():
     cue_name = os.path.basename(cue)
     files.append({"name": cue_name, "size": len(text.encode("latin-1")), "data": text.encode("latin-1")})
     dname = "DISC"
-    for label, spc, inter in (("32 KB clusters, contiguous", 64, None),
-                              ("4 KB clusters, 2 to 4 pieces per file", 8, "pieces")):
+    def step2(label, spc, inter, src=None, quiet=False):
         vol = cdt.Vol(spc, interleave=inter, seed=11)
         vol.add(dname, [dict(f) for f in files])
         img = os.path.join(work, "replay_%d.img" % spc)
@@ -211,23 +217,63 @@ def main():
         prog.op(1, prog.s("/" + dname), prog.s(cue_name))
         prog.op(4)
         cdt.tb_ops(prog, ops)
-        lines = cdt.run_tb(prog, img, timeout=3600)
+        lines = cdt.run_tb(prog, img, timeout=3600, src=src)
         os.remove(img)
         if lines is None:
-            print("step 2, %s: the testbed did not end" % label)
-            errors += 1
-            continue
+            quiet or print("step 2, %s: the testbed did not end" % label)
+            return 1
         mounts = cdt.parse_dump(lines)
         if not mounts or mounts[0]["err"] not in ("0000", "0"):
-            print("step 2, %s: the mount failed: %s (N %s)" % (label, mounts[0].get("err") if mounts else None,
-                                                             mounts[0].get("N") if mounts else None))
-            errors += 1
-            continue
+            quiet or print("step 2, %s: the mount failed: %s (N %s)" % (
+                label, mounts[0].get("err") if mounts else None, mounts[0].get("N") if mounts else None))
+            return 1
+        if quiet:
+            with open(os.devnull, "w") as dn:
+                old, sys.stdout = sys.stdout, dn
+                try:
+                    e, n2 = cdt.compare_out(lines, out, label)
+                finally:
+                    sys.stdout = old
+            return e
         e, n2 = cdt.compare_out(lines, out, label)
-        errors += e
         print("step 2, pce_cd.asm, %s: %d outputs (%d sectors), %d errors"
               % (label, n2, sum(1 for o in out if o[0] == "D" and len(o[3]) == 2048), e))
+        return e
+
+    for label, spc, inter in (("32 KB clusters, contiguous", 64, None),
+                              ("4 KB clusters, 2 to 4 pieces per file", 8, "pieces")):
+        errors += step2(label, spc, inter)
     print("RESULT: %s" % ("PASS" if not errors else "FAIL (%d)" % errors))
+    if os.environ.get("REPLAY_MUTANTS") and not errors:
+        missed = 0
+        bad_outs = list(outs)
+        k = next(i for i, o in enumerate(bad_outs) if o[0] == "D" and o[2] == 2048)
+        o = bad_outs[k]
+        bad_outs[k] = (o[0], o[1], o[2], "%02x" % (int(o[3][:2], 16) ^ 1) + o[3][2:])
+        with open(os.devnull, "w") as dn:
+            old, sys.stdout = sys.stdout, dn
+            try:
+                e1, _ = check_ref(bad_outs, out, reads, got_reads)
+            finally:
+                sys.stdout = old
+        print("  control step 1, one sector byte changed in the log: %s" % ("caught" if e1 else "NOT CAUGHT"))
+        missed += 0 if e1 else 1
+        src = open(cdt.SRC).read()
+        names = ("tick_16_always adj_no_14 no_plus16 crn_ignored status_before_latency read_no_index "
+                 "same_lba_no_120 lookup_cache_wrong extent_end sdrd_always_cached seek_class5_bound "
+                 "seek_group_spr win_readf_no_selbuf win_readf_no_back").split()
+        for name, a, b in [m for m in cdt.MUTANTS if m[0] in names]:
+            if src.count(a) != 1:
+                print("  %s: pattern found %d times" % (name, src.count(a)))
+                missed += 1
+                continue
+            msrc = os.path.join(work, "mut_" + name + ".asm")
+            open(msrc, "w").write(src.replace(a, b))
+            e = step2("mutant " + name, 8, "pieces", src=msrc, quiet=True)
+            os.remove(msrc)
+            print("  control step 2, %s: %s" % (name, "caught" if e else "not caught"))
+            missed += 0 if e else 1
+        print("CONTROLS: %s" % ("PASS" if not missed else "%d not caught" % missed))
     sys.exit(1 if errors else 0)
 
 
