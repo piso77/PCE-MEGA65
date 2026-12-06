@@ -60,6 +60,20 @@ SCRATCH_DWORD   .BLOCK 2
 LOAD_IMAGE_TYPE .BLOCK 1
 LI_PERIOD       .BLOCK 2                        ; LOAD_IMAGE: bytes per progress character
 
+#ifdef LOAD_TIMING
+; load timing (loadtime.asm): the cycle counter at the start of LOAD_IMAGE,
+; at the start and the end of its copy loop (2 words each, low word first),
+; the size of the file, a scratch buffer for STR$H2D, the text of a time and
+; the selected device while the result is shown
+LT_T0           .BLOCK 2
+LT_C0           .BLOCK 2
+LT_C1           .BLOCK 2
+LT_BYTES        .BLOCK 2
+LT_DEC          .BLOCK 11
+LT_TXT          .BLOCK 12
+LT_DEVSEL       .BLOCK 2
+#endif
+
 ; SD card device handle and array of pointers to file handles for disk images
 HANDLE_DEV      .BLOCK  FAT32$DEV_STRUCT_SIZE
 

@@ -53,6 +53,13 @@ halves of the fix, a missing or misplaced HM_KEYREAD, and a call of
 _OPTM_GK_MNT that is missing or skipped in direct mode; each mutant must make
 the comparison fail.
 
+M2M-UPSTREAM handled-load (PC Engine, CD1 S3): a core may load a CRT/ROM
+itself in PREP_LOAD_IMAGE and return R8 = 0xFFFF; LOAD_IMAGE then returns OK
+without the CSR status "loading", without the copy and without the parser
+(the core does all of it), and HANDLE_MOUNTING shows the name as for any
+load. For a virtual drive 0xFFFF stays an error code. The file DISC.CUE
+(bit 13 of the size high word) is such a file here.
+
 Usage:  python3 mount_reject_test.py        (ends with "RESULT: PASS")
 Needs:  the QNICE assembler, emulator and monitor.out, see README.md.
 
@@ -122,6 +129,7 @@ FILES = {
     "BAD1.D64": (0x1111, 0x8001), "BAD2.D64": (0x2222, 0xC003), LONG: (0x4444, 0x0001),
     "OLD.CRT": (0x9999, 0x0000), "BIG.CRT": (0x5555, 0x8002), "GOOD.CRT": (0x6666, 0x0000),
     NAME18: (0x7777, 0x0000), NAME19: (0x7878, 0x0000),
+    "DISC.CUE": (0x01C0, 0x2000),        # handled by the core itself (R8 = 0xFFFF)
 }
 MISSING = ["MISSING.D64", "MISSING.CRT"]
 NAMES = list(FILES) + MISSING
@@ -163,6 +171,10 @@ CASES = [
     (1, 0, KEY_SELALT, None, 0, [], dict(flag=KEPT)),     # unload CRT/ROM 0 with Space
     # the error window of a failed SD card mount waits for Return
     (0, 1, 0, "C.D64", 1, [], dict(sdfail=1)),            # then the preselected file
+    # handled-load: the core loads the file itself (a CD of the PC Engine)
+    (1, 0, KEY_SELECT, None, 0, ["DISC.CUE"]),            # CRT/ROM: no CSR, no copy, the name
+    (1, 1, KEY_SELECT, None, 1, ["DISC.CUE"]),            # the same in direct mode
+    (0, 1, KEY_SELECT, None, 0, ["DISC.CUE", RUNSTOP]),   # drive: 0xFFFF is an error code
 ]
 
 
@@ -571,6 +583,9 @@ PREP_LOAD_IMAGE INCRB
                 ADD     FAT32$FDH_SIZE_HI, R3
                 MOVE    @R3, R3                 ; R3: size high word
                 MOVE    R3, R4
+                AND     0x2000, R4
+                RBRA    _PLI_HND, !Z
+                MOVE    R3, R4
                 AND     0x8000, R4
                 RBRA    _PLI_REJ, !Z
                 MOVE    S_ACCEPT, R8
@@ -579,6 +594,12 @@ PREP_LOAD_IMAGE INCRB
                 XOR     R8, R8
                 MOVE    R3, R9
                 AND     0x0003, R9              ; R9: image type
+                RBRA    _PLI_RET, 1
+_PLI_HND        MOVE    S_HANDLED, R8           ; handled by the core
+                SYSCALL(puts, 1)
+                SYSCALL(crlf, 1)
+                MOVE    0xFFFF, R8
+                XOR     R9, R9
                 RBRA    _PLI_RET, 1
 _PLI_REJ        MOVE    S_REJECT, R8
                 SYSCALL(puts, 1)
@@ -853,6 +874,7 @@ S_BADSEP        .ASCII_W " WRONG SEPARATOR"
 S_PREP          .ASCII_W "PREP"
 S_ACCEPT        .ASCII_W " ACCEPT"
 S_REJECT        .ASCII_W " REJECT"
+S_HANDLED       .ASCII_W " HANDLED"
 S_COPY          .ASCII_W "COPY"
 S_PARSE         .ASCII_W "PARSE"
 S_STROBE        .ASCII_W "STROBE"
@@ -1015,6 +1037,8 @@ def core(name):
     """What the stub of PREP_LOAD_IMAGE returns: (error code, message flag)
     for a rejected file, (0, image type) for an accepted one."""
     lo, hi = FILES[name]
+    if hi & 0x2000:
+        return 0xFFFF, 0                 # handled by the core (no message)
     if hi & 0x8000:
         return hi & 0x00FF, 0 if hi & 0x4000 else 1
     return 0, hi & 0x0003
@@ -1090,8 +1114,14 @@ def model():
                 break
             st["handles"][check] = FILES[name]
             err, val = core(name)
+            handled = err == 0xFFFF
             out.append("PREP %s %s %s %s" % (check, h(CTX[mode]), h(CTX_DATA),
-                                             "REJECT" if err else "ACCEPT"))
+                                             "HANDLED" if handled else "REJECT" if err else "ACCEPT"))
+            if handled and mode == 1:                       # the core loaded it: no CSR, no copy
+                write_slot(st["slots"][slot_of(mode, cid)], name)
+                out.append("OPTM_SET %s 0001" % h(menu))
+                out.append("GK_MNT %s" % h(direct))
+                break
             if err:                                         # message, Space, file browser again
                 out.append("ERRCODE " + h(err))
                 if val:
@@ -1192,7 +1222,8 @@ def unfix_load_image(code):
 def unfix_handle_mounting(code):
     """HANDLE_MOUNTING that writes the menu line before it calls LOAD_IMAGE."""
     hm = code["hm"]
-    m = re.search(r"_HM_SDMOUNTED6A[ \t]+MOVE[ \t]+R9, R6[^\n]*\n(\n[ \t]+; remember the file name"
+    m = re.search(r"_HM_SDMOUNTED6A[ \t]+MOVE[ \t]+R9, R6[^\n]*\n(?:#ifdef LOAD_TIMING\n.*?#endif\n)?"
+                  r"(\n[ \t]+; remember the file name"
                   r".*?\n[ \t]+MOVE[ \t]+0, @R8\n)(?=\n[ \t]+RSUB[ \t]+SCR\$OSM_OFF, 1)", hm, re.S)
     if not m:
         return None
@@ -1222,6 +1253,14 @@ def replace(part, *pairs):
 I = "\n" + " " * 16      # a new line of code, indented like shell.asm
 
 MUTANTS = [
+    # M2M-UPSTREAM handled-load: 0xFFFF ignored, also for drives, or the copy done anyway
+    ("handled_ignored", replace("li", ("CMP     0xFFFF, R6              ; handled by the core?", "CMP     0xFFFE, R6"))),
+    # handled_for_drives (the check of the CRT/ROM mode removed) is equivalent: a disk image
+    # meets the code only after PREP_LOAD_IMAGE accepted it (R8 = 0) with the scratch handle,
+    # and the callback answers the same file the same way the second time. The check stays as
+    # the contract (0xFFFF is "handled" for a CRT/ROM only).
+    # ("handled_for_drives", replace("li", ("CMP     1, R4                   ; CRT/ROM mode?" + I + "RBRA    _LI_NOTHNDL, !Z         ; no\n", ""))),
+    ("handled_copies", replace("li", ("XOR     R7, R7" + I + "RBRA    _LI_FREAD_RET, 1\n\n_LI_NOTHNDL", "XOR     R7, R7\n\n_LI_NOTHNDL"))),
     # the reversal of the two halves of the fix and of both together
     ("unfixed_load_image", unfix_load_image),
     ("unfixed_handle_mounting", unfix_handle_mounting),

@@ -25,6 +25,13 @@
 
 #define RELEASE
 
+; LOAD_TIMING: after every load of a disk image or a CRT/ROM, the window of
+; the file browser shows how long it took, measured with the cycle counter of
+; QNICE, and waits for Return (M2M/rom/loadtime.asm, from C64MEGA65 a4d9d53c).
+; P3 is a test build: the hardware test list times the HuCard loads and the
+; CD mounts (the .cue and the System Card) with it.
+#define LOAD_TIMING
+
 ; ----------------------------------------------------------------------------
 ; Firmware: M2M system
 ; ----------------------------------------------------------------------------
@@ -88,6 +95,7 @@ SUBMENU_SUMMARY XOR     R8, R8                  ; R8 = 0 = no custom string
 ; item: *.PCE and *.BIN for a HuCard, *.SGX for a SuperGrafx HuCard (as the
 ; MiSTer core). P2B: in the context of mounting (the only virtual drive is
 ; the file of the backup RAM) only *.SAV files. Folders are always shown.
+; CD1: *.CUE on the line CD-ROM (a disc: Redump BIN/CUE).
 FILTER_FILES    INCRB
                 MOVE    R9, R0                  ; R0: save R9
 
@@ -101,6 +109,9 @@ FILTER_FILES    INCRB
 
                 MOVE    PCE_EXT_SGX, R9
                 CMP     PCE_OPTM_G_SGX, R11
+                RBRA    _FF_CHECK, Z
+                MOVE    PCE_EXT_CUE, R9         ; CD1: a disc
+                CMP     PCE_OPTM_G_CDROM, R11
                 RBRA    _FF_CHECK, Z
                 CMP     PCE_OPTM_G_HUCARD, R11
                 RBRA    _FF_SHOW, !Z
@@ -146,14 +157,21 @@ _FF_RET         MOVE    R0, R9
 ; RAM: the core copies it from and to the first 2048 bytes of the mount buffer.
 ; P3: on the menu line of the MB128 file (R10) exactly 131072 bytes instead;
 ; any other R10 (also 0: VD_NEXT_DISK) means the backup RAM line.
+; CD1: on the line CD-ROM, CD_MOUNT (pce_cd.asm) parses the .cue and loads
+; the System Card itself: R8 = 0xFFFF tells LOAD_IMAGE that the load is done
+; (shell.asm, M2M-UPSTREAM handled-load), or R8 = 1 and R9 = its message.
+; An accepted HuCard or SuperGrafx card turns the CD-ROM off (CD_OFF).
 PREP_LOAD_IMAGE INCRB
 
                 CMP     CTX_MOUNT_DISKIMG, R9   ; backup RAM file?
                 RBRA    _PLI_BRAM, Z
                 CMP     CTX_LOAD_ROM, R9
                 RBRA    _PLI_OK, !Z
-
-                MOVE    R8, R0
+                CMP     PCE_OPTM_G_CDROM, R10   ; CD1: a disc?
+                RBRA    _PLI_HUCARD, !Z
+                RSUB    CD_MOUNT, 1             ; R8: 0xFFFF or 1, R9: message
+                RBRA    _PLI_RET, 1
+_PLI_HUCARD     MOVE    R8, R0
                 ADD     FAT32$FDH_SIZE_LO, R0
                 MOVE    @R0, R0                 ; R0: size, low word
                 MOVE    R8, R1
@@ -164,12 +182,12 @@ PREP_LOAD_IMAGE INCRB
                 CMP     0, R0
                 RBRA    _PLI_EMPTY, Z
 _PLI_LIMIT      CMP     PCE_MAX_HI, R1          ; size <= 2.5 MB?
-                RBRA    _PLI_OK, N              ; high word below the limit
+                RBRA    _PLI_HOK, N             ; high word below the limit
                 RBRA    _PLI_BIG, !Z            ; high word above the limit
                 CMP     0, R0                   ; exactly 2.5 MB
-                RBRA    _PLI_OK, Z
+                RBRA    _PLI_HOK, Z
                 CMP     PCE_HDR_LO, R0          ; exactly 2.5 MB + header
-                RBRA    _PLI_OK, Z
+                RBRA    _PLI_HOK, Z
 
 _PLI_BIG        MOVE    1, R8
                 MOVE    PCE_S_TOO_BIG, R9
@@ -204,6 +222,7 @@ _PLI_MSIZE      MOVE    1, R8
                 MOVE    PCE_S_MB128_SIZE, R9
                 RBRA    _PLI_RET, 1
 
+_PLI_HOK        RSUB    CD_OFF, 1               ; CD1: a HuCard, no CD-ROM
 _PLI_OK         XOR     R8, R8                  ; OK, image type 0
                 XOR     R9, R9
 _PLI_RET        DECRB
@@ -219,11 +238,18 @@ _PLI_RET        DECRB
 ; status "idle", pce_load.vhd then ejects the HuCard: the core restarts
 ; without one and only the background color is left).
 ;
+; CD1: Space on the line CD-ROM ejects the disc (CD_EJECTL): the System Card
+; keeps running and sees an empty drive, the line shows <Load> again.
+;
 ; Input:  R8: CRT/ROM id (the first OPTM_G_LOAD_ROM line in config.vhd is 0)
 ; Output: Carry=1: Space is handled; Carry=0: Space works like Return
 ;         R8, R9: unchanged
-UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1
-                OR      0x0004, SR              ; Carry = 1
+UNLOAD_CRTROM   CMP     PCE_CR_CD, R8
+                RBRA    _UC_CD, Z
+                RSUB    CRTROM_M_UNLD, 1
+                RBRA    _UC_RET, 1
+_UC_CD          RSUB    CD_EJECTL, 1
+_UC_RET         OR      0x0004, SR              ; Carry = 1
                 RET
 
 ; ----------------------------------------------------------------------------
@@ -647,6 +673,7 @@ VFILTERS_DEV        .EQU 0x010B     ; C_DEV_VFILTERS in ../vhdl/globals.vhd
 ; OPTM_G_LOAD_ROM lines in config.vhd
 PCE_CR_HUCARD   .EQU    0
 PCE_CR_SGX      .EQU    1
+PCE_CR_CD       .EQU    2                       ; CD1: the line CD-ROM (CD_CRID)
 
 ; the largest HuCard file: 2.5 MB (high word 0x28, low word 0), or 2.5 MB +
 ; the 512 byte header of a copier
@@ -657,6 +684,7 @@ PCE_EXT_PCE     .ASCII_W ".PCE"
 PCE_EXT_BIN     .ASCII_W ".BIN"
 PCE_EXT_SGX     .ASCII_W ".SGX"
 PCE_EXT_SAV     .ASCII_W ".SAV"
+PCE_EXT_CUE     .ASCII_W ".CUE"
 
 PCE_S_TOO_BIG   .ASCII_W "\n\nThe file is too big: a\nHuCard has up to 2.5 MB.\n"
 PCE_S_EMPTY     .ASCII_W "\n\nThe file is empty.\n"
@@ -707,16 +735,17 @@ END_OF_ROM      .DW 0
 ; instead, but when doing the sanity check calculations, you use 30208
 ;
 ; 2304 words comfortably fit the current menu: 115 items, 8 submenus and a
-; 1240-character OPTM_ITEMS string give budget 1 = 22 + 1240 + 4 * 115 = 1722
+; 1263-character OPTM_ITEMS string give budget 1 = 22 + 1263 + 4 * 115 = 1745
 ; words (record header + item string + the groups/stdsel/lines/dependency
 ; arrays, one word per item each). Budget 2 = (2 * VDRIVES_NUM + submenus +
 ; CRTROM_MAN_NUM) x OSM width = 14 x 26 = 364 words for the "%s" replacement
-; strings and the parking slots of the drives. Peak use is 1722 + 364 = 2086,
-; leaving 218 words of headroom (P3: two drives, nine more lines; P2B had a
-; peak of 1887 in 2176 words; see LOG_HEAP1/LOG_HEAP2 on the serial console
-; for the live numbers).
+; strings and the parking slots of the drives. Peak use is 1745 + 364 = 2109,
+; leaving 195 words of headroom (CD1: the lines CD-ROM and CD fast seek, two
+; separators fewer; P3: two drives, nine more lines; P2B had a peak of 1887
+; in 2176 words; see LOG_HEAP1/LOG_HEAP2 on the serial console for the live
+; numbers).
 ; The OPTM_ITEMS string is read through a 4K window of config.vhd, so it must
-; stay below 4096 characters (1240 now); pce_menu_check.py checks it.
+; stay below 4096 characters (1263 now); pce_menu_check.py checks it.
 MENU_HEAP_SIZE  .EQU 2304
 
 #ifndef RELEASE

@@ -210,6 +210,8 @@ PINS = {
         "CMP 0, R6",
         "RBRA _LI_FREAD_RET, !Z",
     ]),
+    # M2M-UPSTREAM handled-load (PC Engine): R8 = 0xFFFF of a CRT/ROM means
+    # that the core loaded the file itself; R7 is cleared, no message flows.
     "load_image": ("M2M/rom/shell.asm", [
         "_LI_FOPEN_OK MOVE R5, R8",
         "MOVE SF_CONTEXT, R9",
@@ -219,7 +221,14 @@ PINS = {
         "RSUB PREP_LOAD_IMAGE, 1",
         "MOVE R8, R6",
         "MOVE R9, R7",
-        "CMP 0, R6",
+        "CMP 1, R4",
+        "RBRA _LI_NOTHNDL, !Z",
+        "CMP 0xFFFF, R6",
+        "RBRA _LI_NOTHNDL, !Z",
+        "XOR R6, R6",
+        "XOR R7, R7",
+        "RBRA _LI_FREAD_RET, 1",
+        "_LI_NOTHNDL CMP 0, R6",
         "RBRA _LI_FREAD_RET, !Z",
     ]),
     "load_image_ret": ("M2M/rom/shell.asm", [

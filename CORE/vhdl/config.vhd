@@ -46,7 +46,7 @@ constant WHS_RECORDS   : natural := 2;
 
 -- define the maximum amount of pages per WHS array element: between 1 and 256
 -- (this is necessary because Vivado does not support unconstrained arrays in a record)
-constant WHS_MAX_PAGES : natural := 3;
+constant WHS_MAX_PAGES : natural := 4;
 
  -- !!! DO NOT TOUCH !!!
 constant SEL_WHS           : std_logic_vector(15 downto 0) := x"1000";
@@ -76,8 +76,8 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- Within a selector's address range, address 0 is the beginning of the string itself, while address 0xFFF of the 4k
 -- window contains the amount of pages, so each zero-terminated string can be up to 4095 bytes = 4094 characters long.
 
--- Single source of truth for the core version: used by SCR_WELCOME, HELP_1,
--- HELP_2, HELP_3, CORENAME and CFG_FILE below. Development stages are named P<n>
+-- Single source of truth for the core version: used by SCR_WELCOME, HELP_1
+-- to HELP_4, CORENAME and CFG_FILE below. Development stages are named P<n>
 -- until the first release; the settings file carries the stage, so a new menu
 -- layout never meets the file of an older stage.
 constant CORE_VERSION : string := "P3";
@@ -97,7 +97,7 @@ constant HELP_1 : string :=
 
    " MiSTer TurboGrafx16 core:\n" &
    " PC Engine and SuperGrafx\n" &
-   " HuCards (no CD-ROM yet)\n\n" &
+   " HuCards, CD-ROM2 discs\n\n" &
 
    " Load a HuCard with the menu:\n" &
    " .pce .bin, SuperGrafx .sgx,\n" &
@@ -115,7 +115,7 @@ constant HELP_1 : string :=
    " Joystick 1: pad 1, 2: pad 2\n" &
    " (Turbo Tap). Fire: button I.\n\n" &
 
-   " Cursor right: more (1 of 3)\n" &
+   " Cursor right: more (1 of 4)\n" &
    " Space closes the help.";
 
 constant HELP_2 : string :=
@@ -141,10 +141,37 @@ constant HELP_2 : string :=
    " Space on the menu line\n" &
    " stops the saving.\n\n" &
 
-   " Cursor left/right (2 of 3)\n" &
+   " Cursor left/right (2 of 4)\n" &
    " Space closes the help.";
 
+-- CD1: the CD-ROM page
 constant HELP_3 : string :=
+
+   "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
+
+   " CD-ROM2, Super CD-ROM2: on\n" &
+   " the line CD-ROM pick the\n" &
+   " .cue of a disc (a Redump\n" &
+   " BIN/CUE folder as it is).\n" &
+   " The System Card file\n" &
+   " /pce/cd_bios.rom (Super\n" &
+   " CD-ROM2 3.0, Japan, 256 KB)\n" &
+   " loads with it and starts.\n\n" &
+
+   " Data and ADPCM voices play.\n" &
+   " No CD music (CD-DA) yet:\n" &
+   " games run without it. No\n" &
+   " Arcade Card, no US discs.\n\n" &
+
+   " Space on the line ejects\n" &
+   " the disc; a HuCard turns\n" &
+   " the CD-ROM off. CD fast\n" &
+   " seek: shorter seek times.\n\n" &
+
+   " Cursor left/right (3 of 4)\n" &
+   " Space closes the help.";
+
+constant HELP_4 : string :=
 
    "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
 
@@ -161,11 +188,11 @@ constant HELP_3 : string :=
    " longer than 1.5 s to reset\n" &
    " the MEGA65.\n\n" &
 
-   " Cursor left: back (3 of 3)\n" &
+   " Cursor left: back (4 of 4)\n" &
    " Space closes the help.";
 
 -- Concatenate all your Welcome and Help screens into one large string, so that during synthesis one large string ROM can be build.
-constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3;
+constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4;
 
 -- The WHS array needs the start address of each page. As a best practice: Just define some constants, that you can name for example
 -- just like you named the string constants and then add _START. Use the 'length attribute of VHDL to add up all previous strings
@@ -175,19 +202,20 @@ constant SCR_WELCOME_START : natural := 0;
 constant HELP_1_START      : natural := SCR_WELCOME'length;
 constant HELP_2_START      : natural := HELP_1_START + HELP_1'length;
 constant HELP_3_START      : natural := HELP_2_START + HELP_2'length;
+constant HELP_4_START      : natural := HELP_3_START + HELP_3'length;
 
 -- Fill the WHS array with page start addresses and the length of each page.
 -- Make sure that array element 0 is always your Welcome page. If you don't use a welcome page, fill everything with zeros.
 constant WHS : WHS_RECORD_ARRAY_TYPE := (
    --- Welcome Screen
    (page_count    => 1,
-    page_start    => (SCR_WELCOME_START,  0, 0),
-    page_length   => (SCR_WELCOME'length, 0, 0)),
+    page_start    => (SCR_WELCOME_START,  0, 0, 0),
+    page_length   => (SCR_WELCOME'length, 0, 0, 0)),
 
    --- Help pages
-   (page_count    => 3,
-    page_start    => (HELP_1_START,  HELP_2_START,  HELP_3_START),
-    page_length   => (HELP_1'length, HELP_2'length, HELP_3'length))
+   (page_count    => 4,
+    page_start    => (HELP_1_START,  HELP_2_START,  HELP_3_START,  HELP_4_START),
+    page_length   => (HELP_1'length, HELP_2'length, HELP_3'length, HELP_4'length))
 );
 
 --------------------------------------------------------------------------------------------------------------------
@@ -362,6 +390,7 @@ constant OPTM_ITEMS        : string :=
    "\n"                           &
    " HuCard:%s\n"                 &  -- HuCard *.pce *.bin (CRT/ROM 0); Space ejects
    " SuperGrafx:%s\n"             &  -- SuperGrafx HuCard *.sgx (CRT/ROM 1); Space ejects
+   " CD-ROM:%s\n"                 &  -- CD1: a disc *.cue (CRT/ROM 2) and the System Card; Space ejects the disc
    " Backup RAM:%s\n"             &  -- P2B: the backup RAM file *.sav (drive 0); Space stops saving
    " MB128 file:%s\n"             &  -- P3: the MB128 file *.sav (drive 1); Space stops saving
    "\n"                           &
@@ -388,6 +417,7 @@ constant OPTM_ITEMS        : string :=
    " Back to main menu\n"         &
    " Turbo Tap\n"                 &  -- P2B: pad 2 = joystick port 2 (upstream "Turbo Tap")
    " MB128\n"                     &  -- P3: the Memory Base 128 on the pad port (upstream "MB128", Disabled)
+   " CD fast seek\n"              &  -- CD1: upstream "CD Seek: Fast" (byte 13 bit 7 of a command to the drive)
    " Flip joystick ports\n"       &
    " Pause when menu open\n"      &  -- with OPTM_PAUSE
    " Volume: %s\n"                &  -- Volume submenu
@@ -416,7 +446,6 @@ constant OPTM_ITEMS        : string :=
    " Back\n"                      &
    "\n"                           &
    " Back to main menu\n"         &
-   "\n"                           &
    " HDMI: %s\n"                  &  -- HDMI submenu
    " HDMI Display Mode\n"         &
    "\n"                           &
@@ -470,7 +499,6 @@ constant OPTM_ITEMS        : string :=
    " 50%\n"                       &
    "\n"                           &
    " Back to main menu\n"         &
-   "\n"                           &
    " About & Help\n"              &
    " Close Menu\n"               ;
 
@@ -489,6 +517,8 @@ constant OPTM_G_SIX_BUTTON  : integer := 12;  -- P2B; P3: Off / Auto / On
 constant OPTM_G_TURBOTAP    : integer := 13;  -- P2B
 constant OPTM_G_MB128_FILE  : integer := 24;  -- P3: the MB128 file (drive 1)
 constant OPTM_G_MB128      : integer := 25;  -- P3: the MB128 on the pad port (off at the start, as upstream)
+constant OPTM_G_CDROM       : integer := 26;  -- CD1: the CD-ROM line (CRT/ROM 2: a .cue and the System Card)
+constant OPTM_G_CD_FAST     : integer := 27;  -- CD1: CD fast seek (off at the start, as upstream: Normal)
 constant OPTM_G_HDMI_MODES  : integer := 16;
 constant OPTM_G_HDMI_FF     : integer := 17;
 constant OPTM_G_HDMI_DVI    : integer := 18;
@@ -520,6 +550,7 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_LINE,                                                   -- 
    OPTM_G_HUCARD + OPTM_G_LOAD_ROM + OPTM_G_START,                -- HuCard:%s
    OPTM_G_SGX + OPTM_G_LOAD_ROM,                                  -- SuperGrafx:%s
+   OPTM_G_CDROM + OPTM_G_LOAD_ROM,                                -- CD-ROM:%s
    OPTM_G_BRAM + OPTM_G_MOUNT_DRV,                                -- Backup RAM:%s
    OPTM_G_MB128_FILE + OPTM_G_MOUNT_DRV,                          -- MB128 file:%s
    OPTM_G_LINE,                                                   -- 
@@ -546,6 +577,7 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
    OPTM_G_TURBOTAP + OPTM_G_SINGLESEL,                            -- Turbo Tap
    OPTM_G_MB128 + OPTM_G_SINGLESEL,                               -- MB128
+   OPTM_G_CD_FAST + OPTM_G_SINGLESEL,                             -- CD fast seek
    OPTM_G_FLIP_JOYS + OPTM_G_SINGLESEL,                           -- Flip joystick ports
    OPTM_G_PAUSE + OPTM_G_SINGLESEL + OPTM_G_STDSEL,               -- Pause when menu open
    OPTM_G_SUBMENU,                                                -- Volume: %s
@@ -574,7 +606,6 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
    OPTM_G_LINE,                                                   -- 
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
-   OPTM_G_LINE,                                                   -- 
    OPTM_G_SUBMENU,                                                -- HDMI: %s
    OPTM_G_HEADLINE,                                               -- HDMI Display Mode
    OPTM_G_LINE,                                                   -- 
@@ -628,7 +659,6 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_OSM_MODE,                                               -- 50%
    OPTM_G_LINE,                                                   -- 
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
-   OPTM_G_LINE,                                                   -- 
    OPTM_G_ABOUT_HELP + OPTM_G_HELP,                               -- About & Help
    OPTM_G_CLOSE                                                   -- Close Menu
 ); -- OPTM_GROUPS

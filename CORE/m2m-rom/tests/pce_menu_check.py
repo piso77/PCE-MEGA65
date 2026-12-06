@@ -6,13 +6,14 @@ menu line numbers that ../../vhdl/mega65.vhd uses (C_MENU_* and the subtypes).
   * OPTM_ITEMS and OPTM_GROUPS have OPTM_SIZE entries, one OPTM_G_START
   * every radio group has exactly one OPTM_G_STDSEL; every line fits OPTM_DX
   * the main menu and every submenu fit OPTM_DY (the OSM: 32 x 28 characters)
-  * two OPTM_G_LOAD_ROM lines in the order of C_CRTROMS_MAN (globals.vhd)
+  * three OPTM_G_LOAD_ROM lines: HuCard, SuperGrafx (in the order of C_CRTROMS_MAN, globals.vhd)
+    and (CD1) the CD-ROM line
   * P2B: one OPTM_G_MOUNT_DRV line (the backup RAM file) for C_VDNUM = 1 (globals.vhd), and
     it fits OPTM_DX with OPTM_S_MOUNT and OPTM_S_SAVING; P3: two lines (also the MB128 file,
     drive 1) for C_VDNUM = 2
   * each C_MENU_* constant points at the line with the expected text and group
   * the help pages fit the OSM: at most 26 lines of 30 characters, no < or >
-    (the font draws them as arrows)
+    (the font draws them as arrows); CD1: four pages HELP_1 .. HELP_4, the CD-ROM page third
 
 Usage: python3 pce_menu_check.py   (ends with "RESULT: PASS")
 done by Paolo Pisati in 2026 and licensed under GPL v3
@@ -76,7 +77,7 @@ for i, g in enumerate(groups):
         n = visible(i + 1)
         check(n <= dy, f"submenu '{items[i].strip()}': {n} lines, OPTM_DY {dy}")
 loads = [items[i].strip() for i, g in enumerate(groups) if "OPTM_G_LOAD_ROM" in g]
-check(loads == ["HuCard:%s", "SuperGrafx:%s"], f"CRT/ROM lines in order: {loads}")
+check(loads == ["HuCard:%s", "SuperGrafx:%s", "CD-ROM:%s"], f"CRT/ROM lines in order: {loads}")
 man = re.search(r"C_CRTROMS_MAN\s*:\s*crtrom_buf_array\s*:=\s*\((.*?)\);", glb, re.S)
 check(man is not None and re.findall(r"C_DEV_PCE_\w+", man.group(1)) == ["C_DEV_PCE_HUCARD", "C_DEV_PCE_SGX"],
       "C_CRTROMS_MAN: HuCard, SuperGrafx (the order of the menu lines)")
@@ -91,7 +92,7 @@ for n in ("OPTM_S_MOUNT", "OPTM_S_SAVING"):
 # C_MENU_* -> expected text
 EXP = {"OVERSCAN": "Overscan visible", "BORDER_BLACK": "Border: Black", "SPRITES": "Sprites: No limit",
        "RAW_RGB": "Colors: Raw RGB", "BOOST_NO": "No", "BOOST_2X": "2x", "BOOST_4X": "4x", "ROM_SWAP": "ROM Data Swap",
-       "SIX_OFF": "Off", "SIX_AUTO": "Auto", "SIX_ON": "On", "TURBOTAP": "Turbo Tap", "MB128": "MB128", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
+       "SIX_OFF": "Off", "SIX_AUTO": "Auto", "SIX_ON": "On", "TURBOTAP": "Turbo Tap", "MB128": "MB128", "CD_FAST": "CD fast seek", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
        "VOLUME_100": "100%", "STEREO_MIX_FULL": "Full Stereo", "STEREO_MIX_WIDE": "Wide Stereo",
        "STEREO_MIX_NARROW": "Narrow Stereo", "STEREO_MIX_MONO": "Mono", "HDMI_16_9_50": "16:9 720p 50 Hz",
        "HDMI_16_9_60": "16:9 720p 60 Hz", "HDMI_4_3_50": "4:3  576p 50 Hz", "HDMI_5_4_50": "5:4  576p 50 Hz",
@@ -126,11 +127,13 @@ check([found.get(n) for n in ("SIX_OFF", "SIX_AUTO", "SIX_ON")] == sidx and len(
 # the OPTM_ITEMS string is read through a 4K window: below 4096 characters
 olen = sum(len(t) + 2 for t in items)
 check(olen < 4096, f"OPTM_ITEMS: {olen} characters (below 4096)")
-# help pages (P2B: three; the WHS array names all of them)
+# help pages (P2B: three, CD1: four; the WHS array names all of them)
 ver = re.search(r'constant CORE_VERSION : string := "([^"]*)";', cfg).group(1)
 hnames = re.findall(r"constant (HELP_\d+) : string :=", cfg)
-check(hnames == ["HELP_1", "HELP_2", "HELP_3"] and const("WHS_MAX_PAGES", cfg) == 3
-      and re.search(r"page_count\s*=> 3,", cfg) is not None, f"help pages {hnames}, WHS_MAX_PAGES 3, page_count 3")
+check(hnames == ["HELP_1", "HELP_2", "HELP_3", "HELP_4"] and const("WHS_MAX_PAGES", cfg) == 4
+      and re.search(r"page_count\s*=> 4,", cfg) is not None
+      and re.search(r"WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4;", cfg) is not None,
+      f"help pages {hnames}, WHS_MAX_PAGES 4, page_count 4, WHS_DATA in this order")
 for k, name in enumerate(hnames):
     m = re.search(r"constant %s : string :=(.*?);\n" % name, cfg, re.S)
     txt = "".join(re.findall(r'"((?:[^"\\]|\\n)*)"', m.group(1))).replace("\\n", "\n")

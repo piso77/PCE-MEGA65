@@ -43,6 +43,14 @@
 ; window before it selects cd_link again (CD_EJECT does it itself).
 CD_DEV          .EQU    0x0105                  ; C_DEV_PCE_CDLINK in globals.vhd
 CD_CRID         .EQU    2                       ; the CRT/ROM id of the CD line
+CD_SYSDEV       .EQU    0x0106                  ; C_DEV_PCE_SYSCARD: the loader of the System Card
+
+; The line CD-ROM (CRT/ROM 2) has cd_link as its device: the menu polls the
+; CSR STATUS of cd_link (window 0xFFFF, written only by the drive) to show
+; whether a disc is in: CRTROM_CSR_ST_OK after CD_MOUNT, idle after every
+; CD_EJECT (and CD_INIT). The System Card is a HuCard for the core, but it
+; has its own loader device (device 2 of pce_load.vhd): its download sets the
+; HuCard and SuperGrafx devices idle, so their lines show nothing loaded.
 CDL_EVENTS      .EQU    0x7000                  ; events (sticky), BUSY
 CDL_ACK         .EQU    0x7001                  ; write: clears these events
 CDL_MS          .EQU    0x7002                  ; milliseconds (stop while paused)
@@ -109,6 +117,7 @@ _CDI_CLR        MOVE    0, @R0++
 _CDI_Z          MOVE    0, @R0++
                 SUB     1, R1
                 RBRA    _CDI_Z, !Z
+                RSUB    CD_CSRIDLE, 1           ; the line CD-ROM: no disc
                 MOVE    R3, @R2
                 MOVE    R5, @R4
 #ifdef PCE_CD_BANK
@@ -148,6 +157,7 @@ CD_EJECT        INCRB
 _CDE_Z          MOVE    0, @R0++
                 SUB     1, R1
                 RBRA    _CDE_Z, !Z
+                RSUB    CD_CSRIDLE, 1           ; the line CD-ROM: no disc
                 MOVE    R3, @R2
                 MOVE    R5, @R4
 #ifdef PCE_CD_BANK
@@ -186,6 +196,27 @@ CD_OFF          INCRB
 #ifdef PCE_CD_BANK
                 RSUB    TB_BANK, 1
 #endif
+                DECRB
+                RET
+
+; CD_CSRIDLE, CD_CSROK: the CSR STATUS of cd_link (window 0xFFFF), which the
+; menu shows on the line CD-ROM: idle (no disc) or OK (a disc). They leave
+; cd_link window 0xFFFF selected (the callers restore). All registers kept.
+CD_CSRIDLE      INCRB
+                XOR     R0, R0
+                RBRA    _CCS_SET, 1
+CD_CSROK        INCRB
+                MOVE    CRTROM_CSR_ST_OK, R0
+_CCS_SET        MOVE    R8, R1
+                MOVE    R9, R2
+                MOVE    R10, R3
+                MOVE    CD_DEV, R8
+                MOVE    CRTROM_CSR_STATUS, R9
+                MOVE    R0, R10
+                RSUB    CRTROM_CSR_W, 1
+                MOVE    R1, R8
+                MOVE    R2, R9
+                MOVE    R3, R10
                 DECRB
                 RET
 
@@ -244,6 +275,7 @@ CD_MOUNT        INCRB
                 MOVE    CRTROM_MAN_LDF, R0
                 ADD     CD_CRID, R0
                 MOVE    1, @R0
+                RSUB    CD_CSROK, 1             ; the line CD-ROM: a disc
                 MOVE    0xFFFF, R8
                 XOR     R9, R9
                 RBRA    _CM_RET, 1
@@ -266,8 +298,12 @@ _CM_RET         MOVE    M2M$RAMROM_DEV, R0
 ; ----------------------------------------------------------------------------
 ; CD_BIOS: the System Card /pce/cd_bios.rom (256 KB, or 256 KB and the 512
 ; bytes of a copier header) as the HuCard: as LOAD_IMAGE, without a progress
-; bar; the HuCard and SuperGrafx lines show nothing loaded afterwards.
-; Output: R8: 0 or the message
+; bar, through its own loader device CD_SYSDEV (window 0 on); the HuCard and
+; SuperGrafx lines show nothing loaded afterwards. A copy that fails ends the
+; download with the status error (the core ejects the half System Card).
+; With LOAD_TIMING it marks the copy and the size for LT_SHOW (loadtime.asm).
+; The file is opened with the file handle of the HuCard line (unused then).
+; Output: R8: 0 or the message (missing, wrong size, not readable)
 ; ----------------------------------------------------------------------------
 CD_BIOS         INCRB
                 MOVE    HNDL_RM_FILES, R0       ; R0: the file handle of the HuCard
@@ -280,6 +316,7 @@ CD_BIOS         INCRB
                 MOVE    CD_S_BIOS, R8
                 CMP     0, R10
                 RBRA    _CB_RET, !Z
+                MOVE    CD_S_BIOSSZ, R8
                 MOVE    R0, R1
                 ADD     FAT32$FDH_SIZE_HI, R1
                 CMP     4, @R1
@@ -293,8 +330,7 @@ CD_BIOS         INCRB
 _CB_SIZE        RSUB    CD_SELDEV, 1            ; the CD mode at the end of the download
                 MOVE    CDL_CTRL, R1
                 MOVE    1, @R1
-                MOVE    CRTROM_MAN_DEV, R2
-                MOVE    @R2, R2                 ; R2: the device of the HuCard
+                MOVE    CD_SYSDEV, R2           ; R2: the loader of the System Card
                 MOVE    R2, R8
                 MOVE    CRTROM_CSR_STATUS, R9
                 MOVE    CRTROM_CSR_ST_LDNG, R10
@@ -304,19 +340,35 @@ _CB_SIZE        RSUB    CD_SELDEV, 1            ; the CD mode at the end of the 
                 MOVE    0, @R1
                 MOVE    R0, R8
                 MOVE    R2, R9
-                MOVE    CRTROM_MAN_4KS, R10
-                MOVE    @R10, R10
+                XOR     R10, R10                ; from window 0
+#ifdef LOAD_TIMING
+                MOVE    LT_C0, R8               ; load timing: the copy starts
+                RSUB    LT_MARK, 1
+                MOVE    R0, R8
+#endif
                 RSUB    LI_COPY, 1
-                MOVE    R8, R3
-                MOVE    CD_S_BIOS, R8
-                CMP     0, R3
-                RBRA    _CB_RET, !Z
-                MOVE    R2, R8
-                XOR     R9, R9
+#ifdef LOAD_TIMING
+                MOVE    R8, R3                  ; load timing: the copy ended,
+                MOVE    LT_C1, R8               ; the size of the System Card
+                RSUB    LT_MARK, 1
+                MOVE    R0, R8
+                RSUB    LT_SIZE, 1
+                MOVE    R3, R8
+#endif
+                CMP     0, R8
+                RBRA    _CB_COPIED, Z
+                MOVE    R2, R8                  ; the copy failed: end the
+                MOVE    CRTROM_CSR_STATUS, R9   ; download (the core ejects)
+                MOVE    CRTROM_CSR_ST_ERR, R10
+                RSUB    CRTROM_CSR_W, 1
+                MOVE    CD_S_BIOSRD, R8
+                RBRA    _CB_RET, 1
+_CB_COPIED      MOVE    R2, R8
+                MOVE    CD_CRID, R9
                 MOVE    R0, R10
                 RSUB    HANDLE_CRTROM_M, 1
                 MOVE    R8, R3
-                MOVE    CD_S_BIOS, R8
+                MOVE    CD_S_BIOSRD, R8
                 CMP     0, R3
                 RBRA    _CB_RET, !Z
                 MOVE    CRTROM_MAN_LDF, R1      ; no HuCard in the menu
@@ -2482,3 +2534,5 @@ CD_S_FRAG       .ASCII_W "\n\nThe files of the disc\nare too fragmented:\ncopy t
 CD_S_CHAIN      .ASCII_W "\n\nA file of the disc is\ndamaged (FAT32).\n"
 CD_S_NOTRK      .ASCII_W "\n\nThe .cue has no track.\n"
 CD_S_BIOS       .ASCII_W "\n\nThe System Card is\nmissing: /pce/cd_bios.rom\n(256 KB) is needed.\n"
+CD_S_BIOSSZ     .ASCII_W "\n\nThe System Card\n/pce/cd_bios.rom must have\n262144 bytes (256 KB), or\n262656 with a header.\n"
+CD_S_BIOSRD     .ASCII_W "\n\nThe System Card\n/pce/cd_bios.rom could not\nbe read.\n"

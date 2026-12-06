@@ -262,48 +262,49 @@ architecture synthesis of mega65_core is
    -- OPTM_ITEMS in config.vhd (CORE/m2m-rom/tests/pce_menu_check.py checks them against config.vhd).
    -- P2B: line 4 " Backup RAM:%s" (a drive mount line: no bit used here), " 6-button pad" and
    -- " Turbo Tap" are new. P3: " 6-button pad: %s" is a submenu (lines 19-26: Off / Auto / On)
-   constant C_MENU_OVERSCAN                  : natural := 7;
-   constant C_MENU_BORDER_BLACK              : natural := 8;
-   constant C_MENU_SPRITES                   : natural := 9;
-   constant C_MENU_RAW_RGB                   : natural := 10;
-   constant C_MENU_BOOST_NO                  : natural := 14;
-   constant C_MENU_BOOST_2X                  : natural := 15;
-   constant C_MENU_BOOST_4X                  : natural := 16;
-   constant C_MENU_ROM_SWAP                  : natural := 19;
-   constant C_MENU_SIX_OFF                   : natural := 23;   -- P3: the submenu "6-button pad" (line 20)
-   constant C_MENU_SIX_AUTO                  : natural := 24;
-   constant C_MENU_SIX_ON                    : natural := 25;
-   constant C_MENU_TURBOTAP                  : natural := 28;
-   constant C_MENU_MB128                     : natural := 29;   -- P3
-   constant C_MENU_FLIP_JOYS                 : natural := 30;
-   constant C_MENU_PAUSE                     : natural := 31;
-   constant C_MENU_VOLUME_100                : natural := 35;
-   constant C_MENU_STEREO_MIX_FULL           : natural := 50;
-   constant C_MENU_STEREO_MIX_WIDE           : natural := 51;
-   constant C_MENU_STEREO_MIX_NARROW         : natural := 52;
-   constant C_MENU_STEREO_MIX_MONO           : natural := 53;
-   constant C_MENU_HDMI_16_9_50              : natural := 62;
-   constant C_MENU_HDMI_16_9_60              : natural := 63;
-   constant C_MENU_HDMI_4_3_50               : natural := 64;
-   constant C_MENU_HDMI_5_4_50               : natural := 65;
-   constant C_MENU_HDMI_640_60               : natural := 66;
-   constant C_MENU_HDMI_720_5994             : natural := 67;
-   constant C_MENU_HDMI_800_60               : natural := 68;
-   constant C_MENU_HDMI_FF                   : natural := 70;
-   constant C_MENU_HDMI_DVI                  : natural := 71;
-   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 75;
-   constant C_MENU_HDMI_FLT_SHARP            : natural := 76;
-   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 77;
-   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 78;
-   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 79;
-   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 80;
-   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 81;
-   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 82;
-   constant C_MENU_VGA_STD                   : natural := 90;
-   constant C_MENU_VGA_15KHZHSVS             : natural := 94;
-   constant C_MENU_VGA_15KHZCS               : natural := 95;
-   subtype  C_MENU_VOLUME is natural range 45 downto 35;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
-   subtype  c_menu_osm_scaling is natural range 109 downto 101;  -- menu lines " 50%" downto " 100%"
+   constant C_MENU_OVERSCAN                  : natural := 8;
+   constant C_MENU_BORDER_BLACK              : natural := 9;
+   constant C_MENU_SPRITES                   : natural := 10;
+   constant C_MENU_RAW_RGB                   : natural := 11;
+   constant C_MENU_BOOST_NO                  : natural := 15;
+   constant C_MENU_BOOST_2X                  : natural := 16;
+   constant C_MENU_BOOST_4X                  : natural := 17;
+   constant C_MENU_ROM_SWAP                  : natural := 20;
+   constant C_MENU_SIX_OFF                   : natural := 24;   -- P3: the submenu "6-button pad" (line 21)
+   constant C_MENU_SIX_AUTO                  : natural := 25;
+   constant C_MENU_SIX_ON                    : natural := 26;
+   constant C_MENU_TURBOTAP                  : natural := 29;
+   constant C_MENU_MB128                     : natural := 30;   -- P3
+   constant C_MENU_CD_FAST                   : natural := 31;   -- CD1: CD fast seek (byte 13 bit 7 of a command)
+   constant C_MENU_FLIP_JOYS                 : natural := 32;
+   constant C_MENU_PAUSE                     : natural := 33;
+   constant C_MENU_VOLUME_100                : natural := 37;
+   constant C_MENU_STEREO_MIX_FULL           : natural := 52;
+   constant C_MENU_STEREO_MIX_WIDE           : natural := 53;
+   constant C_MENU_STEREO_MIX_NARROW         : natural := 54;
+   constant C_MENU_STEREO_MIX_MONO           : natural := 55;
+   constant C_MENU_HDMI_16_9_50              : natural := 63;
+   constant C_MENU_HDMI_16_9_60              : natural := 64;
+   constant C_MENU_HDMI_4_3_50               : natural := 65;
+   constant C_MENU_HDMI_5_4_50               : natural := 66;
+   constant C_MENU_HDMI_640_60               : natural := 67;
+   constant C_MENU_HDMI_720_5994             : natural := 68;
+   constant C_MENU_HDMI_800_60               : natural := 69;
+   constant C_MENU_HDMI_FF                   : natural := 71;
+   constant C_MENU_HDMI_DVI                  : natural := 72;
+   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 76;
+   constant C_MENU_HDMI_FLT_SHARP            : natural := 77;
+   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 78;
+   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 79;
+   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 80;
+   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 81;
+   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 82;
+   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 83;
+   constant C_MENU_VGA_STD                   : natural := 91;
+   constant C_MENU_VGA_15KHZHSVS             : natural := 95;
+   constant C_MENU_VGA_15KHZCS               : natural := 96;
+   subtype  C_MENU_VOLUME is natural range 47 downto 37;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
+   subtype  c_menu_osm_scaling is natural range 110 downto 102;  -- menu lines " 50%" downto " 100%"
 
    -- Volume, Stereo Mix (applied in main.vhd), Master Audio Boost: held like the menu
    signal   main_volume      : natural range 0 to 20 := 20;           -- 0 = 0% (mute) .. 20 = 100%, 5% each
@@ -501,7 +502,7 @@ begin
          qnice_cdl_data_o       => qnice_cdl_data,
          qnice_cdl_ce_i         => qnice_dev_ce_i and qnice_cdl_sel,
          qnice_cdl_we_i         => qnice_dev_we_i and qnice_cdl_sel,
-         cd_fast_seek_i         => '0',            -- S3: the menu line "CD Seek"
+         cd_fast_seek_i         => main_osm_control_i(C_MENU_CD_FAST),   -- CD1: the menu line "CD fast seek"
          drive_led_o            => main_drive_led_o,
          drive_led_col_o        => main_drive_led_col_o,
          -- P2: the SDRAM pins (the chip clock is i_sdram_clk above)

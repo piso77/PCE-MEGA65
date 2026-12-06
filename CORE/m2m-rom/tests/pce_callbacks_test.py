@@ -17,6 +17,12 @@ real FAT32 image in pce_bram_auto_test.py), PREP_LOAD_IMAGE takes only files
 of exactly 2048 bytes in the context of mounting, FILTER_FILES shows only
 *.SAV files there.
 
+CD1 S3: the line CD-ROM (CRT/ROM 2): FILTER_FILES shows only *.CUE there,
+PREP_LOAD_IMAGE hands the file to CD_MOUNT and returns its result (0xFFFF:
+handled, or 1 and its message), an accepted HuCard or SuperGrafx card calls
+CD_OFF, and UNLOAD_CRTROM calls CD_EJECTL for the CD line. CD_MOUNT, CD_OFF
+and CD_EJECTL are log stubs here (the drive has its own tests, pce_cd_test.py).
+
 Usage:  python3 pce_callbacks_test.py     (ends with "RESULT: PASS")
 Needs:  the QNICE assembler, emulator and monitor.out (M2M/rom/tests/README.md)
         and ../osm_const.asm (../make_rom.sh)
@@ -39,8 +45,8 @@ MONITOR = os.path.join(QNICE, "monitor", "monitor.out")
 
 ERRORS = []
 QUIET = False
-GROUPS = {"HUCARD": [".PCE", ".BIN"], "SGX": [".SGX"]}   # menu group -> extensions
-EXTS = [".PCE", ".BIN", ".SGX"]
+GROUPS = {"HUCARD": [".PCE", ".BIN"], "SGX": [".SGX"], "CDROM": [".CUE"]}   # menu group -> extensions
+EXTS = [".PCE", ".BIN", ".SGX", ".CUE"]
 # HuCard sizes (P2): up to 2.5 MB (Street Fighter II), or exactly 2.5 MB + the 512 byte header of
 # a copier; every smaller size (with or without a header) too
 SIZES = [(0x280000, True), (0x280200, True), (0x27FFFF, True), (1, True), (0x10000, True), (0x40200, True),
@@ -76,12 +82,37 @@ def extract(mutant=None):
     s = s.replace('#include "shortcuts_pce.asm"', f'#include "{ROMDIR}/shortcuts_pce.asm"')
     s = s.replace('#include "osm_const.asm"', f'#include "{ROMDIR}/osm_const.asm"')
     # CD1: the CD-ROM drive has its own tests (pce_cd_test.py): its entry points as stubs
-    s = s.replace('#include "pce_cd.asm"', 'CD_INIT         RET\nCD_SERVICE      RET')
+    s = s.replace('#include "pce_cd.asm"', 'CD_INIT         RET\nCD_SERVICE      RET\n' + CD_STUBS)
     if mutant:
         if s.count(mutant[1]) != 1:
             sys.exit(f"mutant {mutant[0]}: pattern found {s.count(mutant[1])} times")
         s = s.replace(mutant[1], mutant[2])
     return s
+
+
+# S3: CD_MOUNT logs M (the file handle) and returns TB_MRES (R8, R9); CD_OFF logs O, CD_EJECTL E
+CD_STUBS = """CD_MOUNT        MOVE    R8, R9
+                MOVE    0x004D, R8
+                RSUB    TB_LOG, 1
+                MOVE    TB_MRES, R9
+                MOVE    @R9++, R8
+                MOVE    @R9, R9
+                RET
+""" + "\n".join(["""CD_OFF          MOVE    R8, @--SP
+                MOVE    R9, @--SP
+                MOVE    R8, R9
+                MOVE    0x004F, R8
+                RSUB    TB_LOG, 1
+                MOVE    @SP++, R9
+                MOVE    @SP++, R8
+                RET""", """CD_EJECTL       MOVE    R8, @--SP
+                MOVE    R9, @--SP
+                MOVE    R8, R9
+                MOVE    0x0045, R8
+                RSUB    TB_LOG, 1
+                MOVE    @SP++, R9
+                MOVE    @SP++, R8
+                RET"""])
 
 
 def chk_ext():
@@ -116,7 +147,7 @@ def log_stub2(label, tag, tag2):
                 RET'''
 
 
-def testbed(code, data, mutant=None):
+def testbed(code, data, mutant=None, mres=(0xFFFF, 0)):
     return f'''#include "{QNICE}/dist_kit/sysdef.asm"
 #include "{QNICE}/dist_kit/monitor.def"
 #include "{REPO}/M2M/rom/sysdef.asm"
@@ -170,6 +201,11 @@ def testbed(code, data, mutant=None):
                 SYSCALL(puts, 1)
                 MOVE    PCE_BRAM_AUTO, R8       ; the routine of the menu session
                 SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    TB_FDHA, R8             ; S3: the file handle of size_case
+                MOVE    @R8, R8
+                SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
                 MOVE    TB_LOGBUF, R0
 _TB_DUMP        CMP     @R0, 0
@@ -222,14 +258,16 @@ TB_S_I          .ASCII_W "I "
 TB_S_L          .ASCII_W "L "
 TB_S_SP         .ASCII_W " "
 TB_S_END        .ASCII_W "END\\n"
+TB_MRES         .DW     0x{mres[0]:04X}, 0x{mres[1]:04X}
+TB_FDHA         .DW     {"TB_FDH" if "TB_FDH " in data else "0"}
 TB_LOGPTR       .DW     TB_LOGBUF
 TB_LOGBUF       .DW     0
 '''
 
 
-def run_case(code, data="", mutant=None):
+def run_case(code, data="", mutant=None, mres=(0xFFFF, 0)):
     with tempfile.TemporaryDirectory() as d:
-        open(os.path.join(d, "tb.asm"), "w").write(testbed(code, data, mutant))
+        open(os.path.join(d, "tb.asm"), "w").write(testbed(code, data, mutant, mres))
         r = subprocess.run([ASM, "tb.asm"], cwd=d, capture_output=True, text=True)
         out = os.path.join(d, "tb.out")
         if r.returncode or not os.path.exists(out):
@@ -246,10 +284,11 @@ def run_case(code, data="", mutant=None):
         if "END" not in lines:
             return None
         r8, r9, c = (int(x, 16) for x in next(l for l in lines if l.startswith("R ")).split()[1:])
-        big, empty, bram, mb128, auto = (int(x, 16) for x in next(l for l in lines if l.startswith("A ")).split()[1:])
+        big, empty, bram, mb128, auto, fdh = (int(x, 16) for x in next(l for l in lines if l.startswith("A ")).split()[1:])
         log = [(chr(int(l.split()[1], 16)), int(l.split()[2], 16)) for l in lines if l.startswith("L ")]
         ins = int(next(l for l in lines if l.startswith("I ")).split()[1], 16)
-        return r8, r9, c != 0, log, {"big": big, "empty": empty, "bram": bram, "mb128": mb128, "auto": auto, "ins": ins}
+        return r8, r9, c != 0, log, {"big": big, "empty": empty, "bram": bram, "mb128": mb128, "auto": auto, "fdh": fdh,
+                                     "ins": ins}
 
 
 def size_case(group, size, ctx="CTX_LOAD_ROM"):
@@ -279,11 +318,11 @@ MUTANTS = [
     ("limit_hi_p1", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0008"),
     ("limit_hi_one_less", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0027"),
     ("header_size_wrong", "PCE_HDR_LO      .EQU    0x0200", "PCE_HDR_LO      .EQU    0x0201"),
-    ("no_header_case", "                CMP     PCE_HDR_LO, R0          ; exactly 2.5 MB + header\n                RBRA    _PLI_OK, Z\n", ""),
-    ("no_exact_limit", "                CMP     0, R0                   ; exactly 2.5 MB\n                RBRA    _PLI_OK, Z\n", ""),
-    ("any_low_word", "                CMP     0, R0                   ; exactly 2.5 MB\n", "                RBRA    _PLI_OK, 1\n"),
-    ("hi_signed", "                RBRA    _PLI_OK, N              ; high word below the limit\n",
-     "                RBRA    _PLI_OK, V              ; high word below the limit\n"),
+    ("no_header_case", "                CMP     PCE_HDR_LO, R0          ; exactly 2.5 MB + header\n                RBRA    _PLI_HOK, Z\n", ""),
+    ("no_exact_limit", "                CMP     0, R0                   ; exactly 2.5 MB\n                RBRA    _PLI_HOK, Z\n", ""),
+    ("any_low_word", "                CMP     0, R0                   ; exactly 2.5 MB\n", "                RBRA    _PLI_HOK, 1\n"),
+    ("hi_signed", "                RBRA    _PLI_HOK, N             ; high word below the limit\n",
+     "                RBRA    _PLI_HOK, V             ; high word below the limit\n"),
     ("empty_accepted", "                RBRA    _PLI_EMPTY, Z\n", "                NOP\n"),
     ("other_context_checked", "                CMP     CTX_LOAD_ROM, R9\n                RBRA    _PLI_OK, !Z\n", ""),
     ("filter_bin_missing", "                MOVE    PCE_EXT_BIN, R9\n", "                MOVE    PCE_EXT_PCE, R9\n"),
@@ -291,9 +330,9 @@ MUTANTS = [
     ("filter_sgx_wrong_ext", "                MOVE    PCE_EXT_SGX, R9\n", "                MOVE    PCE_EXT_PCE, R9\n"),
     ("filter_hucard_not_checked", "                CMP     PCE_OPTM_G_HUCARD, R11\n                RBRA    _FF_SHOW, !Z\n", ""),
     ("filter_folders", "                CMP     1, R9                   ; do not filter directories\n                RBRA    _FF_SHOW, Z\n", ""),
-    ("eject_without_carry", "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n                OR      0x0004, SR              ; Carry = 1\n",
-     "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n                AND     0xFFFB, SR\n"),
-    ("eject_missing", "UNLOAD_CRTROM   RSUB    CRTROM_M_UNLD, 1\n", "UNLOAD_CRTROM   NOP\n"),
+    ("eject_without_carry", "                RSUB    CRTROM_M_UNLD, 1\n                RBRA    _UC_RET, 1\n",
+     "                RSUB    CRTROM_M_UNLD, 1\n                AND     0xFFFB, SR\n                RET\n"),
+    ("eject_missing", "                RSUB    CRTROM_M_UNLD, 1\n                RBRA    _UC_RET, 1\n", "                RBRA    _UC_RET, 1\n"),
     # P2B
     ("no_bram_auto", "                XOR     R9, R9                  ; R9: its argument: drive 0\n                RSUB    SC$SESSION, 1\n", ""),
     ("bram_auto_other_routine", "                MOVE    PCE_BRAM_AUTO, R8       ; R8: routine of the session",
@@ -315,6 +354,23 @@ MUTANTS = [
     ("bram_wrong_message", "                MOVE    PCE_S_BRAM_SIZE, R9\n", "                MOVE    PCE_S_EMPTY, R9\n"),
     ("filter_sav_missing", "                MOVE    PCE_EXT_SAV, R9         ; backup RAM file: .SAV\n                CMP     CTX_MOUNT_DISKIMG, R10\n                RBRA    _FF_CHECK, Z\n", ""),
     ("filter_sav_wrong_ext", "                MOVE    PCE_EXT_SAV, R9         ; backup RAM file: .SAV\n", "                MOVE    PCE_EXT_PCE, R9\n"),
+    # CD1 S3: the line CD-ROM
+    ("filter_cue_missing", "                MOVE    PCE_EXT_CUE, R9         ; CD1: a disc\n                CMP     PCE_OPTM_G_CDROM, R11\n                RBRA    _FF_CHECK, Z\n", ""),
+    ("filter_cue_wrong_ext", "                MOVE    PCE_EXT_CUE, R9         ; CD1: a disc\n", "                MOVE    PCE_EXT_BIN, R9\n"),
+    ("cd_line_not_checked", "                CMP     PCE_OPTM_G_CDROM, R10   ; CD1: a disc?\n                RBRA    _PLI_HUCARD, !Z\n", ""),
+    ("cd_line_is_hucard", "                CMP     PCE_OPTM_G_CDROM, R10   ; CD1: a disc?\n", "                CMP     PCE_OPTM_G_HUCARD, R10\n"),
+    ("cd_mount_missing", "                RSUB    CD_MOUNT, 1             ; R8: 0xFFFF or 1, R9: message\n", "                XOR     R8, R8\n"),
+    ("cd_mount_result_lost", "                RSUB    CD_MOUNT, 1             ; R8: 0xFFFF or 1, R9: message\n                RBRA    _PLI_RET, 1\n",
+     "                RSUB    CD_MOUNT, 1             ; R8: 0xFFFF or 1, R9: message\n                RBRA    _PLI_OK, 1\n"),
+    ("cd_off_missing", "_PLI_HOK        RSUB    CD_OFF, 1               ; CD1: a HuCard, no CD-ROM\n", "_PLI_HOK        NOP\n"),
+    ("cd_off_for_any_ok", "_PLI_HOK        RSUB    CD_OFF, 1               ; CD1: a HuCard, no CD-ROM\n_PLI_OK         XOR     R8, R8",
+     "_PLI_HOK        NOP\n_PLI_OK         RSUB    CD_OFF, 1\n                XOR     R8, R8"),
+    ("cd_off_before_check", "_PLI_HUCARD     MOVE    R8, R0\n", "_PLI_HUCARD     RSUB    CD_OFF, 1\n                MOVE    R8, R0\n"),
+    ("unload_cd_is_hucard", "UNLOAD_CRTROM   CMP     PCE_CR_CD, R8\n", "UNLOAD_CRTROM   CMP     PCE_CR_SGX, R8\n"),
+    ("unload_cd_not_checked", "UNLOAD_CRTROM   CMP     PCE_CR_CD, R8\n                RBRA    _UC_CD, Z\n", "UNLOAD_CRTROM   NOP\n"),
+    ("unload_cd_also_unld", "_UC_CD          RSUB    CD_EJECTL, 1\n", "_UC_CD          RSUB    CRTROM_M_UNLD, 1\n                RSUB    CD_EJECTL, 1\n"),
+    ("unload_cd_no_carry", "_UC_CD          RSUB    CD_EJECTL, 1\n_UC_RET         OR      0x0004, SR              ; Carry = 1\n",
+     "_UC_CD          RSUB    CD_EJECTL, 1\n                AND     0xFFFB, SR\n                RET\n_UC_RET         OR      0x0004, SR              ; Carry = 1\n"),
 ]
 
 
@@ -325,7 +381,7 @@ def run_all(mutant=None):
           and r[3][1][1] == r[4]["auto"] and r[3][2][1] == 0 and r[3][3][1] == r[4]["auto"] and r[3][4][1] == 1,
           "PREP_START: LOAD_HDMI_FILTER, then SC$SESSION with PCE_BRAM_AUTO for drive 0 and for drive 1 (P3), R8 = R9 = 0")
     # PREP_LOAD_IMAGE: sizes around the limits, for both HuCard lines
-    for g in GROUPS:
+    for g in ("HUCARD", "SGX"):
         for size, ok in SIZES:
             r = run_case(*size_case(g, size), mutant)
             if r is None:
@@ -333,9 +389,21 @@ def run_all(mutant=None):
                 continue
             r8, r9, c, log, addr = r
             good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["empty" if size == 0 else "big"])
-            check(good, f"PREP_LOAD_IMAGE {g:6s} {size:#8x} bytes: {'accepted' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X})")
+            good = good and [t for t, _ in log] == (["O"] if ok else [])   # S3: CD_OFF for an accepted card
+            check(good, f"PREP_LOAD_IMAGE {g:6s} {size:#8x} bytes: {'accepted, CD_OFF' if ok else 'rejected'} (R8 {r8}, R9 {r9:04X}, log {log})")
     r = run_case(*size_case("HUCARD", 0x400000, CTX_OTHER), mutant)   # 4 MB: above the limit
-    check(r is not None and r[0] == 0, "PREP_LOAD_IMAGE: other contexts are not checked")
+    check(r is not None and r[0] == 0 and not r[3], "PREP_LOAD_IMAGE: other contexts are not checked (no CD_OFF)")
+    # S3: the line CD-ROM: CD_MOUNT gets the file handle, its R8 and R9 are returned as they are
+    # (0xFFFF: handled; 1 and the message), whatever the size of the .cue; no CD_OFF
+    for mres, size in (((0xFFFF, 0), 0x1C0), ((1, 0x4321), 0x1C0), ((0xFFFF, 0), 0x400000), ((1, 0x1234), 0)):
+        r = run_case(*size_case("CDROM", size), mutant, mres=mres)
+        good = (r is not None and (r[0], r[1]) == mres and len(r[3]) == 1 and r[3][0][0] == "M"
+                and r[3][0][1] == r[4]["fdh"])
+        check(good, f"PREP_LOAD_IMAGE CD-ROM {size:#x} bytes: CD_MOUNT(the file handle) returns {mres[0]:04X} {mres[1]:04X}"
+              + (f" (got {r[:2]}, log {r[3]})" if r else ""))
+    for ctx, what in (("CTX_MOUNT_DISKIMG", "the context of mounting"), (CTX_OTHER, "another context")):
+        r = run_case(*size_case("CDROM", 0x800, ctx), mutant, mres=(1, 0x4321))
+        check(r is not None and not r[3], f"PREP_LOAD_IMAGE CD-ROM group in {what}: no CD_MOUNT, no CD_OFF")
     # P2B: PREP_LOAD_IMAGE, backup RAM files: exactly 2048 bytes
     for size, ok in BRAM_SIZES:
         r = run_case(*size_case("BRAM", size, "CTX_MOUNT_DISKIMG"), mutant)
@@ -380,11 +448,12 @@ def run_all(mutant=None):
     # a line that is no HuCard line (not in the menu today): its files are not filtered
     r = run_case(*filter_case("PAUSE", "GAME.TXT"), mutant)
     check(r is not None and r[0] == 0 and r[1] == 0, "FILTER_FILES other line GAME.TXT: shown")
-    # UNLOAD_CRTROM: Space ejects both HuCards
-    for crt_id in range(2):
+    # UNLOAD_CRTROM: Space ejects both HuCards; S3: on the line CD-ROM the disc (CD_EJECTL)
+    for crt_id in range(3):
         r = run_case(f"                MOVE    {crt_id}, R8\n                MOVE    0x1234, R9\n                RSUB    UNLOAD_CRTROM, 1", "", mutant)
-        check(r is not None and r[2] and r[3] == [("U", crt_id)] and r[0] == crt_id and r[1] == 0x1234,
-              f"UNLOAD_CRTROM id {crt_id}: ejects (Carry = 1, R8 and R9 kept)")
+        exp = [("E", crt_id)] if crt_id == 2 else [("U", crt_id)]
+        check(r is not None and r[2] and r[3] == exp and r[0] == crt_id and r[1] == 0x1234,
+              f"UNLOAD_CRTROM id {crt_id}: {'CD_EJECTL' if crt_id == 2 else 'CRTROM_M_UNLD'} (Carry = 1, R8 and R9 kept)")
 
 
 def instruction_counts():
@@ -413,6 +482,10 @@ def instruction_counts():
         ("FILTER_FILES SGX LONGER_NAME_OF_A_GAME.SGX: shown", filter_case("SGX", "LONGER_NAME_OF_A_GAME.SGX")),
         ("FILTER_FILES SGX folder: shown", filter_case("SGX", "SUBFOLDER", 1)),
         ("UNLOAD_CRTROM (CRTROM_M_UNLD stubbed)", ("                MOVE    0, R8\n                RSUB    UNLOAD_CRTROM, 1", "")),
+        ("UNLOAD_CRTROM CD-ROM (CD_EJECTL stubbed, S3)", ("                MOVE    2, R8\n                RSUB    UNLOAD_CRTROM, 1", "")),
+        ("PREP_LOAD_IMAGE CD-ROM (CD_MOUNT stubbed, S3)", size_case("CDROM", 0x1C0)),
+        ("FILTER_FILES CD-ROM GAME.CUE: shown (S3)", filter_case("CDROM", "GAME.CUE")),
+        ("FILTER_FILES CD-ROM GAME (TRACK 01).BIN: hidden (S3)", filter_case("CDROM", "GAME (TRACK 01).BIN")),
     ]
     print(f"QNICE instructions per callback (testbed overhead of {base} removed):")
     for name, (code, data) in cases:

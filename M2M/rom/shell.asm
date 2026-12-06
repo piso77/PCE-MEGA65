@@ -478,6 +478,10 @@ _HM_SDMOUNTED3  MOVE    R8, R0                  ; R8: selected file name
                 MOVE    R8, R2                  ; R2: file name
 
                 ; load the disk image to the mount buffer
+#ifdef LOAD_TIMING
+                MOVE    LT_T0, R8               ; load timing: the start
+                RSUB    LT_MARK, 1              ; (loadtime.asm)
+#endif
                 MOVE    SP, R6                  ; remember stack pointer
                 MOVE    R7, R8                  ; R8: drive ID to be mounted
                 MOVE    R2, R9                  ; R9: file name of disk image
@@ -558,6 +562,9 @@ _HM_SDMOUNTED5A RSUB    HANDLE_IO, 1            ; wait for Space to be pressed
                 RBRA    _HM_SDMOUNTED2, 1
 
 _HM_SDMOUNTED6A MOVE    R9, R6                  ; R6: disk image type
+#ifdef LOAD_TIMING
+                RSUB    LT_SHOW, 1              ; load timing: the result
+#endif
 
                 ; remember the file name (R2) for displaying it in the OSM
                 ;
@@ -854,7 +861,21 @@ _LI_FOPEN_OK    MOVE    R5, R8
                 RSUB    PREP_LOAD_IMAGE, 1
                 MOVE    R8, R6                  ; R6: error code=0 (means OK)
                 MOVE    R9, R7                  ; R7: img type or error msg
-                CMP     0, R6                   ; everything OK?
+
+                ; M2M-UPSTREAM handled-load: for a CRT/ROM, R8 = 0xFFFF from
+                ; PREP_LOAD_IMAGE means that the core has loaded the file
+                ; itself (PC Engine: the line CD-ROM mounts a .cue and loads
+                ; the System Card): LOAD_IMAGE returns OK (image type 0) and
+                ; copies nothing; the CSR of the device is not touched.
+                CMP     1, R4                   ; CRT/ROM mode?
+                RBRA    _LI_NOTHNDL, !Z         ; no
+                CMP     0xFFFF, R6              ; handled by the core?
+                RBRA    _LI_NOTHNDL, !Z         ; no
+                XOR     R6, R6                  ; yes: OK, image type 0
+                XOR     R7, R7
+                RBRA    _LI_FREAD_RET, 1
+
+_LI_NOTHNDL     CMP     0, R6                   ; everything OK?
                 RBRA    _LI_FREAD_RET, !Z       ; no
                 MOVE    LOAD_IMAGE_TYPE, R8
                 MOVE    R9, @R8                 ; keep type across progress regs
@@ -962,7 +983,21 @@ _LI_PROGRESS    MOVE    SCRATCH_HEX, R8
 _LI_FREAD_S     MOVE    R5, R8                  ; R8: file handle
                 MOVE    R0, R9                  ; R9: device of the buffer
                 MOVE    R1, R10                 ; R10: its first 4K window
+#ifdef LOAD_TIMING
+                MOVE    R8, @--SP               ; load timing: the copy..
+                MOVE    LT_C0, R8               ; ..starts
+                RSUB    LT_MARK, 1
+                MOVE    @SP++, R8
+#endif
                 RSUB    LI_COPY, 1              ; copy the file (loadcopy.asm)
+#ifdef LOAD_TIMING
+                MOVE    R8, @--SP               ; load timing: the copy..
+                MOVE    LT_C1, R8               ; ..ended
+                RSUB    LT_MARK, 1
+                MOVE    R5, R8                  ; ..and the size of the file
+                RSUB    LT_SIZE, 1
+                MOVE    @SP++, R8
+#endif
                 CMP     0, R8
                 RBRA    _LI_FREAD_EOF, Z
                 MOVE    R8, R9
@@ -1734,6 +1769,9 @@ _LIP_RET        DECRB
 #include "dirbrowse.asm"
 #include "keyboard.asm"
 #include "loadcopy.asm"
+#ifdef LOAD_TIMING
+#include "loadtime.asm"
+#endif
 #include "menu.asm"
 #include "screen.asm"
 #include "tools.asm"

@@ -414,6 +414,7 @@ TB_S_I          .ASCII_W "I "
 TB_S_L          .ASCII_W "L "
 TB_S_SP         .ASCII_W " "
 TB_S_END        .ASCII_W "END\\n"
+TB_MRES         .DW     0xFFFF, 0x0000          ; CD1: the stub of CD_MOUNT (pce_callbacks_test.py)
 TB_LOGPTR       .DW     TB_LOGBUF
 TB_LOGBUF       .DW     0
 '''

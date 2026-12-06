@@ -419,10 +419,22 @@ TB_FULL         MOVE    HANDLE_DEV, R8
                 MOVE    TB_S_MF, R9
                 RSUB    TB_LINE1, 1
                 MOVE    R1, R8
+                MOVE    1, R2
                 CMP     CD_S_BIOS, R8
+                RBRA    TB_F0, Z
+                MOVE    2, R2
+                CMP     CD_S_BIOSSZ, R8
+                RBRA    TB_F0, Z
+                MOVE    3, R2
+                CMP     CD_S_BIOSRD, R8
                 RBRA    TB_F1, !Z
-                MOVE    TB_S_BIOSE, R8
+TB_F0           MOVE    TB_S_BIOSE, R8
                 SYSCALL(puts, 1)
+                MOVE    TB_S_BM, R8
+                SYSCALL(puts, 1)
+                MOVE    R2, R8
+                RSUB    TB_HEX, 1
+                SYSCALL(crlf, 1)
 TB_F1           MOVE    TB_S_STATE, R8
                 SYSCALL(puts, 1)
                 MOVE    CDV_ACTIVE, R0
@@ -527,12 +539,13 @@ TB_C1           INCRB
                 MOVE    IO$CYC_MID, R0
                 MOVE    IO$CYC_LO, R1
                 MOVE    TB_CYC, R2
-                MOVE    @R0, @R2++
-                MOVE    @R1, @R2
-                MOVE    TB_HOOK, R3             ; minus the instructions of TB_BANK
-                SUB     @R3++, @R2
-                SUB     1, R2
-                SUBC    @R3, @R2
+                MOVE    @R0, R4                 ; R4: the high word
+                MOVE    @R1, R5                 ; R5: the low word
+                MOVE    TB_HOOK, R3             ; minus the instructions of TB_BANK,
+                SUB     @R3++, R5               ; 32 bits (nothing between SUB
+                SUBC    @R3, R4                 ; and SUBC: the borrow)
+                MOVE    R4, @R2++
+                MOVE    R5, @R2
                 DECRB
                 RET
 
@@ -852,7 +865,11 @@ OPTM_SET        INCRB
                 MOVE    R0, R8
                 DECRB
                 RET
+; CRTROM_CSR_W: logs W device register value (with the test hooks); without
+; them (the counts) it is the routine of the framework (8 instructions) and
+; TB_BANK, whose instructions are not counted
 CRTROM_CSR_W    INCRB
+#ifdef PCE_CD_TB
                 MOVE    R8, R0
                 MOVE    TB_S_W, R8
                 SYSCALL(puts, 1)
@@ -865,6 +882,14 @@ CRTROM_CSR_W    INCRB
                 SYSCALL(crlf, 1)
                 RSUB    TB_CSRDEV, 1
                 MOVE    R0, R8
+#else
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    R8, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    0xFFFF, @R0
+                RSUB    TB_BANK, 1
+                MOVE    R10, @R9
+#endif
                 DECRB
                 RET
 LI_COPY         INCRB
@@ -949,6 +974,7 @@ TB_S_STATE      .ASCII_W "A"
 TB_S_LDF        .ASCII_W "LDF"
 TB_S_CTRL       .ASCII_W "CTRL"
 TB_S_BIOSE      .ASCII_W "BIOSERR\n"
+TB_S_BM         .ASCII_W "BM"
 TB_S_SP         .ASCII_W " "
 TB_S_END        .ASCII_W "END\n"
 TB_S_WE         .ASCII_W "WE"
@@ -1009,15 +1035,51 @@ class Prog:
         return "\n".join(out + self.strings)
 
 
-def run_tb(prog, img=None, hooks=True, src=None, lires=0, cycn=0, timeout=600):
-    """assembles and runs a testbed: the output lines (None: assembly failed or no END)"""
+LT_STUBS = r'''
+; S3: LOAD_TIMING (loadtime.asm) as log stubs: LM the mark (0: LT_C0, 2: LT_C1), LZ the size
+LT_MARK         INCRB
+                MOVE    R8, R0
+                MOVE    TB_S_LM, R8
+                SYSCALL(puts, 1)
+                MOVE    R0, R8
+                SUB     LT_C0, R8
+                RSUB    TB_HEX, 1
+                SYSCALL(crlf, 1)
+                MOVE    R0, R8
+                DECRB
+                RET
+LT_SIZE         INCRB
+                MOVE    R8, R0
+                MOVE    TB_S_LZ, R8
+                SYSCALL(puts, 1)
+                MOVE    R0, R1
+                ADD     FAT32$FDH_SIZE_LO, R1
+                MOVE    @R1++, R8
+                RSUB    TB_HEX, 1
+                MOVE    @R1, R8
+                RSUB    TB_HEX, 1
+                SYSCALL(crlf, 1)
+                MOVE    R0, R8
+                DECRB
+                RET
+TB_S_LM         .ASCII_W "LM"
+TB_S_LZ         .ASCII_W "LZ"
+LT_C0           .BLOCK  2
+LT_C1           .BLOCK  2
+'''
+
+
+def run_tb(prog, img=None, hooks=True, src=None, lires=0, cycn=0, timeout=600, lt=False):
+    """assembles and runs a testbed: the output lines (None: assembly failed or no END);
+    lt: with LOAD_TIMING (its routines as log stubs)"""
     src = src or SRC
     with tempfile.TemporaryDirectory() as d:
         sysdef = os.path.join(d, "sysdef_tb.asm")
         open(sysdef, "w").write(sysdef_tb())
-        tb = TB_HEAD.format(q=QNICE, r=REPO, src=src, vars=VARS, data=prog.text(), lires=lires,
-                            cycn=cycn, sysdef=sysdef,
-                            define="#define PCE_CD_BANK\n#define PCE_CD_TB" if hooks else "#define PCE_CD_BANK")
+        define = "#define PCE_CD_BANK\n#define PCE_CD_TB" if hooks else "#define PCE_CD_BANK"
+        tb = TB_HEAD.format(q=QNICE, r=REPO, src=src, vars=VARS, data=prog.text() + (LT_STUBS if lt else ""),
+                            lires=lires, cycn=cycn, sysdef=sysdef,
+                            define=define + ("\n#define LOAD_TIMING" if lt else ""))
         open(os.path.join(d, "tb.asm"), "w").write(tb)
         r = subprocess.run([ASM, "tb.asm"], cwd=d, capture_output=True, text=True)
         out = os.path.join(d, "tb.out")
@@ -1595,9 +1657,15 @@ def test_mount(work):
     """CD_MOUNT with the System Card: the Shell calls, the menu lines, the CD mode"""
     errors = 0
     text = 'FILE "m.bin" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00\n'
+    # S3: the System Card through its own loader (CD_SYSDEV 0x0106, CRT/ROM id 2 for
+    # HANDLE_CRTROM_M), the CSR of the line CD-ROM (cd_link 0x0105: 0 at CD_INIT and at every
+    # CD_EJECT, 3 after a mount), a message per failure (BM 1 missing, 2 size, 3 read), the
+    # status error after a failed copy; with LOAD_TIMING the marks around the copy
     for case, bios_size, lires, exp_ok in (("ok", 262144, 0, True), ("header", 262656, 0, True),
                                            ("small", 131072, 0, False), ("missing", None, 0, False),
-                                           ("copy_fails", 262144, 0xEE10, False)):
+                                           ("copy_fails", 262144, 0xEE10, False), ("plus1", 262145, 0, False),
+                                           ("plus513", 262657, 0, False), ("320k", 0x50000, 0, False),
+                                           ("192k", 0x30000, 0, False), ("ok_lt", 262144, 0, True)):
         vol = Vol(8)
         vol.add("G", [{"name": "m.bin", "size": 2352 * 10}, {"name": "m.cue", "size": len(text),
                                                               "data": text.encode()}])
@@ -1608,7 +1676,7 @@ def test_mount(work):
         prog = Prog()
         prog.op(7, prog.s("/G"), prog.s("m.cue"))
         prog.op(11)
-        lines = run_tb(prog, img, lires=lires)
+        lines = run_tb(prog, img, lires=lires, lt=case.endswith("_lt"))
         if lines is None:
             print("  mount %s: no END" % case)
             errors += 1
@@ -1640,25 +1708,33 @@ def test_mount(work):
         st = [l for l in lines if l.startswith("A ")]
         ldf = [l for l in lines if l.startswith("LDF")]
         ctrl = [l for l in lines if l.startswith("CTRL")]
-        calls = [l for l in lines if l[0] in "WLHO" and not l.startswith("LDF")]
+        calls = [l for l in lines if (l[0] in "WLHO" and not l.startswith("LDF")) or l[:2] in ("LM", "LZ")]
         r = words(mf[0])[0] if mf else None
+        bm = [words(l)[0] for l in lines if l.startswith("BM")]
+        csr0 = "W 0105 7000 0000"            # CD_INIT, and CD_EJECT at the start of CD_PARSE
+        size_words = "%04X %04X" % ((bios_size or 0) & 0xFFFF, (bios_size or 0) >> 16)
         if exp_ok:
-            exp_calls = ["W 0100 7000 0001", "L 0100 0000 0000 0000 %04X %04X" % (bios_size & 0xFFFF,
-                                                                                 bios_size >> 16),
-                         "H 0100 0000", "O 0064 0000", "O 0065 0000"]
+            copy = ["L 0106 0000 0000 0000 " + size_words]
+            if case.endswith("_lt"):
+                copy = ["LM 0000"] + copy + ["LM 0002", "LZ " + size_words]
+            exp_calls = [csr0, csr0, "W 0106 7000 0001"] + copy + ["H 0106 0002", "O 0064 0000", "O 0065 0000",
+                                                                   "W 0105 7000 0003"]
             ok = (r == 0xFFFF and words(st[0]) == [1, 1] and words(ldf[0]) == [0, 0, 1]
-                  and words(ctrl[0]) == [1] and calls == exp_calls)
+                  and words(ctrl[0]) == [1] and calls == exp_calls and not bm)
         else:
-            ok = (r == 1 and "BIOSERR" in lines and words(st[0])[1] == 0 and words(ldf[0])[2] == 0)
+            exp_bm = {"missing": 1, "copy_fails": 3}.get(case, 2)
+            ok = (r == 1 and "BIOSERR" in lines and bm == [exp_bm] and words(st[0])[1] == 0
+                  and words(ldf[0])[2] == 0)
             if case == "copy_fails":
-                ok = ok and words(ctrl[0]) == [1]
+                ok = ok and words(ctrl[0]) == [1] and calls == [
+                    csr0, csr0, "W 0106 7000 0001", "L 0106 0000 0000 0000 " + size_words, "W 0106 7000 0002", csr0]
             else:
-                ok = ok and not calls
+                ok = ok and calls == [csr0, csr0, csr0]
         if not ok:
-            print("  mount %s: %s" % (case, " | ".join(l for l in lines if l[:2] in ("MF", "A ", "LD", "CT")
+            print("  mount %s: %s" % (case, " | ".join(l for l in lines if l[:2] in ("MF", "A ", "LD", "CT", "BM")
                                                        or l[0] in "WLHO")))
             errors += 1
-    print("mount: 5 cases (and CD_OFF after each), %d errors: %s" % (errors, "PASS" if not errors else "FAIL"))
+    print("mount: 10 cases (and CD_OFF after each), %d errors: %s" % (errors, "PASS" if not errors else "FAIL"))
     return errors
 
 
@@ -1764,6 +1840,27 @@ MUTANTS = [
     ("sapsp_status_now", "_CX_SP6         MOVE    CDV_HASST, R0", "_CX_SP6         RBRA    _CX_GOOD, 1\n                MOVE    CDV_HASST, R0"),
     ("bios_size_any", "                CMP     4, @R1\n                RBRA    _CB_RET, !Z", "                CMP     4, @R1\n                RBRA    _CB_RET, 0"),
     ("bios_no_cd_mode", "                MOVE    CDL_CTRL, R1\n                MOVE    1, @R1", "                MOVE    CDL_CTRL, R1\n                MOVE    0, @R1"),
+    # S3: the System Card through its own loader, the CSR of the line CD-ROM, the messages, LOAD_TIMING
+    ("bios_dev_hucard", "CD_SYSDEV       .EQU    0x0106", "CD_SYSDEV       .EQU    0x0100"),
+    ("bios_crid_0", "_CB_COPIED      MOVE    R2, R8\n                MOVE    CD_CRID, R9\n",
+     "_CB_COPIED      MOVE    R2, R8\n                XOR     R9, R9\n"),
+    ("bios_size_msg", "                MOVE    CD_S_BIOSSZ, R8\n", "                MOVE    CD_S_BIOS, R8\n"),
+    ("bios_read_msg", "                MOVE    CD_S_BIOSRD, R8\n                RBRA    _CB_RET, 1\n",
+     "                MOVE    CD_S_BIOS, R8\n                RBRA    _CB_RET, 1\n"),
+    ("bios_no_err_status", "                MOVE    CRTROM_CSR_ST_ERR, R10\n                RSUB    CRTROM_CSR_W, 1\n", ""),
+    ("bios_window_1", "                XOR     R10, R10                ; from window 0\n", "                MOVE    1, R10\n"),
+    ("bios_plus_lo_any", "                CMP     0x0200, R1\n                RBRA    _CB_RET, !Z\n", ""),
+    ("bios_csr_ok_missing", "                RSUB    CD_CSROK, 1             ; the line CD-ROM: a disc\n", ""),
+    ("bios_csr_ok_value", "CD_CSROK        INCRB\n                MOVE    CRTROM_CSR_ST_OK, R0\n",
+     "CD_CSROK        INCRB\n                MOVE    CRTROM_CSR_ST_LDNG, R0\n"),
+    ("bios_csr_dev", "                MOVE    CD_DEV, R8\n                MOVE    CRTROM_CSR_STATUS, R9\n                MOVE    R0, R10\n",
+     "                MOVE    CD_SYSDEV, R8\n                MOVE    CRTROM_CSR_STATUS, R9\n                MOVE    R0, R10\n"),
+    ("bios_eject_csr_missing", "                RBRA    _CDE_Z, !Z\n                RSUB    CD_CSRIDLE, 1           ; the line CD-ROM: no disc\n",
+     "                RBRA    _CDE_Z, !Z\n"),
+    ("bios_init_csr_missing", "                RBRA    _CDI_Z, !Z\n                RSUB    CD_CSRIDLE, 1           ; the line CD-ROM: no disc\n",
+     "                RBRA    _CDI_Z, !Z\n"),
+    ("bios_lt_c0_missing", "                MOVE    LT_C0, R8               ; load timing: the copy starts\n                RSUB    LT_MARK, 1\n", ""),
+    ("bios_lt_size_missing", "                MOVE    R0, R8\n                RSUB    LT_SIZE, 1\n", ""),
     ("bios_hucard_kept", "                MOVE    CRTROM_MAN_LDF, R1      ; no HuCard in the menu\n                MOVE    0, @R1++",
      "                MOVE    CRTROM_MAN_LDF, R1      ; no HuCard in the menu\n                MOVE    1, @R1++"),
     # the windows of cd_link (2026-12-06): restores, selects, the buffer brackets
