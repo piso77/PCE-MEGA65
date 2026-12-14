@@ -47,7 +47,7 @@ if [ "$MODE" = compile ]; then
     nice xvlog --relax $(cat v_files.txt) > xvlog_v.log 2>&1 || { grep -E "ERROR" xvlog_v.log | head -20; exit 1; }
     nice xvhdl --2008 --relax "$M2M/QNICE/vhdl/tools.vhd" "$M2M/vhdl/controllers/HDMI/types_pkg.vhd" \
         "$M2M/vhdl/av_pipeline/video_modes_pkg.vhd" "$M2M/vhdl/QNICE/qnice_globals.vhd" \
-        "$CORE/vhdl/globals.vhd" "$CORE/vhdl/pce_load.vhd" "$M2M/vhdl/vdrives.vhd" \
+        "$CORE/vhdl/globals.vhd" "$CORE/vhdl/padkit/pad_pkg.vhd" "$CORE/vhdl/pce_load.vhd" "$M2M/vhdl/vdrives.vhd" \
         "$CORE/vhdl/pce_bram_sd.vhd" "$CORE/vhdl/pce_cd_link.vhd" "$CORE/vhdl/main.vhd" \
         > xvhdl_full.log 2>&1 || { grep -E "ERROR" xvhdl_full.log | head -20; exit 1; }
     nice xvlog -sv --relax -d FULLPATH $(cat sv_files.txt) > xvlog_sv.log 2>&1 || { grep -E "ERROR" xvlog_sv.log | head -20; exit 1; }

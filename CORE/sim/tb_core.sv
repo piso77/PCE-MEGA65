@@ -176,11 +176,13 @@ main #(.G_BRAM_QUIET_BITS(12)) dut      // quiet time 82 us instead of 0.34 s
 	.raw_rgb_i(1'b0), .audio_boost_i(2'b00), .rom_swap_i(1'b0),
 	.six_on_i(six_on), .six_auto_i(six_auto), .turbotap_i(turbotap), .mb128_i(mb128_ena),
 	.kb_key_num_i(kb_num), .kb_key_pressed_n_i(kb_pressed_n),
-	.joy_1_up_n_i(~joy_0[3]), .joy_1_down_n_i(~joy_0[2]), .joy_1_left_n_i(~joy_0[1]),
-	.joy_1_right_n_i(~joy_0[0]), .joy_1_fire_n_i(~joy_0[4]),
+	// P3B: joystick ports 1 and 2 as the pads of padkit (0 up, 1 down, 2 left, 3 right, 4 Fire), the
+	// defaults of the Sticks and Keys menus (mega65.vhd), the stick test screen closed
+	.pad_1_i({4'b0, joy_0[4], joy_0[0], joy_0[1], joy_0[2], joy_0[3]}),
+	.pad_2_i({4'b0, joy_1[4], joy_1[0], joy_1[1], joy_1[2], joy_1[3]}),
+	.pad_btn_map_i(20'h76710), .pad_key_map_i(32'hCB6540DD), .pad_test_on_i(1'b0),
+	.pad_keys_o(), .six_active_o(),
 	.joy_1_up_n_o(), .joy_1_down_n_o(), .joy_1_left_n_o(), .joy_1_right_n_o(), .joy_1_fire_n_o(),
-	.joy_2_up_n_i(~joy_1[3]), .joy_2_down_n_i(~joy_1[2]), .joy_2_left_n_i(~joy_1[1]),
-	.joy_2_right_n_i(~joy_1[0]), .joy_2_fire_n_i(~joy_1[4]),
 	.joy_2_up_n_o(), .joy_2_down_n_o(), .joy_2_left_n_o(), .joy_2_right_n_o(), .joy_2_fire_n_o(),
 	.video_ce_o(ce_pix), .video_ce_ovl_o(), .video_red_o(vid_r), .video_green_o(vid_g),
 	.video_blue_o(vid_b), .video_vs_o(vid_vs), .video_hs_o(vid_hs), .video_hblank_o(vid_hblank),

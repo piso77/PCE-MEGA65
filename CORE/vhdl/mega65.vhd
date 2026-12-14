@@ -16,6 +16,7 @@ library work;
    use work.globals.all;
    use work.types_pkg.all;
    use work.video_modes_pkg.all;
+   use work.pad_pkg.all;
 
 library xpm;
    use xpm.vcomponents.all;
@@ -261,7 +262,10 @@ architecture synthesis of mega65_core is
    -- OSM selections within qnice_osm_control_i and main_osm_control_i: the flat line numbers of
    -- OPTM_ITEMS in config.vhd (CORE/m2m-rom/tests/pce_menu_check.py checks them against config.vhd).
    -- P2B: line 4 " Backup RAM:%s" (a drive mount line: no bit used here), " 6-button pad" and
-   -- " Turbo Tap" are new. P3: " 6-button pad: %s" is a submenu (lines 19-26: Off / Auto / On)
+   -- " Turbo Tap" are new. P3: " 6-button pad: %s" is a submenu (Off / Auto / On). P3B: the
+   -- submenu " Controls" (line 21) in its place, with the submenus " Sticks" (line 24: the stick
+   -- types, the lists of the stick buttons, 6-button pad, Turbo Tap, Flip joystick ports) and
+   -- " Keys" (line 136: the key of each button of pad 1)
    constant C_MENU_OVERSCAN                  : natural := 8;
    constant C_MENU_BORDER_BLACK              : natural := 9;
    constant C_MENU_SPRITES                   : natural := 10;
@@ -270,41 +274,59 @@ architecture synthesis of mega65_core is
    constant C_MENU_BOOST_2X                  : natural := 16;
    constant C_MENU_BOOST_4X                  : natural := 17;
    constant C_MENU_ROM_SWAP                  : natural := 20;
-   constant C_MENU_SIX_OFF                   : natural := 24;   -- P3: the submenu "6-button pad" (line 21)
-   constant C_MENU_SIX_AUTO                  : natural := 25;
-   constant C_MENU_SIX_ON                    : natural := 26;
-   constant C_MENU_TURBOTAP                  : natural := 29;
-   constant C_MENU_MB128                     : natural := 30;   -- P3
-   constant C_MENU_CD_FAST                   : natural := 31;   -- CD1: CD fast seek (byte 13 bit 7 of a command)
-   constant C_MENU_FLIP_JOYS                 : natural := 32;
-   constant C_MENU_PAUSE                     : natural := 33;
-   constant C_MENU_VOLUME_100                : natural := 37;
-   constant C_MENU_STEREO_MIX_FULL           : natural := 52;
-   constant C_MENU_STEREO_MIX_WIDE           : natural := 53;
-   constant C_MENU_STEREO_MIX_NARROW         : natural := 54;
-   constant C_MENU_STEREO_MIX_MONO           : natural := 55;
-   constant C_MENU_HDMI_16_9_50              : natural := 63;
-   constant C_MENU_HDMI_16_9_60              : natural := 64;
-   constant C_MENU_HDMI_4_3_50               : natural := 65;
-   constant C_MENU_HDMI_5_4_50               : natural := 66;
-   constant C_MENU_HDMI_640_60               : natural := 67;
-   constant C_MENU_HDMI_720_5994             : natural := 68;
-   constant C_MENU_HDMI_800_60               : natural := 69;
-   constant C_MENU_HDMI_FF                   : natural := 71;
-   constant C_MENU_HDMI_DVI                  : natural := 72;
-   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 76;
-   constant C_MENU_HDMI_FLT_SHARP            : natural := 77;
-   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 78;
-   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 79;
-   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 80;
-   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 81;
-   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 82;
-   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 83;
-   constant C_MENU_VGA_STD                   : natural := 91;
-   constant C_MENU_VGA_15KHZHSVS             : natural := 95;
-   constant C_MENU_VGA_15KHZCS               : natural := 96;
-   subtype  C_MENU_VOLUME is natural range 47 downto 37;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
-   subtype  c_menu_osm_scaling is natural range 110 downto 102;  -- menu lines " 50%" downto " 100%"
+   constant C_MENU_PAD1_1BTN                 : natural := 30;   -- P3B: 6 stick types of port 1 (STICK_* of pad_pkg.vhd)
+   constant C_MENU_PAD2_1BTN                 : natural := 41;   -- and of port 2
+   constant C_MENU_MAP_FIRE_I                : natural := 53;   -- 9 lines: I, II, III, IV, V, VI, Select, Run, Nothing
+   constant C_MENU_MAP_B2_I                  : natural := 67;
+   constant C_MENU_MAP_B3_I                  : natural := 81;
+   constant C_MENU_MAP_SELECT_I              : natural := 95;
+   constant C_MENU_MAP_START_I               : natural := 109;
+   constant C_MENU_SIX_OFF                   : natural := 124;  -- P3: the submenu "6-button pad" (P3B: in Sticks)
+   constant C_MENU_SIX_AUTO                  : natural := 125;
+   constant C_MENU_SIX_ON                    : natural := 126;
+   constant C_MENU_TURBOTAP                  : natural := 129;
+   constant C_MENU_FLIP_JOYS                 : natural := 130;  -- P3B: flipped here, after the stick decoders
+   constant C_MENU_PAD_TEST                  : natural := 132;  -- P3B: "Test the sticks": the Shell only (m2m-rom.asm)
+   constant C_MENU_DEF_STICKS                : natural := 133;  -- P3B: "Default sticks": the Shell only
+   constant C_MENU_KEY_I_FOL                 : natural := 142;  -- P3B: 14 lines: the key of the 6-button protocol, then
+   constant C_MENU_KEY_II_FOL                : natural := 161;  -- the 13 keys Z X C V A S D Q W 1 2 Space Return
+   constant C_MENU_KEY_III_Z                 : natural := 180;  -- 13 lines: the 13 keys
+   constant C_MENU_KEY_IV_Z                  : natural := 198;
+   constant C_MENU_KEY_V_Z                   : natural := 216;
+   constant C_MENU_KEY_VI_Z                  : natural := 234;
+   constant C_MENU_KEY_SELECT_Z              : natural := 252;
+   constant C_MENU_KEY_RUN_Z                 : natural := 270;
+   constant C_MENU_DEF_KEYS                  : natural := 286;  -- P3B: "Default keys": the Shell only
+   constant C_MENU_MB128                     : natural := 291;  -- P3
+   constant C_MENU_CD_FAST                   : natural := 292;  -- CD1: CD fast seek (byte 13 bit 7 of a command)
+   constant C_MENU_PAUSE                     : natural := 293;
+   constant C_MENU_VOLUME_100                : natural := 297;
+   constant C_MENU_STEREO_MIX_FULL           : natural := 312;
+   constant C_MENU_STEREO_MIX_WIDE           : natural := 313;
+   constant C_MENU_STEREO_MIX_NARROW         : natural := 314;
+   constant C_MENU_STEREO_MIX_MONO           : natural := 315;
+   constant C_MENU_HDMI_16_9_50              : natural := 323;
+   constant C_MENU_HDMI_16_9_60              : natural := 324;
+   constant C_MENU_HDMI_4_3_50               : natural := 325;
+   constant C_MENU_HDMI_5_4_50               : natural := 326;
+   constant C_MENU_HDMI_640_60               : natural := 327;
+   constant C_MENU_HDMI_720_5994             : natural := 328;
+   constant C_MENU_HDMI_800_60               : natural := 329;
+   constant C_MENU_HDMI_FF                   : natural := 331;
+   constant C_MENU_HDMI_DVI                  : natural := 332;
+   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 336;
+   constant C_MENU_HDMI_FLT_SHARP            : natural := 337;
+   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 338;
+   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 339;
+   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 340;
+   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 341;
+   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 342;
+   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 343;
+   constant C_MENU_VGA_STD                   : natural := 351;
+   constant C_MENU_VGA_15KHZHSVS             : natural := 355;
+   constant C_MENU_VGA_15KHZCS               : natural := 356;
+   subtype  C_MENU_VOLUME is natural range 307 downto 297;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
+   subtype  c_menu_osm_scaling is natural range 370 downto 362;  -- menu lines " 50%" downto " 100%"
 
    -- Volume, Stereo Mix (applied in main.vhd), Master Audio Boost: held like the menu
    signal   main_volume      : natural range 0 to 20 := 20;           -- 0 = 0% (mute) .. 20 = 100%, 5% each
@@ -336,6 +358,45 @@ architecture synthesis of mega65_core is
    -- P3: the mount buffer of the MB128 file (drive 1)
    signal   qnice_mb_mount_we   : std_logic;
    signal   qnice_mb_mount_data : std_logic_vector(7 downto 0);
+
+   -- P3B: the sticks (padkit, vhdl/padkit): a decoder per port, the lists of the Sticks and Keys
+   -- submenus, the register of the stick test screen (C_DEV_PCE_PAD)
+   type     t_btn_list is array (0 to 4) of natural range 0 to 8;
+   type     t_key_list is array (0 to 7) of natural range 0 to 13;
+   signal   main_pad1_type      : natural range 0 to 5 := 1;     -- STICK_* (1 = 2 btn C64, the default)
+   signal   main_pad2_type      : natural range 0 to 5 := 1;
+   signal   main_btn_list       : t_btn_list := (0, 1, 7, 6, 7);  -- Fire, B2, B3, Select, Start: I, II, Run,
+                                                                  -- Select, Run (0-5 I-VI, 6 Select, 7 Run, 8 nothing)
+   signal   main_key_list       : t_key_list := (0, 0, 0, 4, 5, 6, 11, 12);  -- the selected line of the Keys
+                                                                  -- lists of I, II, III, IV, V, VI, Select, Run
+   signal   main_btn_map        : std_logic_vector(19 downto 0);
+   signal   main_key_map        : std_logic_vector(31 downto 0);
+   signal   main_pad1           : std_logic_vector(PAD_BITS - 1 downto 0);
+   signal   main_pad2           : std_logic_vector(PAD_BITS - 1 downto 0);
+   signal   main_pad1_on        : std_logic_vector(PAD_BITS - 1 downto 0);   -- the gate of the port
+   signal   main_pad2_on        : std_logic_vector(PAD_BITS - 1 downto 0);
+   signal   main_pad1_pce       : std_logic_vector(PAD_BITS - 1 downto 0);   -- pad 1 and 2 of the PC Engine
+   signal   main_pad2_pce       : std_logic_vector(PAD_BITS - 1 downto 0);
+   signal   main_pad1_raw9      : std_logic_vector(7 downto 0);
+   signal   main_pad1_raw5      : std_logic_vector(7 downto 0);
+   signal   main_pad2_raw9      : std_logic_vector(7 downto 0);
+   signal   main_pad2_raw5      : std_logic_vector(7 downto 0);
+   signal   main_pad1_class9    : std_logic_vector(1 downto 0);
+   signal   main_pad1_class5    : std_logic_vector(1 downto 0);
+   signal   main_pad2_class9    : std_logic_vector(1 downto 0);
+   signal   main_pad2_class5    : std_logic_vector(1 downto 0);
+   signal   main_pad1_ignored9  : std_logic;
+   signal   main_pad1_ignored5  : std_logic;
+   signal   main_pad2_ignored9  : std_logic;
+   signal   main_pad2_ignored5  : std_logic;
+   signal   main_pad_test_on    : std_logic;
+   signal   main_pad_keys       : std_logic_vector(11 downto 0);  -- the keys word of main.vhd
+   signal   main_pad_joy1_on    : std_logic;
+   signal   main_pad_joy2_on    : std_logic;
+   signal   main_six_active     : std_logic;                      -- pce_core: the 6-button protocol is on
+   signal   qnice_six_active    : std_logic;
+   signal   qnice_sel_pad       : std_logic;
+   signal   qnice_pad_data      : std_logic_vector(15 downto 0);
 
 begin
 
@@ -448,21 +509,19 @@ begin
          mb128_i                => main_osm_control_i(C_MENU_MB128),
          kb_key_num_i           => main_kb_key_num_i,
          kb_key_pressed_n_i     => main_kb_key_pressed_n_i,
-         joy_1_up_n_i           => main_joy_1_up_n_i,
-         joy_1_down_n_i         => main_joy_1_down_n_i,
-         joy_1_left_n_i         => main_joy_1_left_n_i,
-         joy_1_right_n_i        => main_joy_1_right_n_i,
-         joy_1_fire_n_i         => main_joy_1_fire_n_i,
+         -- P3B: the sticks as virtual pads and the Sticks and Keys lists (see "Sticks" below)
+         pad_1_i                => main_pad1_pce,
+         pad_2_i                => main_pad2_pce,
+         pad_btn_map_i          => main_btn_map,
+         pad_key_map_i          => main_key_map,
+         pad_test_on_i          => main_pad_test_on,
+         pad_keys_o             => main_pad_keys,
+         six_active_o           => main_six_active,
          joy_1_up_n_o           => main_joy_1_up_n_o,
          joy_1_down_n_o         => main_joy_1_down_n_o,
          joy_1_left_n_o         => main_joy_1_left_n_o,
          joy_1_right_n_o        => main_joy_1_right_n_o,
          joy_1_fire_n_o         => main_joy_1_fire_n_o,
-         joy_2_up_n_i           => main_joy_2_up_n_i,
-         joy_2_down_n_i         => main_joy_2_down_n_i,
-         joy_2_left_n_i         => main_joy_2_left_n_i,
-         joy_2_right_n_i        => main_joy_2_right_n_i,
-         joy_2_fire_n_i         => main_joy_2_fire_n_i,
          joy_2_up_n_o           => main_joy_2_up_n_o,
          joy_2_down_n_o         => main_joy_2_down_n_o,
          joy_2_left_n_o         => main_joy_2_left_n_o,
@@ -542,6 +601,157 @@ begin
          main_eject_o    => main_eject
       ); -- pce_load_inst
 
+   ---------------------------------------------------------------------------------------------
+   -- Sticks (P3B, padkit in vhdl/padkit; README of padkit; as the Lynx core): one decoder per
+   -- joystick port makes a virtual pad (d-pad, Fire, B2, B3, Select, Start) of the debounced
+   -- lines and of the paddle pins 9 and 5 (buttons 2 and 3), for the stick type of the port in
+   -- the Sticks submenu. main.vhd maps the pads (both ports the same lists) and the keys to the
+   -- buttons of the PC Engine pads with the lists of the Sticks and Keys submenus. The framework
+   -- gates the lines of a port with the joystick bit of its CSR (off while the menu is open) but
+   -- never the paddle pins: the Shell copies the CSR into the register of the test screen in
+   -- every HANDLE_IO (PT_CORE_IO), and a pad reaches the PC Engine only while the bit of its port
+   -- is on and the stick test screen is closed. "Flip joystick ports" swaps the two pads after
+   -- the decoders (the framework flips nothing: qnice_flip_joyports_o is 0), so that the stick
+   -- type of a port stays with the stick in that port, and the test screen shows the ports as
+   -- they are.
+   ---------------------------------------------------------------------------------------------
+
+   pad1_inst : entity work.pad_decoder
+      generic map (
+         G_CLK_HZ    => CORE_CLK_SPEED
+      )
+      port map (
+         clk_i       => sys_clk,
+         reset_i     => sys_rst,
+         up_n_i      => main_joy_1_up_n_i,
+         down_n_i    => main_joy_1_down_n_i,
+         left_n_i    => main_joy_1_left_n_i,
+         right_n_i   => main_joy_1_right_n_i,
+         fire_n_i    => main_joy_1_fire_n_i,
+         pot9_i      => main_pot1_x_i,
+         pot5_i      => main_pot1_y_i,
+         type_i      => std_logic_vector(to_unsigned(main_pad1_type, 3)),
+         pad_o       => main_pad1,
+         raw9_o      => main_pad1_raw9,
+         raw5_o      => main_pad1_raw5,
+         class9_o    => main_pad1_class9,
+         class5_o    => main_pad1_class5,
+         ignored9_o  => main_pad1_ignored9,
+         ignored5_o  => main_pad1_ignored5
+      ); -- pad1_inst
+
+   pad2_inst : entity work.pad_decoder
+      generic map (
+         G_CLK_HZ    => CORE_CLK_SPEED
+      )
+      port map (
+         clk_i       => sys_clk,
+         reset_i     => sys_rst,
+         up_n_i      => main_joy_2_up_n_i,
+         down_n_i    => main_joy_2_down_n_i,
+         left_n_i    => main_joy_2_left_n_i,
+         right_n_i   => main_joy_2_right_n_i,
+         fire_n_i    => main_joy_2_fire_n_i,
+         pot9_i      => main_pot2_x_i,
+         pot5_i      => main_pot2_y_i,
+         type_i      => std_logic_vector(to_unsigned(main_pad2_type, 3)),
+         pad_o       => main_pad2,
+         raw9_o      => main_pad2_raw9,
+         raw5_o      => main_pad2_raw5,
+         class9_o    => main_pad2_class9,
+         class5_o    => main_pad2_class5,
+         ignored9_o  => main_pad2_ignored9,
+         ignored5_o  => main_pad2_ignored5
+      ); -- pad2_inst
+
+   -- The lists of the Sticks and Keys submenus (radio_hold: held while the Shell moves a selection)
+   pad_lists_proc : process (sys_clk)
+   begin
+      if rising_edge(sys_clk) then
+         main_pad1_type   <= radio_hold(main_osm_control_i, C_MENU_PAD1_1BTN,     6, main_pad1_type);
+         main_pad2_type   <= radio_hold(main_osm_control_i, C_MENU_PAD2_1BTN,     6, main_pad2_type);
+         main_btn_list(0) <= radio_hold(main_osm_control_i, C_MENU_MAP_FIRE_I,    9, main_btn_list(0));
+         main_btn_list(1) <= radio_hold(main_osm_control_i, C_MENU_MAP_B2_I,      9, main_btn_list(1));
+         main_btn_list(2) <= radio_hold(main_osm_control_i, C_MENU_MAP_B3_I,      9, main_btn_list(2));
+         main_btn_list(3) <= radio_hold(main_osm_control_i, C_MENU_MAP_SELECT_I,  9, main_btn_list(3));
+         main_btn_list(4) <= radio_hold(main_osm_control_i, C_MENU_MAP_START_I,   9, main_btn_list(4));
+         main_key_list(0) <= radio_hold(main_osm_control_i, C_MENU_KEY_I_FOL,    14, main_key_list(0));
+         main_key_list(1) <= radio_hold(main_osm_control_i, C_MENU_KEY_II_FOL,   14, main_key_list(1));
+         main_key_list(2) <= radio_hold(main_osm_control_i, C_MENU_KEY_III_Z,    13, main_key_list(2));
+         main_key_list(3) <= radio_hold(main_osm_control_i, C_MENU_KEY_IV_Z,     13, main_key_list(3));
+         main_key_list(4) <= radio_hold(main_osm_control_i, C_MENU_KEY_V_Z,      13, main_key_list(4));
+         main_key_list(5) <= radio_hold(main_osm_control_i, C_MENU_KEY_VI_Z,     13, main_key_list(5));
+         main_key_list(6) <= radio_hold(main_osm_control_i, C_MENU_KEY_SELECT_Z, 13, main_key_list(6));
+         main_key_list(7) <= radio_hold(main_osm_control_i, C_MENU_KEY_RUN_Z,    13, main_key_list(7));
+      end if;
+   end process pad_lists_proc;
+
+   -- The maps for main.vhd, 4 bits per entry: the PC Engine button of Fire, B2, B3, Select, Start
+   -- (0-5 I-VI, 6 Select, 7 Run, 8 nothing) and the key of I, II, III, IV, V, VI, Select, Run (0-12
+   -- the keys of the lists, C_KEYS of main.vhd; 13: the key of the 6-button protocol, the first
+   -- line of the lists of I and II)
+   pad_btn_gen : for i in 0 to 4 generate
+      main_btn_map(4 * i + 3 downto 4 * i) <= std_logic_vector(to_unsigned(main_btn_list(i), 4));
+   end generate pad_btn_gen;
+
+   pad_key_fol_gen : for i in 0 to 1 generate
+      main_key_map(4 * i + 3 downto 4 * i) <= x"D" when main_key_list(i) = 0 else
+                                              std_logic_vector(to_unsigned(main_key_list(i) - 1, 4));
+   end generate pad_key_fol_gen;
+
+   pad_key_gen : for i in 2 to 7 generate
+      main_key_map(4 * i + 3 downto 4 * i) <= std_logic_vector(to_unsigned(main_key_list(i), 4));
+   end generate pad_key_gen;
+
+   -- To the PC Engine only while the framework has the port on and the stick test screen is
+   -- closed; then "Flip joystick ports"
+   main_pad1_on  <= main_pad1 when main_pad_joy1_on = '1' and main_pad_test_on = '0' else (others => '0');
+   main_pad2_on  <= main_pad2 when main_pad_joy2_on = '1' and main_pad_test_on = '0' else (others => '0');
+   main_pad1_pce <= main_pad2_on when main_osm_control_i(C_MENU_FLIP_JOYS) = '1' else main_pad1_on;
+   main_pad2_pce <= main_pad1_on when main_osm_control_i(C_MENU_FLIP_JOYS) = '1' else main_pad2_on;
+
+   -- The register of the stick test screen (QNICE device C_DEV_PCE_PAD, the Shell: stick_test.asm);
+   -- register 8: the cursor keys in bits 3:0, the keys of I, II, III, IV, V, VI, Select and Run in
+   -- bits 4-11 (the order of the Keys menu and of PT_KEYLISTS), bits 15:12 0
+   pad_register_inst : entity work.pad_register
+      port map (
+         main_clk_i     => sys_clk,
+         main_stat1_i   => pad_stat_word(main_pad1, main_pad1_class9, main_pad1_class5,
+                                         main_pad1_ignored9, main_pad1_ignored5),
+         main_raw1_i    => main_pad1_raw5 & main_pad1_raw9,
+         main_type1_i   => std_logic_vector(to_unsigned(main_pad1_type, 3)),
+         main_stat2_i   => pad_stat_word(main_pad2, main_pad2_class9, main_pad2_class5,
+                                         main_pad2_ignored9, main_pad2_ignored5),
+         main_raw2_i    => main_pad2_raw5 & main_pad2_raw9,
+         main_type2_i   => std_logic_vector(to_unsigned(main_pad2_type, 3)),
+         main_keys_i    => x"0" & main_pad_keys,
+         main_test_on_o => main_pad_test_on,
+         main_joy1_on_o => main_pad_joy1_on,
+         main_joy2_on_o => main_pad_joy2_on,
+         qnice_clk_i    => qnice_clk_i,
+         qnice_rst_i    => qnice_rst_i,
+         qnice_sel_i    => qnice_sel_pad,
+         qnice_addr_i   => qnice_dev_addr_i,
+         qnice_data_i   => qnice_dev_data_i,
+         qnice_ce_i     => qnice_dev_ce_i,
+         qnice_we_i     => qnice_dev_we_i,
+         qnice_data_o   => qnice_pad_data
+      ); -- pad_register_inst
+
+   -- The 6-button protocol of the core for the Shell (C_DEV_PCE_PADMODE): the stick test screen
+   -- shows the key of a "follow" line of the Keys lists (I: C or X, II: X or Z)
+   i_cdc_six : xpm_cdc_single
+      generic map (
+         DEST_SYNC_FF   => 2,
+         SRC_INPUT_REG  => 1
+      )
+      port map (
+         src_clk  => sys_clk,
+         src_in   => main_six_active,
+         dest_clk => qnice_clk_i,
+         dest_out => qnice_six_active
+      ); -- i_cdc_six
+
    -- Menu selections in the core clock domain (main_osm_control_i is already synchronized):
    -- radio groups are held like the Shell holds them, one bit is always set
    menu_decode_proc : process (sys_clk)
@@ -601,7 +811,7 @@ begin
    qnice_ascal_mode_o      <= "00";
    qnice_ascal_polyphase_o <= '0';     -- ASCAL_USAGE = 1: the Shell sets the mode (LOAD_HDMI_FILTER)
    qnice_ascal_triplebuf_o <= '0';
-   qnice_flip_joyports_o   <= qnice_osm_control_i(C_MENU_FLIP_JOYS);
+   qnice_flip_joyports_o   <= '0';     -- P3B: "Flip joystick ports" swaps the pads after the decoders (Sticks)
 
    ---------------------------------------------------------------------------------------------
    -- Core specific devices (QNICE clock domain)
@@ -616,6 +826,7 @@ begin
    qnice_cdl_sel  <= '1' when qnice_dev_id_i = C_DEV_PCE_CDLINK else '0';
    qnice_mount_we <= qnice_dev_we_i when qnice_dev_id_i = C_DEV_PCE_MOUNT else '0';
    qnice_mb_mount_we <= qnice_dev_we_i when qnice_dev_id_i = C_DEV_PCE_MB128 else '0';
+   qnice_sel_pad  <= '1' when qnice_dev_id_i = C_DEV_PCE_PAD else '0';        -- P3B (padkit)
 
    qnice_dev_data_o <= qnice_load_data            when qnice_load_sel = '1' else
                        qnice_bram_data            when qnice_bram_sel = '1' else
@@ -623,6 +834,8 @@ begin
                        x"00" & qnice_mount_data   when qnice_dev_id_i = C_DEV_PCE_MOUNT else
                        x"00" & qnice_mb_mount_data when qnice_dev_id_i = C_DEV_PCE_MB128 else
                        qnice_vfilters_data        when qnice_dev_id_i = C_DEV_VFILTERS else
+                       qnice_pad_data             when qnice_sel_pad = '1' else
+                       x"000" & "000" & qnice_six_active when qnice_dev_id_i = C_DEV_PCE_PADMODE else
                        x"EEEE";
 
    -- P2B: the mount buffer of the backup RAM file (C_VD_BUFFER in globals.vhd): the Shell loads

@@ -46,7 +46,7 @@ constant WHS_RECORDS   : natural := 2;
 
 -- define the maximum amount of pages per WHS array element: between 1 and 256
 -- (this is necessary because Vivado does not support unconstrained arrays in a record)
-constant WHS_MAX_PAGES : natural := 4;
+constant WHS_MAX_PAGES : natural := 5;
 
  -- !!! DO NOT TOUCH !!!
 constant SEL_WHS           : std_logic_vector(15 downto 0) := x"1000";
@@ -77,10 +77,11 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- window contains the amount of pages, so each zero-terminated string can be up to 4095 bytes = 4094 characters long.
 
 -- Single source of truth for the core version: used by SCR_WELCOME, HELP_1
--- to HELP_4, CORENAME and CFG_FILE below. Development stages are named P<n>
+-- to HELP_5, CORENAME and CFG_FILE below. Development stages are named P<n>
 -- until the first release; the settings file carries the stage, so a new menu
--- layout never meets the file of an older stage.
-constant CORE_VERSION : string := "P3";
+-- layout never meets the file of an older stage. P3B: the Controls submenu (padkit: the
+-- sticks and the keys), 375 lines instead of 115: a new file, pcemega65-P3B.cfg.
+constant CORE_VERSION : string := "P3B";
 
 -- The OSM of this core is 32 x 28 characters (VGA_DX x VGA_DY in globals.vhd): a help page has at most
 -- 26 lines of 30 characters inside the frame.
@@ -104,7 +105,7 @@ constant HELP_1 : string :=
    " up to 2.5 MB. Space on a\n" &
    " loaded HuCard ejects it.\n\n" &
 
-   " Keys of pad 1:\n" &
+   " Keys of pad 1 (defaults):\n" &
    "  Cursor keys: D-pad\n" &
    "  Space: Select, Return: Run\n" &
    "  X: button I, Z: button II\n" &
@@ -113,12 +114,40 @@ constant HELP_1 : string :=
    "   A S D =  IV  V VI\n" &
    "   Z X C = III II  I\n" &
    " Joystick 1: pad 1, 2: pad 2\n" &
-   " (Turbo Tap). Fire: button I.\n\n" &
+   " (Turbo Tap). Fire: I, B2: II.\n\n" &
 
-   " Cursor right: more (1 of 4)\n" &
+   " Cursor right: more (1 of 5)\n" &
    " Space closes the help.";
 
+-- P3B: the Controls submenu (padkit)
 constant HELP_2 : string :=
+
+   "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
+
+   " Menu line Controls:\n" &
+   " Sticks: the type of each\n" &
+   " stick (default 2 btn C64),\n" &
+   " the PC Engine button of its\n" &
+   " Fire, B2, B3, Select, Start,\n" &
+   " the 6-button pad, Turbo Tap,\n" &
+   " Flip joystick ports.\n" &
+   " Keys: the key of each button.\n" &
+   " The first entry of I and II\n" &
+   " follows the 6-button pad:\n" &
+   " X and Z, C and X when it is\n" &
+   " on. III to VI need it on,\n" &
+   " from keys and sticks.\n\n" &
+
+   " Test the sticks: what the\n" &
+   " sticks send, live. F1: the\n" &
+   " keys. Run/Stop or Help: back.\n" &
+   " Default sticks, Default keys:\n" &
+   " the submenu to its defaults.\n\n" &
+
+   " Cursor left/right (2 of 5)\n" &
+   " Space closes the help.";
+
+constant HELP_3 : string :=
 
    "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
 
@@ -141,11 +170,11 @@ constant HELP_2 : string :=
    " Space on the menu line\n" &
    " stops the saving.\n\n" &
 
-   " Cursor left/right (2 of 4)\n" &
+   " Cursor left/right (3 of 5)\n" &
    " Space closes the help.";
 
 -- CD1: the CD-ROM page
-constant HELP_3 : string :=
+constant HELP_4 : string :=
 
    "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
 
@@ -168,10 +197,10 @@ constant HELP_3 : string :=
    " the CD-ROM off. CD fast\n" &
    " seek: shorter seek times.\n\n" &
 
-   " Cursor left/right (3 of 4)\n" &
+   " Cursor left/right (4 of 5)\n" &
    " Space closes the help.";
 
-constant HELP_4 : string :=
+constant HELP_5 : string :=
 
    "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
 
@@ -188,11 +217,11 @@ constant HELP_4 : string :=
    " longer than 1.5 s to reset\n" &
    " the MEGA65.\n\n" &
 
-   " Cursor left: back (4 of 4)\n" &
+   " Cursor left: back (5 of 5)\n" &
    " Space closes the help.";
 
 -- Concatenate all your Welcome and Help screens into one large string, so that during synthesis one large string ROM can be build.
-constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4;
+constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4 & HELP_5;
 
 -- The WHS array needs the start address of each page. As a best practice: Just define some constants, that you can name for example
 -- just like you named the string constants and then add _START. Use the 'length attribute of VHDL to add up all previous strings
@@ -203,19 +232,20 @@ constant HELP_1_START      : natural := SCR_WELCOME'length;
 constant HELP_2_START      : natural := HELP_1_START + HELP_1'length;
 constant HELP_3_START      : natural := HELP_2_START + HELP_2'length;
 constant HELP_4_START      : natural := HELP_3_START + HELP_3'length;
+constant HELP_5_START      : natural := HELP_4_START + HELP_4'length;
 
 -- Fill the WHS array with page start addresses and the length of each page.
 -- Make sure that array element 0 is always your Welcome page. If you don't use a welcome page, fill everything with zeros.
 constant WHS : WHS_RECORD_ARRAY_TYPE := (
    --- Welcome Screen
    (page_count    => 1,
-    page_start    => (SCR_WELCOME_START,  0, 0, 0),
-    page_length   => (SCR_WELCOME'length, 0, 0, 0)),
+    page_start    => (SCR_WELCOME_START,  0, 0, 0, 0),
+    page_length   => (SCR_WELCOME'length, 0, 0, 0, 0)),
 
    --- Help pages
-   (page_count    => 4,
-    page_start    => (HELP_1_START,  HELP_2_START,  HELP_3_START,  HELP_4_START),
-    page_length   => (HELP_1'length, HELP_2'length, HELP_3'length, HELP_4'length))
+   (page_count    => 5,
+    page_start    => (HELP_1_START,  HELP_2_START,  HELP_3_START,  HELP_4_START,  HELP_5_START),
+    page_length   => (HELP_1'length, HELP_2'length, HELP_3'length, HELP_4'length, HELP_5'length))
 );
 
 --------------------------------------------------------------------------------------------------------------------
@@ -374,7 +404,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 115;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 375;  -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -382,7 +412,7 @@ constant OPTM_SIZE         : natural := 115;  -- amount of items including empty
 -- Net size of the Options menu on the screen in characters (excluding the frame, which is hardcoded to two characters)
 -- Without submenus: Use OPTM_SIZE as height, otherwise count how large the actually visible main menu is.
 constant OPTM_DX           : natural := 24;
-constant OPTM_DY           : natural := 26;  -- the main menu: 26 lines (the Volume submenu has 17)
+constant OPTM_DY           : natural := 24;  -- the main menu: 24 lines (P3B; the Sticks submenu has 19, the Key lists 18)
 
 constant OPTM_ITEMS        : string :=
 
@@ -407,18 +437,278 @@ constant OPTM_ITEMS        : string :=
    "\n"                           &
    " Back to main menu\n"         &
    " ROM Data Swap\n"             &  -- bit-reversed HuCard dumps (upstream "ROM Data Swap")
-   " 6-button pad: %s\n"          &  -- P3: submenu Off / Auto / On (P2B: one switch; upstream "Controller: 6 Buttons")
+   " Controls\n"                  &  -- P3B: the submenus Sticks and Keys (padkit); was "6-button pad: %s"
+   " Controls\n"                  &
+   "\n"                           &
+   " Sticks\n"                    &  -- the sticks (padkit vhdl/padkit, mega65.vhd), Turbo Tap, Flip
+   " Sticks\n"                    &
+   "\n"                           &
+   " Port 1: %s\n"                &  -- the stick type of port 1 (pad_pkg.vhd STICK_*)
+   " Port 1 stick type\n"         &
+   "\n"                           &
+   " 1 button\n"                  &
+   " 2 btn C64\n"                 &
+   " 3 btn C64\n"                 &
+   " 5 btn C64\n"                 &
+   " 2 btn Amiga\n"               &
+   " 3 btn Amiga\n"               &
+   "\n"                           &
+   " Back\n"                      &
+   " Port 2: %s\n"                &  -- the stick type of port 2 (pad_pkg.vhd STICK_*)
+   " Port 2 stick type\n"         &
+   "\n"                           &
+   " 1 button\n"                  &
+   " 2 btn C64\n"                 &
+   " 3 btn C64\n"                 &
+   " 5 btn C64\n"                 &
+   " 2 btn Amiga\n"               &
+   " 3 btn Amiga\n"               &
+   "\n"                           &
+   " Back\n"                      &
+   "\n"                           &
+   " Fire: %s\n"                  &  -- the PC Engine button of the stick's Fire (both ports)
+   " Stick Fire\n"                &
+   "\n"                           &
+   " I \n"                        &
+   " II\n"                        &
+   " III\n"                       &
+   " IV\n"                        &
+   " V \n"                        &
+   " VI\n"                        &
+   " Select\n"                    &
+   " Run\n"                       &
+   " Nothing\n"                   &
+   "\n"                           &
+   " Back\n"                      &
+   " B2: %s\n"                    &  -- the PC Engine button of the stick's B2 (both ports)
+   " Stick button 2 (B2)\n"       &
+   "\n"                           &
+   " I \n"                        &
+   " II\n"                        &
+   " III\n"                       &
+   " IV\n"                        &
+   " V \n"                        &
+   " VI\n"                        &
+   " Select\n"                    &
+   " Run\n"                       &
+   " Nothing\n"                   &
+   "\n"                           &
+   " Back\n"                      &
+   " B3: %s\n"                    &  -- the PC Engine button of the stick's B3 (both ports)
+   " Stick button 3 (B3)\n"       &
+   "\n"                           &
+   " I \n"                        &
+   " II\n"                        &
+   " III\n"                       &
+   " IV\n"                        &
+   " V \n"                        &
+   " VI\n"                        &
+   " Select\n"                    &
+   " Run\n"                       &
+   " Nothing\n"                   &
+   "\n"                           &
+   " Back\n"                      &
+   " Select: %s\n"                &  -- the PC Engine button of the stick's Select (both ports)
+   " Stick Select\n"              &
+   "\n"                           &
+   " I \n"                        &
+   " II\n"                        &
+   " III\n"                       &
+   " IV\n"                        &
+   " V \n"                        &
+   " VI\n"                        &
+   " Select\n"                    &
+   " Run\n"                       &
+   " Nothing\n"                   &
+   "\n"                           &
+   " Back\n"                      &
+   " Start: %s\n"                 &  -- the PC Engine button of the stick's Start (both ports)
+   " Stick Start\n"               &
+   "\n"                           &
+   " I \n"                        &
+   " II\n"                        &
+   " III\n"                       &
+   " IV\n"                        &
+   " V \n"                        &
+   " VI\n"                        &
+   " Select\n"                    &
+   " Run\n"                       &
+   " Nothing\n"                   &
+   "\n"                           &
+   " Back\n"                      &
+   "\n"                           &
+   " 6-button pad: %s\n"          &  -- P3: Off / Auto / On (P2B: one switch; upstream "Controller: 6 Buttons"); P3B: in Sticks
    " 6-button pad\n"              &
    "\n"                           &
-   " Off\n"                       &  -- a 2-button pad
-   " Auto\n"                      &  -- the Avenue Pad 6 only for HuCards of 2.5 MB (Street Fighter II')
-   " On\n"                        &  -- always the Avenue Pad 6 protocol (homebrew)
+   " Off\n"                       &
+   " Auto\n"                      &
+   " On\n"                        &
+   "\n"                           &
+   " Back\n"                      &
+   " Turbo Tap\n"                 &  -- P2B: pad 2 = joystick port 2 (upstream "Turbo Tap")
+   " Flip joystick ports\n"       &  -- P3B: flipped in mega65.vhd after the stick decoders
+   "\n"                           &
+   " Test the sticks\n"           &  -- an action: m2m-rom.asm OSM_SEL_POST shows the stick test screen
+   " Default sticks\n"            &  -- an action: every line of Sticks to its default
+   "\n"                           &
+   " Back\n"                      &
+   " Keys\n"                      &  -- the key of each PC Engine button (pad 1)
+   " Keys\n"                      &
+   "\n"                           &
+   " I: %s\n"                     &  -- the key of I: the first line follows the 6-button protocol
+   " Key for I\n"                 &
+   "\n"                           &
+   " X (C in 6-btn)\n"            &
+   " Z \n"                        &
+   " X \n"                        &
+   " C \n"                        &
+   " V \n"                        &
+   " A \n"                        &
+   " S \n"                        &
+   " D \n"                        &
+   " Q \n"                        &
+   " W \n"                        &
+   " 1 \n"                        &
+   " 2 \n"                        &
+   " Space\n"                     &
+   " Return\n"                    &
+   "\n"                           &
+   " Back\n"                      &
+   " II: %s\n"                    &  -- the key of II: the first line follows the 6-button protocol
+   " Key for II\n"                &
+   "\n"                           &
+   " Z (X in 6-btn)\n"            &
+   " Z \n"                        &
+   " X \n"                        &
+   " C \n"                        &
+   " V \n"                        &
+   " A \n"                        &
+   " S \n"                        &
+   " D \n"                        &
+   " Q \n"                        &
+   " W \n"                        &
+   " 1 \n"                        &
+   " 2 \n"                        &
+   " Space\n"                     &
+   " Return\n"                    &
+   "\n"                           &
+   " Back\n"                      &
+   " III: %s\n"                   &  -- the key of III
+   " Key for III\n"               &
+   "\n"                           &
+   " Z \n"                        &
+   " X \n"                        &
+   " C \n"                        &
+   " V \n"                        &
+   " A \n"                        &
+   " S \n"                        &
+   " D \n"                        &
+   " Q \n"                        &
+   " W \n"                        &
+   " 1 \n"                        &
+   " 2 \n"                        &
+   " Space\n"                     &
+   " Return\n"                    &
+   "\n"                           &
+   " Back\n"                      &
+   " IV: %s\n"                    &  -- the key of IV
+   " Key for IV\n"                &
+   "\n"                           &
+   " Z \n"                        &
+   " X \n"                        &
+   " C \n"                        &
+   " V \n"                        &
+   " A \n"                        &
+   " S \n"                        &
+   " D \n"                        &
+   " Q \n"                        &
+   " W \n"                        &
+   " 1 \n"                        &
+   " 2 \n"                        &
+   " Space\n"                     &
+   " Return\n"                    &
+   "\n"                           &
+   " Back\n"                      &
+   " V: %s\n"                     &  -- the key of V
+   " Key for V\n"                 &
+   "\n"                           &
+   " Z \n"                        &
+   " X \n"                        &
+   " C \n"                        &
+   " V \n"                        &
+   " A \n"                        &
+   " S \n"                        &
+   " D \n"                        &
+   " Q \n"                        &
+   " W \n"                        &
+   " 1 \n"                        &
+   " 2 \n"                        &
+   " Space\n"                     &
+   " Return\n"                    &
+   "\n"                           &
+   " Back\n"                      &
+   " VI: %s\n"                    &  -- the key of VI
+   " Key for VI\n"                &
+   "\n"                           &
+   " Z \n"                        &
+   " X \n"                        &
+   " C \n"                        &
+   " V \n"                        &
+   " A \n"                        &
+   " S \n"                        &
+   " D \n"                        &
+   " Q \n"                        &
+   " W \n"                        &
+   " 1 \n"                        &
+   " 2 \n"                        &
+   " Space\n"                     &
+   " Return\n"                    &
+   "\n"                           &
+   " Back\n"                      &
+   " Select: %s\n"                &  -- the key of Select
+   " Key for Select\n"            &
+   "\n"                           &
+   " Z \n"                        &
+   " X \n"                        &
+   " C \n"                        &
+   " V \n"                        &
+   " A \n"                        &
+   " S \n"                        &
+   " D \n"                        &
+   " Q \n"                        &
+   " W \n"                        &
+   " 1 \n"                        &
+   " 2 \n"                        &
+   " Space\n"                     &
+   " Return\n"                    &
+   "\n"                           &
+   " Back\n"                      &
+   " Run: %s\n"                   &  -- the key of Run
+   " Key for Run\n"               &
+   "\n"                           &
+   " Z \n"                        &
+   " X \n"                        &
+   " C \n"                        &
+   " V \n"                        &
+   " A \n"                        &
+   " S \n"                        &
+   " D \n"                        &
+   " Q \n"                        &
+   " W \n"                        &
+   " 1 \n"                        &
+   " 2 \n"                        &
+   " Space\n"                     &
+   " Return\n"                    &
+   "\n"                           &
+   " Back\n"                      &
+   "\n"                           &
+   " Default keys\n"              &  -- an action: every line of Keys to its default
+   "\n"                           &
+   " Back\n"                      &
    "\n"                           &
    " Back to main menu\n"         &
-   " Turbo Tap\n"                 &  -- P2B: pad 2 = joystick port 2 (upstream "Turbo Tap")
    " MB128\n"                     &  -- P3: the Memory Base 128 on the pad port (upstream "MB128", Disabled)
    " CD fast seek\n"              &  -- CD1: upstream "CD Seek: Fast" (byte 13 bit 7 of a command to the drive)
-   " Flip joystick ports\n"       &
    " Pause when menu open\n"      &  -- with OPTM_PAUSE
    " Volume: %s\n"                &  -- Volume submenu
    " Volume Control\n"            &
@@ -528,6 +818,24 @@ constant OPTM_G_OSM_MODE    : integer := 22;
 constant OPTM_G_ABOUT_HELP  : integer := 23;
 constant OPTM_G_VOLUME      : integer := 31;
 constant OPTM_G_STEREO_MIX  : integer := 32;
+constant OPTM_G_PAD_TEST    : integer := 33;  -- P3B (padkit): "Test the sticks", an action of CORE/m2m-rom
+constant OPTM_G_PAD_TYPE1   : integer := 34;  -- P3B: the stick type of port 1 and 2
+constant OPTM_G_PAD_TYPE2   : integer := 35;
+constant OPTM_G_MAP_FIRE    : integer := 36;  -- P3B: the PC Engine button of each stick button (both ports)
+constant OPTM_G_MAP_B2      : integer := 37;
+constant OPTM_G_MAP_B3      : integer := 38;
+constant OPTM_G_MAP_SELECT  : integer := 39;
+constant OPTM_G_MAP_START   : integer := 40;
+constant OPTM_G_KEY_I       : integer := 41;  -- P3B: the key of each PC Engine button (pad 1)
+constant OPTM_G_KEY_II      : integer := 42;
+constant OPTM_G_KEY_III     : integer := 43;
+constant OPTM_G_KEY_IV      : integer := 44;
+constant OPTM_G_KEY_V       : integer := 45;
+constant OPTM_G_KEY_VI      : integer := 46;
+constant OPTM_G_KEY_SELECT  : integer := 47;
+constant OPTM_G_KEY_RUN     : integer := 48;
+constant OPTM_G_DEF_STICKS  : integer := 49;  -- P3B: "Default sticks" and "Default keys", actions of CORE/m2m-rom
+constant OPTM_G_DEF_KEYS    : integer := 50;
 
 -- Smart dependencies (dependency format 2, magic 0x2DEF, see M2M/rom/optm_deps.asm): bits 28..25 are a 4-bit mask of
 -- mother-group items, so a line can be visible for more than one selected item of its mother group:
@@ -567,18 +875,278 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_LINE,                                                   -- 
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
    OPTM_G_ROM_SWAP + OPTM_G_SINGLESEL,                            -- ROM Data Swap
+   OPTM_G_SUBMENU,                                                -- Controls
+   OPTM_G_HEADLINE,                                               -- Controls
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_SUBMENU,                                                -- Sticks
+   OPTM_G_HEADLINE,                                               -- Sticks
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_SUBMENU,                                                -- Port 1: %s
+   OPTM_G_HEADLINE,                                               -- Port 1 stick type
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_PAD_TYPE1,                                              -- 1 button
+   OPTM_G_PAD_TYPE1 + OPTM_G_STDSEL,                              -- 2 btn C64
+   OPTM_G_PAD_TYPE1,                                              -- 3 btn C64
+   OPTM_G_PAD_TYPE1,                                              -- 5 btn C64
+   OPTM_G_PAD_TYPE1,                                              -- 2 btn Amiga
+   OPTM_G_PAD_TYPE1,                                              -- 3 btn Amiga
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- Port 2: %s
+   OPTM_G_HEADLINE,                                               -- Port 2 stick type
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_PAD_TYPE2,                                              -- 1 button
+   OPTM_G_PAD_TYPE2 + OPTM_G_STDSEL,                              -- 2 btn C64
+   OPTM_G_PAD_TYPE2,                                              -- 3 btn C64
+   OPTM_G_PAD_TYPE2,                                              -- 5 btn C64
+   OPTM_G_PAD_TYPE2,                                              -- 2 btn Amiga
+   OPTM_G_PAD_TYPE2,                                              -- 3 btn Amiga
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_SUBMENU,                                                -- Fire: %s
+   OPTM_G_HEADLINE,                                               -- Stick Fire
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_MAP_FIRE + OPTM_G_STDSEL,                               -- I 
+   OPTM_G_MAP_FIRE,                                               -- II
+   OPTM_G_MAP_FIRE,                                               -- III
+   OPTM_G_MAP_FIRE,                                               -- IV
+   OPTM_G_MAP_FIRE,                                               -- V 
+   OPTM_G_MAP_FIRE,                                               -- VI
+   OPTM_G_MAP_FIRE,                                               -- Select
+   OPTM_G_MAP_FIRE,                                               -- Run
+   OPTM_G_MAP_FIRE,                                               -- Nothing
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- B2: %s
+   OPTM_G_HEADLINE,                                               -- Stick button 2 (B2)
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_MAP_B2,                                                 -- I 
+   OPTM_G_MAP_B2 + OPTM_G_STDSEL,                                 -- II
+   OPTM_G_MAP_B2,                                                 -- III
+   OPTM_G_MAP_B2,                                                 -- IV
+   OPTM_G_MAP_B2,                                                 -- V 
+   OPTM_G_MAP_B2,                                                 -- VI
+   OPTM_G_MAP_B2,                                                 -- Select
+   OPTM_G_MAP_B2,                                                 -- Run
+   OPTM_G_MAP_B2,                                                 -- Nothing
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- B3: %s
+   OPTM_G_HEADLINE,                                               -- Stick button 3 (B3)
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_MAP_B3,                                                 -- I 
+   OPTM_G_MAP_B3,                                                 -- II
+   OPTM_G_MAP_B3,                                                 -- III
+   OPTM_G_MAP_B3,                                                 -- IV
+   OPTM_G_MAP_B3,                                                 -- V 
+   OPTM_G_MAP_B3,                                                 -- VI
+   OPTM_G_MAP_B3,                                                 -- Select
+   OPTM_G_MAP_B3 + OPTM_G_STDSEL,                                 -- Run
+   OPTM_G_MAP_B3,                                                 -- Nothing
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- Select: %s
+   OPTM_G_HEADLINE,                                               -- Stick Select
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_MAP_SELECT,                                             -- I 
+   OPTM_G_MAP_SELECT,                                             -- II
+   OPTM_G_MAP_SELECT,                                             -- III
+   OPTM_G_MAP_SELECT,                                             -- IV
+   OPTM_G_MAP_SELECT,                                             -- V 
+   OPTM_G_MAP_SELECT,                                             -- VI
+   OPTM_G_MAP_SELECT + OPTM_G_STDSEL,                             -- Select
+   OPTM_G_MAP_SELECT,                                             -- Run
+   OPTM_G_MAP_SELECT,                                             -- Nothing
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- Start: %s
+   OPTM_G_HEADLINE,                                               -- Stick Start
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_MAP_START,                                              -- I 
+   OPTM_G_MAP_START,                                              -- II
+   OPTM_G_MAP_START,                                              -- III
+   OPTM_G_MAP_START,                                              -- IV
+   OPTM_G_MAP_START,                                              -- V 
+   OPTM_G_MAP_START,                                              -- VI
+   OPTM_G_MAP_START,                                              -- Select
+   OPTM_G_MAP_START + OPTM_G_STDSEL,                              -- Run
+   OPTM_G_MAP_START,                                              -- Nothing
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_LINE,                                                   -- 
    OPTM_G_SUBMENU,                                                -- 6-button pad: %s
    OPTM_G_HEADLINE,                                               -- 6-button pad
-   OPTM_G_LINE,                                                   --
+   OPTM_G_LINE,                                                   -- 
    OPTM_G_SIX_BUTTON,                                             -- Off
    OPTM_G_SIX_BUTTON + OPTM_G_STDSEL,                             -- Auto
    OPTM_G_SIX_BUTTON,                                             -- On
-   OPTM_G_LINE,                                                   --
-   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
    OPTM_G_TURBOTAP + OPTM_G_SINGLESEL,                            -- Turbo Tap
+   OPTM_G_FLIP_JOYS + OPTM_G_SINGLESEL,                           -- Flip joystick ports
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_PAD_TEST + OPTM_G_SINGLESEL,                            -- Test the sticks
+   OPTM_G_DEF_STICKS + OPTM_G_SINGLESEL,                          -- Default sticks
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- Keys
+   OPTM_G_HEADLINE,                                               -- Keys
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_SUBMENU,                                                -- I: %s
+   OPTM_G_HEADLINE,                                               -- Key for I
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_KEY_I + OPTM_G_STDSEL,                                  -- X (C in 6-btn)
+   OPTM_G_KEY_I,                                                  -- Z 
+   OPTM_G_KEY_I,                                                  -- X 
+   OPTM_G_KEY_I,                                                  -- C 
+   OPTM_G_KEY_I,                                                  -- V 
+   OPTM_G_KEY_I,                                                  -- A 
+   OPTM_G_KEY_I,                                                  -- S 
+   OPTM_G_KEY_I,                                                  -- D 
+   OPTM_G_KEY_I,                                                  -- Q 
+   OPTM_G_KEY_I,                                                  -- W 
+   OPTM_G_KEY_I,                                                  -- 1 
+   OPTM_G_KEY_I,                                                  -- 2 
+   OPTM_G_KEY_I,                                                  -- Space
+   OPTM_G_KEY_I,                                                  -- Return
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- II: %s
+   OPTM_G_HEADLINE,                                               -- Key for II
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_KEY_II + OPTM_G_STDSEL,                                 -- Z (X in 6-btn)
+   OPTM_G_KEY_II,                                                 -- Z 
+   OPTM_G_KEY_II,                                                 -- X 
+   OPTM_G_KEY_II,                                                 -- C 
+   OPTM_G_KEY_II,                                                 -- V 
+   OPTM_G_KEY_II,                                                 -- A 
+   OPTM_G_KEY_II,                                                 -- S 
+   OPTM_G_KEY_II,                                                 -- D 
+   OPTM_G_KEY_II,                                                 -- Q 
+   OPTM_G_KEY_II,                                                 -- W 
+   OPTM_G_KEY_II,                                                 -- 1 
+   OPTM_G_KEY_II,                                                 -- 2 
+   OPTM_G_KEY_II,                                                 -- Space
+   OPTM_G_KEY_II,                                                 -- Return
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- III: %s
+   OPTM_G_HEADLINE,                                               -- Key for III
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_KEY_III + OPTM_G_STDSEL,                                -- Z 
+   OPTM_G_KEY_III,                                                -- X 
+   OPTM_G_KEY_III,                                                -- C 
+   OPTM_G_KEY_III,                                                -- V 
+   OPTM_G_KEY_III,                                                -- A 
+   OPTM_G_KEY_III,                                                -- S 
+   OPTM_G_KEY_III,                                                -- D 
+   OPTM_G_KEY_III,                                                -- Q 
+   OPTM_G_KEY_III,                                                -- W 
+   OPTM_G_KEY_III,                                                -- 1 
+   OPTM_G_KEY_III,                                                -- 2 
+   OPTM_G_KEY_III,                                                -- Space
+   OPTM_G_KEY_III,                                                -- Return
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- IV: %s
+   OPTM_G_HEADLINE,                                               -- Key for IV
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_KEY_IV,                                                 -- Z 
+   OPTM_G_KEY_IV,                                                 -- X 
+   OPTM_G_KEY_IV,                                                 -- C 
+   OPTM_G_KEY_IV,                                                 -- V 
+   OPTM_G_KEY_IV + OPTM_G_STDSEL,                                 -- A 
+   OPTM_G_KEY_IV,                                                 -- S 
+   OPTM_G_KEY_IV,                                                 -- D 
+   OPTM_G_KEY_IV,                                                 -- Q 
+   OPTM_G_KEY_IV,                                                 -- W 
+   OPTM_G_KEY_IV,                                                 -- 1 
+   OPTM_G_KEY_IV,                                                 -- 2 
+   OPTM_G_KEY_IV,                                                 -- Space
+   OPTM_G_KEY_IV,                                                 -- Return
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- V: %s
+   OPTM_G_HEADLINE,                                               -- Key for V
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_KEY_V,                                                  -- Z 
+   OPTM_G_KEY_V,                                                  -- X 
+   OPTM_G_KEY_V,                                                  -- C 
+   OPTM_G_KEY_V,                                                  -- V 
+   OPTM_G_KEY_V,                                                  -- A 
+   OPTM_G_KEY_V + OPTM_G_STDSEL,                                  -- S 
+   OPTM_G_KEY_V,                                                  -- D 
+   OPTM_G_KEY_V,                                                  -- Q 
+   OPTM_G_KEY_V,                                                  -- W 
+   OPTM_G_KEY_V,                                                  -- 1 
+   OPTM_G_KEY_V,                                                  -- 2 
+   OPTM_G_KEY_V,                                                  -- Space
+   OPTM_G_KEY_V,                                                  -- Return
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- VI: %s
+   OPTM_G_HEADLINE,                                               -- Key for VI
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_KEY_VI,                                                 -- Z 
+   OPTM_G_KEY_VI,                                                 -- X 
+   OPTM_G_KEY_VI,                                                 -- C 
+   OPTM_G_KEY_VI,                                                 -- V 
+   OPTM_G_KEY_VI,                                                 -- A 
+   OPTM_G_KEY_VI,                                                 -- S 
+   OPTM_G_KEY_VI + OPTM_G_STDSEL,                                 -- D 
+   OPTM_G_KEY_VI,                                                 -- Q 
+   OPTM_G_KEY_VI,                                                 -- W 
+   OPTM_G_KEY_VI,                                                 -- 1 
+   OPTM_G_KEY_VI,                                                 -- 2 
+   OPTM_G_KEY_VI,                                                 -- Space
+   OPTM_G_KEY_VI,                                                 -- Return
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- Select: %s
+   OPTM_G_HEADLINE,                                               -- Key for Select
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_KEY_SELECT,                                             -- Z 
+   OPTM_G_KEY_SELECT,                                             -- X 
+   OPTM_G_KEY_SELECT,                                             -- C 
+   OPTM_G_KEY_SELECT,                                             -- V 
+   OPTM_G_KEY_SELECT,                                             -- A 
+   OPTM_G_KEY_SELECT,                                             -- S 
+   OPTM_G_KEY_SELECT,                                             -- D 
+   OPTM_G_KEY_SELECT,                                             -- Q 
+   OPTM_G_KEY_SELECT,                                             -- W 
+   OPTM_G_KEY_SELECT,                                             -- 1 
+   OPTM_G_KEY_SELECT,                                             -- 2 
+   OPTM_G_KEY_SELECT + OPTM_G_STDSEL,                             -- Space
+   OPTM_G_KEY_SELECT,                                             -- Return
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_SUBMENU,                                                -- Run: %s
+   OPTM_G_HEADLINE,                                               -- Key for Run
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_KEY_RUN,                                                -- Z 
+   OPTM_G_KEY_RUN,                                                -- X 
+   OPTM_G_KEY_RUN,                                                -- C 
+   OPTM_G_KEY_RUN,                                                -- V 
+   OPTM_G_KEY_RUN,                                                -- A 
+   OPTM_G_KEY_RUN,                                                -- S 
+   OPTM_G_KEY_RUN,                                                -- D 
+   OPTM_G_KEY_RUN,                                                -- Q 
+   OPTM_G_KEY_RUN,                                                -- W 
+   OPTM_G_KEY_RUN,                                                -- 1 
+   OPTM_G_KEY_RUN,                                                -- 2 
+   OPTM_G_KEY_RUN,                                                -- Space
+   OPTM_G_KEY_RUN + OPTM_G_STDSEL,                                -- Return
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_DEF_KEYS + OPTM_G_SINGLESEL,                            -- Default keys
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back
+   OPTM_G_LINE,                                                   -- 
+   OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
    OPTM_G_MB128 + OPTM_G_SINGLESEL,                               -- MB128
    OPTM_G_CD_FAST + OPTM_G_SINGLESEL,                             -- CD fast seek
-   OPTM_G_FLIP_JOYS + OPTM_G_SINGLESEL,                           -- Flip joystick ports
    OPTM_G_PAUSE + OPTM_G_SINGLESEL + OPTM_G_STDSEL,               -- Pause when menu open
    OPTM_G_SUBMENU,                                                -- Volume: %s
    OPTM_G_HEADLINE,                                               -- Volume Control

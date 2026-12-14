@@ -5,7 +5,8 @@
 --
 -- pce_core.sv holds the core itself (the machine, the HuCard download and the HuCard ROM). This
 -- file adds what the MiSTer framework gives the core on the MiSTer:
---   * pad 1: the MEGA65 joystick port 1 and keys, pad 2: joystick port 2 (keyboard mapping below)
+--   * pad 1: the MEGA65 joystick port 1 and keys, pad 2: joystick port 2 (keyboard mapping below;
+--     P3B: the sticks come in as virtual pads of padkit, mapped with the lists of the menu)
 --   * the backup RAM with its file on the SD card (pce_bram_sd.vhd, a virtual drive of the
 --     framework; its QNICE side comes in through the qnice_bram_* ports) and the drive LED
 --   * the HuCard download (ioctl) comes from pce_load.vhd (outside: it spans the QNICE and the
@@ -25,6 +26,7 @@ library ieee;
 
 library work;
    use work.globals.all;
+   use work.pad_pkg.all;
 
 entity main is
    generic (
@@ -70,22 +72,28 @@ entity main is
       kb_key_num_i           : in    integer range 0 to 79; -- cycles through all MEGA65 keys
       kb_key_pressed_n_i     : in    std_logic;             -- low active: debounced feedback: is kb_key_num_i pressed right now?
 
-      -- MEGA65 joysticks
-      joy_1_up_n_i           : in    std_logic;
-      joy_1_down_n_i         : in    std_logic;
-      joy_1_left_n_i         : in    std_logic;
-      joy_1_right_n_i        : in    std_logic;
-      joy_1_fire_n_i         : in    std_logic;
+      -- P3B: the sticks (padkit): the virtual pads of PC Engine pad 1 and pad 2 (pad_decoder.vhd in
+      -- mega65.vhd, gated and flipped there), active high, the bits PAD_* of pad_pkg.vhd
+      pad_1_i                : in    std_logic_vector(PAD_BITS - 1 downto 0);
+      pad_2_i                : in    std_logic_vector(PAD_BITS - 1 downto 0);
+      -- the Sticks and Keys submenus, 4 bits per entry: the button of Fire, B2, B3, Select, Start
+      -- (0-5 I-VI, 6 Select, 7 Run, 8 nothing) and the key of I, II, III, IV, V, VI, Select, Run
+      -- (0-12: C_KEYS below; 13, only for I and II: the key of the 6-button protocol)
+      pad_btn_map_i          : in    std_logic_vector(19 downto 0);
+      pad_key_map_i          : in    std_logic_vector(31 downto 0);
+      -- the stick test screen is open (pad_register.vhd): no key reaches the PC Engine
+      pad_test_on_i          : in    std_logic;
+      -- the keys for the test screen: bits 3:0 the cursor keys (PAD_UP .. PAD_RIGHT), bits 11:4 the
+      -- key of I, II, III, IV, V, VI, Select, Run (III-VI only with the 6-button protocol)
+      pad_keys_o             : out   std_logic_vector(11 downto 0);
+      six_active_o           : out   std_logic;    -- pce_core: the 6-button protocol is on
+
+      -- MEGA65 joysticks: the outputs (the inputs reach mega65.vhd's stick decoders)
       joy_1_up_n_o           : out   std_logic;
       joy_1_down_n_o         : out   std_logic;
       joy_1_left_n_o         : out   std_logic;
       joy_1_right_n_o        : out   std_logic;
       joy_1_fire_n_o         : out   std_logic;
-      joy_2_up_n_i           : in    std_logic;
-      joy_2_down_n_i         : in    std_logic;
-      joy_2_left_n_i         : in    std_logic;
-      joy_2_right_n_i        : in    std_logic;
-      joy_2_fire_n_i         : in    std_logic;
       joy_2_up_n_o           : out   std_logic;
       joy_2_down_n_o         : out   std_logic;
       joy_2_left_n_o         : out   std_logic;
@@ -160,25 +168,36 @@ architecture synthesis of main is
    constant C_KEY_RETURN     : natural := 1;
    constant C_KEY_HORZ_CRSR  : natural := 2;    -- cursor right (left: with shift)
    constant C_KEY_VERT_CRSR  : natural := 7;    -- cursor down (up: with shift)
+   constant C_KEY_W          : natural := 9;
    constant C_KEY_A          : natural := 10;
    constant C_KEY_Z          : natural := 12;
    constant C_KEY_S          : natural := 13;
    constant C_KEY_D          : natural := 18;
    constant C_KEY_C          : natural := 20;
    constant C_KEY_X          : natural := 23;
+   constant C_KEY_V          : natural := 31;
+   constant C_KEY_1          : natural := 56;
+   constant C_KEY_2          : natural := 59;
    constant C_KEY_SPACE      : natural := 60;
+   constant C_KEY_Q          : natural := 62;
    constant C_KEY_UP_CRSR    : natural := 73;   -- the cursor up key of the MEGA65 (also gives vert_crsr)
    constant C_KEY_LEFT_CRSR  : natural := 74;   -- the cursor left key of the MEGA65 (also gives horz_crsr)
 
+   -- P3B: the keys of the lists of the Keys submenu, in their order (as the Lynx core); the key
+   -- code 13 (C_KEY_FOLLOW, the lists of I and II): the key of the 6-button protocol
+   type     t_keys is array (0 to 12) of natural range 0 to 79;
+   constant C_KEYS           : t_keys := (C_KEY_Z, C_KEY_X, C_KEY_C, C_KEY_V, C_KEY_A, C_KEY_S, C_KEY_D,
+                                          C_KEY_Q, C_KEY_W, C_KEY_1, C_KEY_2, C_KEY_SPACE, C_KEY_RETURN);
+   constant C_K_Z            : natural := 0;    -- the keys of the 6-button protocol in C_KEYS
+   constant C_K_X            : natural := 1;
+   constant C_K_C            : natural := 2;
+   constant C_KEY_FOLLOW     : natural := 13;
+
    signal   key_up, key_down, key_left, key_right : std_logic := '0';
-   signal   key_select, key_run                   : std_logic := '0';
-   signal   key_z, key_x, key_c                   : std_logic := '0';   -- the keys themselves,
-   signal   key_a, key_s, key_d                   : std_logic := '0';   -- not their buttons
-   signal   btn_i, btn_ii, btn_iii                : std_logic;          -- pad 1 buttons of the keys
-   signal   btn_iv, btn_v, btn_vi                 : std_logic;
    signal   key_vert, key_horz                    : std_logic := '0';
+   signal   key_list                              : std_logic_vector(0 to 12) := (others => '0');  -- C_KEYS
    signal   six_active                            : std_logic;          -- P3: the 6-button protocol is on
-   signal   joy_0, joy_1                          : std_logic_vector(11 downto 0);
+   signal   joy_0, joy_1                          : std_logic_vector(11 downto 0) := (others => '0');
    signal   core_reset                            : std_logic;
 
    -- backup RAM (pce_top BRM_*) and its file
@@ -318,7 +337,8 @@ begin
    --------------------------------------------------------------------------------------------------
    -- Keyboard and joystick port 1: pad 1; joystick port 2: pad 2
    --
-   --   cursor keys        D-pad
+   -- The defaults of the Keys submenu (P3B; the keys of P3):
+   --   cursor keys        D-pad (fixed)
    --   Space              Select            Return     Run
    --   6-button protocol off: a 2-button pad, II I from the left
    --     Z  X             buttons II, I     C A S D do nothing
@@ -326,40 +346,47 @@ begin
    --     Z  X  C          buttons III, II, I
    --     A  S  D          buttons IV, V, VI
    --   The protocol is on with "6-button pad: On", and with "Auto" (the default, P3) only while a
-   --   HuCard of 2.5 MB is loaded (pce_core: six_active; Street Fighter II' Champion Edition)
-   --   joystick port 1    D-pad, fire = button I in both modes ("Flip joystick ports" in the
-   --                      menu: port 2)
-   --   joystick port 2    pad 2: D-pad, fire = button I; the PC Engine reads it only through
-   --                      the Turbo Tap ("Turbo Tap" in the menu), as on the real console with
-   --                      its single pad port
+   --   HuCard of 2.5 MB is loaded (pce_core: six_active; Street Fighter II' Champion Edition).
+   -- P3B: each button of pad 1 has a list in the Keys submenu (one of the 13 keys of C_KEYS); the
+   -- first line of the lists of I and II is the key of the 6-button protocol as above (I: X, or C
+   -- with the protocol on; II: Z, or X), the default. III-VI reach the PC Engine only while the
+   -- protocol is on (from the keys and the sticks), as before; the core reads them only then.
+   --
+   -- The sticks (P3B, padkit): pad_1_i and pad_2_i are the virtual pads of the two joystick ports
+   -- (mega65.vhd: the stick decoders, the gate, "Flip joystick ports"); each stick button (Fire, B2,
+   -- B3, Select, Start) gives the button of its list in the Sticks submenu, the same lists for both
+   -- ports. The defaults: Fire I, B2 II, B3 Run, Select Select, Start Run; the d-pad is the d-pad.
+   -- Pad 2 is read only through the Turbo Tap ("Turbo Tap" in the menu), as on the real console with
+   -- its single pad port. The keys stay on pad 1.
    --
    -- With the protocol on, a game that knows only the 2-button pad can misbehave: every CLR
    -- switches the pad between its two halves, and the second half reads 0000 on SEL 1 (all four
    -- directions pressed, how a 6-button game finds the pad), so such a game sees up, down, left and
    -- right held in every other frame, as with a real Avenue Pad 6 switched to 6 buttons (upstream
    -- warns about it; the Dragon's Curse menu of the P2B hardware test). Hence "Auto" (P3). The keys
-   -- are kept as keys (key_z ... key_d) and turned into buttons after that (btn_i ... btn_vi): a key
-   -- held while the protocol goes on or off gives its new button at once and leaves nothing pressed
+   -- are kept as keys (key_list) and turned into buttons after that (pad_proc): a key held while
+   -- the protocol goes on or off gives its new button at the next clock and leaves nothing pressed
    -- (pce_core also clears the second half of the 6-button pad when the protocol goes off). The
-   -- cursor up and left keys of the MEGA65 also press the vertical
-   -- and horizontal cursor key (with shift, as on the C64), so down and right only count without
-   -- them.
+   -- cursor up and left keys of the MEGA65 also press the vertical and horizontal cursor key (with
+   -- shift, as on the C64), so down and right only count without them.
+   --
+   -- P3B: while the stick test screen is open (pad_test_on_i) no key reaches the PC Engine, and
+   -- pad_keys_o gives the keys to the register of the screen (padkit pad_register.vhd, word 8);
+   -- mega65.vhd holds the sticks back. The framework gives the core no key at all while the
+   -- keyboard bit of its CSR is off (m2m_keyb.vhd), so the Shell turns that bit on for the screen.
    --------------------------------------------------------------------------------------------------
 
    keyboard_proc : process (clk_main_i)
    begin
       if rising_edge(clk_main_i) then
+         for k in C_KEYS'range loop
+            if kb_key_num_i = C_KEYS(k) then
+               key_list(k) <= not kb_key_pressed_n_i;
+            end if;
+         end loop;
          case kb_key_num_i is
-            when C_KEY_RETURN    => key_run    <= not kb_key_pressed_n_i;
             when C_KEY_HORZ_CRSR => key_horz   <= not kb_key_pressed_n_i;
             when C_KEY_VERT_CRSR => key_vert   <= not kb_key_pressed_n_i;
-            when C_KEY_A         => key_a      <= not kb_key_pressed_n_i;
-            when C_KEY_Z         => key_z      <= not kb_key_pressed_n_i;
-            when C_KEY_S         => key_s      <= not kb_key_pressed_n_i;
-            when C_KEY_D         => key_d      <= not kb_key_pressed_n_i;
-            when C_KEY_C         => key_c      <= not kb_key_pressed_n_i;
-            when C_KEY_X         => key_x      <= not kb_key_pressed_n_i;
-            when C_KEY_SPACE     => key_select <= not kb_key_pressed_n_i;
             when C_KEY_UP_CRSR   => key_up     <= not kb_key_pressed_n_i;
             when C_KEY_LEFT_CRSR => key_left   <= not kb_key_pressed_n_i;
             when others          => null;
@@ -370,36 +397,79 @@ begin
    key_down  <= key_vert and not key_up;
    key_right <= key_horz and not key_left;
 
-   -- the buttons of the keys (see above): off Z X = II I; on Z X C = III II I, A S D = IV V VI
-   btn_i   <= key_c when six_active = '1' else key_x;
-   btn_ii  <= key_x when six_active = '1' else key_z;
-   btn_iii <= key_z and six_active;
-   btn_iv  <= key_a and six_active;
-   btn_v   <= key_s and six_active;
-   btn_vi  <= key_d and six_active;
-
    -- pce_core (MiSTer order): 0 right, 1 left, 2 down, 3 up, 4 I, 5 II, 6 Select, 7 Run, 8 III,
    -- 9 IV, 10 V, 11 VI (active high)
-   joy_0 <= btn_vi &
-            btn_v &
-            btn_iv &
-            btn_iii &
-            key_run &
-            key_select &
-            btn_ii &
-            (btn_i     or not joy_1_fire_n_i) &
-            (key_up    or not joy_1_up_n_i) &
-            (key_down  or not joy_1_down_n_i) &
-            (key_left  or not joy_1_left_n_i) &
-            (key_right or not joy_1_right_n_i);
+   pad_proc : process (clk_main_i)
+      variable kbtn : std_logic_vector(7 downto 0);    -- the keys of I, II, III, IV, V, VI, Select, Run
+      variable kdir : std_logic_vector(3 downto 0);    -- the cursor keys, PAD_UP .. PAD_RIGHT
+      variable sbt1 : std_logic_vector(7 downto 0);    -- the stick buttons of pad 1 and 2, as kbtn
+      variable sbt2 : std_logic_vector(7 downto 0);
+      variable code : natural range 0 to 15;
+      variable sel  : natural range 0 to 15;
+   begin
+      if rising_edge(clk_main_i) then
+         kdir := (others => '0');
+         kdir(PAD_UP)    := key_up;
+         kdir(PAD_DOWN)  := key_down;
+         kdir(PAD_LEFT)  := key_left;
+         kdir(PAD_RIGHT) := key_right;
+         for b in 0 to 7 loop                                    -- the key of each button
+            code := to_integer(unsigned(pad_key_map_i(4 * b + 3 downto 4 * b)));
+            kbtn(b) := '0';
+            if code <= 12 then
+               kbtn(b) := key_list(code);
+            elsif code = C_KEY_FOLLOW and b = 0 then             -- I: C with the protocol on, else X
+               if six_active = '1' then
+                  kbtn(b) := key_list(C_K_C);
+               else
+                  kbtn(b) := key_list(C_K_X);
+               end if;
+            elsif code = C_KEY_FOLLOW and b = 1 then             -- II: X with the protocol on, else Z
+               if six_active = '1' then
+                  kbtn(b) := key_list(C_K_X);
+               else
+                  kbtn(b) := key_list(C_K_Z);
+               end if;
+            end if;
+         end loop;
+         kbtn(5 downto 2) := kbtn(5 downto 2) and (5 downto 2 => six_active);   -- III-VI
+         pad_keys_o <= kbtn & kdir;                              -- for the test screen
+         if pad_test_on_i = '1' then                             -- and only for it
+            kbtn := (others => '0');
+            kdir := (others => '0');
+         end if;
 
-   joy_1 <= "0000" &                -- III-VI
-            "000" &                 -- Run, Select, II
-            (not joy_2_fire_n_i) &
-            (not joy_2_up_n_i) &
-            (not joy_2_down_n_i) &
-            (not joy_2_left_n_i) &
-            (not joy_2_right_n_i);
+         sbt1 := (others => '0');                                -- the stick buttons
+         sbt2 := (others => '0');
+         for i in 0 to 4 loop
+            sel := to_integer(unsigned(pad_btn_map_i(4 * i + 3 downto 4 * i)));
+            if sel <= 7 then
+               if pad_1_i(PAD_FIRE + i) = '1' then
+                  sbt1(sel) := '1';
+               end if;
+               if pad_2_i(PAD_FIRE + i) = '1' then
+                  sbt2(sel) := '1';
+               end if;
+            end if;
+         end loop;
+
+         joy_0 <= ((kbtn(5 downto 2) or sbt1(5 downto 2)) and (11 downto 8 => six_active)) &
+                  (kbtn(7) or sbt1(7)) &                         -- Run
+                  (kbtn(6) or sbt1(6)) &                         -- Select
+                  (kbtn(1) or sbt1(1)) &                         -- II
+                  (kbtn(0) or sbt1(0)) &                         -- I
+                  (kdir(PAD_UP)    or pad_1_i(PAD_UP)) &
+                  (kdir(PAD_DOWN)  or pad_1_i(PAD_DOWN)) &
+                  (kdir(PAD_LEFT)  or pad_1_i(PAD_LEFT)) &
+                  (kdir(PAD_RIGHT) or pad_1_i(PAD_RIGHT));
+
+         joy_1 <= (sbt2(5 downto 2) and (11 downto 8 => six_active)) &
+                  sbt2(7) & sbt2(6) & sbt2(1) & sbt2(0) &
+                  pad_2_i(PAD_UP) & pad_2_i(PAD_DOWN) & pad_2_i(PAD_LEFT) & pad_2_i(PAD_RIGHT);
+      end if;
+   end process pad_proc;
+
+   six_active_o <= six_active;
 
    -- P2B: the PC Engine also waits in reset while a backup RAM file loads
    core_reset <= rst_main_i or reset_soft_i or reset_hard_i or bram_hold;

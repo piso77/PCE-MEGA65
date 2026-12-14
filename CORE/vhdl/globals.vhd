@@ -98,7 +98,12 @@ constant C_DEV_PCE_CDLINK     : std_logic_vector(15 downto 0) := x"0105";     --
                                                                                -- (window 0xFFFF) is the one of the line CD-ROM
 constant C_DEV_PCE_SYSCARD    : std_logic_vector(15 downto 0) := x"0106";     -- CD1 S3: the System Card (pce_load device 2,
                                                                                -- ioctl index 0 "PCE"); not a menu line
-constant C_DEV_VFILTERS       : std_logic_vector(15 downto 0) := x"010B";     -- HDMI filter coefficients (read-only BRAM, video_filters.vhd)
+-- P3B: the sticks (padkit, vhdl/padkit; mega65.vhd)
+constant C_DEV_PCE_PAD        : std_logic_vector(15 downto 0) := x"0107";     -- the register of the stick test screen
+                                                                               -- (padkit pad_register.vhd, the Shell: stick_test.asm)
+constant C_DEV_PCE_PADMODE    : std_logic_vector(15 downto 0) := x"0108";     -- read only, bit 0: the 6-button protocol is on
+                                                                               -- (pce_core six_active): the key of a "follow" line
+constant C_DEV_VFILTERS      : std_logic_vector(15 downto 0) := x"010B";     -- HDMI filter coefficients (read-only BRAM, video_filters.vhd)
 
 ----------------------------------------------------------------------------------------------------------
 -- Virtual Drive Management System

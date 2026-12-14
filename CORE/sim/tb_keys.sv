@@ -15,9 +15,14 @@
 //   and fire = I, joystick port 2 = pad 2 (D-pad, fire = I); the keys never reach pad 2
 //
 // T: the option switched while keys are held (X, C, Z, A S D, X and C, the joystick fire): pad 1
-// must show the buttons of the new mode at once (2 clk_main after the switch: the buttons are
-// made from the keys without a register) and still after 3 keyboard scans; after the release
-// nothing may stay pressed, in the mode of the release and after a switch back.
+// must show the buttons of the new mode at once (2 clk_main after the switch: since P3B the
+// buttons come through one register, pad_proc) and still after 3 keyboard scans; after the
+// release nothing may stay pressed, in the mode of the release and after a switch back.
+//
+// P3B: main.vhd gets the keys and buttons of the Sticks and Keys menus as maps (pad_btn_map_i,
+// pad_key_map_i) and the sticks as padkit pads (pad_1_i, pad_2_i); the bench gives it the
+// defaults of the menus, so every check of P3 stands as it was: the defaults are the keys of P3.
+// What the maps and the test screen do is the job of tb_m65pad.vhd (mega65.vhd).
 //
 //   ./run_keys.sh                       (MAIN_VHD=<file>: a mutant, see mutate_keys.sh)
 //
@@ -192,11 +197,15 @@ main #(.G_BRAM_QUIET_BITS(12)) dut
 	.raw_rgb_i(1'b0), .audio_boost_i(2'b00), .rom_swap_i(1'b0),
 	.six_on_i(six), .six_auto_i(auto_), .turbotap_i(tap), .mb128_i(1'b0),
 	.kb_key_num_i(kb_num), .kb_key_pressed_n_i(kb_pressed_n),
-	.joy_1_up_n_i(~joy1[3]), .joy_1_down_n_i(~joy1[2]), .joy_1_left_n_i(~joy1[1]),
-	.joy_1_right_n_i(~joy1[0]), .joy_1_fire_n_i(~joy1[4]),
+	// P3B: the sticks come as the pads of padkit (pad_pkg: 0 up, 1 down, 2 left, 3 right, 4 Fire;
+	// a 1-button joystick), with the defaults of the Sticks and Keys menus (mega65.vhd: Fire = I,
+	// B2 = II, B3 = Run, Select = Select, Start = Run; I and II follow the 6-button protocol,
+	// III Z, IV A, V S, VI D, Select Space, Run Return) and the stick test screen closed
+	.pad_1_i({4'b0, joy1[4], joy1[0], joy1[1], joy1[2], joy1[3]}),
+	.pad_2_i({4'b0, joy2[4], joy2[0], joy2[1], joy2[2], joy2[3]}),
+	.pad_btn_map_i(20'h76710), .pad_key_map_i(32'hCB6540DD), .pad_test_on_i(1'b0),
+	.pad_keys_o(), .six_active_o(),
 	.joy_1_up_n_o(), .joy_1_down_n_o(), .joy_1_left_n_o(), .joy_1_right_n_o(), .joy_1_fire_n_o(),
-	.joy_2_up_n_i(~joy2[3]), .joy_2_down_n_i(~joy2[2]), .joy_2_left_n_i(~joy2[1]),
-	.joy_2_right_n_i(~joy2[0]), .joy_2_fire_n_i(~joy2[4]),
 	.joy_2_up_n_o(), .joy_2_down_n_o(), .joy_2_left_n_o(), .joy_2_right_n_o(), .joy_2_fire_n_o(),
 	.video_ce_o(), .video_ce_ovl_o(), .video_red_o(), .video_green_o(), .video_blue_o(),
 	.video_vs_o(), .video_hs_o(), .video_hblank_o(), .video_vblank_o(),

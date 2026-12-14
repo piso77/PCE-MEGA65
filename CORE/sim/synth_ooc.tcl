@@ -26,7 +26,8 @@ foreach line [split [exec $sim/core_files.sh] "\n"] {
 }
 read_vhdl -vhdl2008 [list $m2m/QNICE/vhdl/tools.vhd $m2m/vhdl/controllers/HDMI/types_pkg.vhd \
   $m2m/vhdl/av_pipeline/video_modes_pkg.vhd $m2m/vhdl/QNICE/qnice_globals.vhd $core/vhdl/globals.vhd \
-  $core/vhdl/pce_load.vhd $m2m/vhdl/vdrives.vhd $core/vhdl/pce_bram_sd.vhd $core/vhdl/pce_cd_link.vhd \
+  $core/vhdl/padkit/pad_pkg.vhd $core/vhdl/pce_load.vhd $m2m/vhdl/vdrives.vhd $core/vhdl/pce_bram_sd.vhd \
+  $core/vhdl/pce_cd_link.vhd \
   $core/vhdl/main.vhd]
 synth_design -top $top -part $part -mode out_of_context -flatten_hierarchy rebuilt
 foreach {port name per} {clk_main_i clk_main 23.280 clk_sdram_i clk_sdram 11.640

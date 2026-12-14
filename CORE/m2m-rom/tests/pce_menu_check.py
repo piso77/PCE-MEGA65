@@ -14,6 +14,12 @@ menu line numbers that ../../vhdl/mega65.vhd uses (C_MENU_* and the subtypes).
   * each C_MENU_* constant points at the line with the expected text and group
   * the help pages fit the OSM: at most 26 lines of 30 characters, no < or >
     (the font draws them as arrows); CD1: four pages HELP_1 .. HELP_4, the CD-ROM page third
+  * P3B: the Controls submenu (padkit): the main menu at most 24 lines; Controls holds Sticks
+    and Keys; the lines of Sticks and Keys in their order; every list (stick types, the buttons
+    of Fire, B2, B3, Select and Start, the keys of I .. Run) with its entries in order and its
+    default; one-letter labels with a trailing space (else a stray "s" of "%s" shows); every
+    opener fits OPTM_DX with its longest label; C_KEYS of main.vhd in the order of the key lists;
+    the counts of radio_hold in mega65.vhd = the sizes of the lists; CORE_VERSION "P3B"
 
 Usage: python3 pce_menu_check.py   (ends with "RESULT: PASS")
 done by Paolo Pisati in 2026 and licensed under GPL v3
@@ -47,6 +53,7 @@ check(len(groups) == size, f"OPTM_GROUPS: {len(groups)} entries, OPTM_SIZE {size
 check(sum("OPTM_G_START" in g for g in groups) == 1, "exactly one OPTM_G_START")
 check(all(len(t.replace("%s", "")) <= dx for t in items), f"every line fits OPTM_DX = {dx}")
 gid = {n: int(v) for n, v in re.findall(r"constant (OPTM_G_\w+)\s*:\s*integer := (\d+);", cfg)}
+ver = re.search(r'constant CORE_VERSION : string := "([^"]*)";', cfg).group(1)
 radio = {}
 for g in groups:
     parts = [p.strip() for p in g.split("+")]
@@ -103,12 +110,28 @@ EXP = {"OVERSCAN": "Overscan visible", "BORDER_BLACK": "Border: Black", "SPRITES
        "HDMI_FLT_SHARP": "Sharp Bilinear", "HDMI_FLT_BICUBIC": "Bicubic", "HDMI_FLT_SMOOTH": "Smooth",
        "HDMI_FLT_LANCZOS": "Lanczos", "HDMI_FLT_SCANLINES": "Scanlines", "HDMI_FLT_CRT_SVIDEO": "CRT (S-Video)",
        "HDMI_FLT_CRT_COMPOSITE": "CRT (Composite)", "VGA_STD": "Standard", "VGA_15KHZHSVS": "15 kHz with HS/VS",
-       "VGA_15KHZCS": "15 kHz with CSYNC"}
+       "VGA_15KHZCS": "15 kHz with CSYNC",
+       # P3B: the Controls submenu
+       "PAD1_1BTN": "1 button", "PAD2_1BTN": "1 button", "MAP_FIRE_I": "I", "MAP_B2_I": "I", "MAP_B3_I": "I",
+       "MAP_SELECT_I": "I", "MAP_START_I": "I", "PAD_TEST": "Test the sticks", "DEF_STICKS": "Default sticks",
+       "KEY_I_FOL": "X (C in 6-btn)", "KEY_II_FOL": "Z (X in 6-btn)", "KEY_III_Z": "Z", "KEY_IV_Z": "Z",
+       "KEY_V_Z": "Z", "KEY_VI_Z": "Z", "KEY_SELECT_Z": "Z", "KEY_RUN_Z": "Z", "DEF_KEYS": "Default keys"}
+# the group of a C_MENU_* line (P3B: the lines of the Controls submenu)
+GRP = {"SIX_OFF": "OPTM_G_SIX_BUTTON", "SIX_AUTO": "OPTM_G_SIX_BUTTON", "SIX_ON": "OPTM_G_SIX_BUTTON",
+       "TURBOTAP": "OPTM_G_TURBOTAP", "FLIP_JOYS": "OPTM_G_FLIP_JOYS", "PAD1_1BTN": "OPTM_G_PAD_TYPE1",
+       "PAD2_1BTN": "OPTM_G_PAD_TYPE2", "MAP_FIRE_I": "OPTM_G_MAP_FIRE", "MAP_B2_I": "OPTM_G_MAP_B2",
+       "MAP_B3_I": "OPTM_G_MAP_B3", "MAP_SELECT_I": "OPTM_G_MAP_SELECT", "MAP_START_I": "OPTM_G_MAP_START",
+       "PAD_TEST": "OPTM_G_PAD_TEST", "DEF_STICKS": "OPTM_G_DEF_STICKS", "KEY_I_FOL": "OPTM_G_KEY_I",
+       "KEY_II_FOL": "OPTM_G_KEY_II", "KEY_III_Z": "OPTM_G_KEY_III", "KEY_IV_Z": "OPTM_G_KEY_IV",
+       "KEY_V_Z": "OPTM_G_KEY_V", "KEY_VI_Z": "OPTM_G_KEY_VI", "KEY_SELECT_Z": "OPTM_G_KEY_SELECT",
+       "KEY_RUN_Z": "OPTM_G_KEY_RUN", "DEF_KEYS": "OPTM_G_DEF_KEYS"}
 found = dict((n, int(v)) for n, v in re.findall(r"constant C_MENU_(\w+)\s*:\s*natural := (\d+);", top))
 check(set(found) == set(EXP), "mega65.vhd: the expected C_MENU_* constants")
 for n, t in sorted(EXP.items()):
     i = found.get(n, -1)
-    check(0 <= i < size and items[i].strip() == t, f"C_MENU_{n} = {i}: '{t}'")
+    g = f" in {GRP[n]}" if n in GRP else ""
+    check(0 <= i < size and items[i].strip() == t and (n not in GRP or groups[i].split("+")[0].strip() == GRP[n]),
+          f"C_MENU_{n} = {i}: '{t}'{g}")
 SUB = {"C_MENU_VOLUME": ("OPTM_G_VOLUME", "100%"),
        "c_menu_osm_scaling": ("OPTM_G_OSM_MODE", "100%")}
 for n, (g, first) in sorted(SUB.items()):
@@ -126,16 +149,113 @@ check([found.get(n) for n in ("SIX_OFF", "SIX_AUTO", "SIX_ON")] == sidx and len(
       and [("OPTM_G_STDSEL" in groups[i]) for i in sidx] == [False, True, False]
       and items[sidx[0] - 3].strip() == "6-button pad: %s" and "OPTM_G_SUBMENU" in groups[sidx[0] - 3],
       f"C_MENU_SIX_*: the lines {sidx} of OPTM_G_SIX_BUTTON (Off, Auto, On; Auto the default) in the submenu")
+# ---- P3B: the Controls submenu
+def lines_of(start):
+    """the lines of the menu (start 0) or of the submenu whose first line is start, nested
+    submenus as their opener line: (index, text, group)"""
+    out, depth, i = [], 0, start
+    while i < size:
+        g = groups[i]
+        sub, close = "OPTM_G_SUBMENU" in g, "OPTM_G_CLOSE" in g
+        if depth == 0:
+            out.append((i, items[i].strip(), g))
+        if sub and not close:
+            depth += 1
+        elif sub and close:
+            if depth == 0:
+                return out
+            depth -= 1
+        i += 1
+    return out
+def opener(parent, text):
+    for i, t, g in parent:
+        if t == text and "OPTM_G_SUBMENU" in g and "OPTM_G_CLOSE" not in g:
+            return i
+    return None
+main = lines_of(0)
+check(len(main) <= 24 and dy == 24, f"P3B: the main menu: {len(main)} lines (at most 24), OPTM_DY {dy} (24)")
+for t in ("6-button pad: %s", "Turbo Tap", "Flip joystick ports"):
+    check(all(x[1] != t for x in main), f"P3B: '{t}' is no longer in the main menu")
+c = opener(main, "Controls")
+check(c is not None, "P3B: the main menu has the submenu 'Controls'")
+ctl = lines_of(c + 1) if c is not None else []
+check([x[1] for x in ctl] == ["Controls", "", "Sticks", "Keys", "", "Back to main menu"],
+      f"P3B: Controls: {[x[1] for x in ctl]}")
+st, ke = opener(ctl, "Sticks"), opener(ctl, "Keys")
+sticks = lines_of(st + 1) if st is not None else []
+keys = lines_of(ke + 1) if ke is not None else []
+check([x[1] for x in sticks] == ["Sticks", "", "Port 1: %s", "Port 2: %s", "", "Fire: %s", "B2: %s", "B3: %s",
+                                 "Select: %s", "Start: %s", "", "6-button pad: %s", "Turbo Tap",
+                                 "Flip joystick ports", "", "Test the sticks", "Default sticks", "", "Back"],
+      f"P3B: Sticks: {[x[1] for x in sticks]}")
+check([x[1] for x in keys] == ["Keys", "", "I: %s", "II: %s", "III: %s", "IV: %s", "V: %s", "VI: %s",
+                               "Select: %s", "Run: %s", "", "Default keys", "", "Back"],
+      f"P3B: Keys: {[x[1] for x in keys]}")
+for t, g in (("Turbo Tap", "OPTM_G_TURBOTAP"), ("Flip joystick ports", "OPTM_G_FLIP_JOYS"),
+             ("Test the sticks", "OPTM_G_PAD_TEST"), ("Default sticks", "OPTM_G_DEF_STICKS")):
+    x = [y for y in sticks if y[1] == t]
+    check(len(x) == 1 and x[0][2].split("+")[0].strip() == g and "OPTM_G_SINGLESEL" in x[0][2]
+          and "OPTM_G_STDSEL" not in x[0][2], f"P3B: Sticks: '{t}' a {g} toggle, off by default")
+x = [y for y in keys if y[1] == "Default keys"]
+check(len(x) == 1 and x[0][2].split("+")[0].strip() == "OPTM_G_DEF_KEYS" and "OPTM_G_SINGLESEL" in x[0][2]
+      and "OPTM_G_STDSEL" not in x[0][2], "P3B: Keys: 'Default keys' a OPTM_G_DEF_KEYS toggle, off by default")
+TYPES = ["1 button", "2 btn C64", "3 btn C64", "5 btn C64", "2 btn Amiga", "3 btn Amiga"]
+BTNS = ["I", "II", "III", "IV", "V", "VI", "Select", "Run", "Nothing"]
+KEYS = ["Z", "X", "C", "V", "A", "S", "D", "Q", "W", "1", "2", "Space", "Return"]
+LISTS = [(sticks, "Port 1: %s", "OPTM_G_PAD_TYPE1", TYPES, "2 btn C64", "PAD1_1BTN"),
+         (sticks, "Port 2: %s", "OPTM_G_PAD_TYPE2", TYPES, "2 btn C64", "PAD2_1BTN"),
+         (sticks, "Fire: %s", "OPTM_G_MAP_FIRE", BTNS, "I", "MAP_FIRE_I"),
+         (sticks, "B2: %s", "OPTM_G_MAP_B2", BTNS, "II", "MAP_B2_I"),
+         (sticks, "B3: %s", "OPTM_G_MAP_B3", BTNS, "Run", "MAP_B3_I"),
+         (sticks, "Select: %s", "OPTM_G_MAP_SELECT", BTNS, "Select", "MAP_SELECT_I"),
+         (sticks, "Start: %s", "OPTM_G_MAP_START", BTNS, "Run", "MAP_START_I"),
+         (sticks, "6-button pad: %s", "OPTM_G_SIX_BUTTON", ["Off", "Auto", "On"], "Auto", "SIX_OFF"),
+         (keys, "I: %s", "OPTM_G_KEY_I", ["X (C in 6-btn)"] + KEYS, "X (C in 6-btn)", "KEY_I_FOL"),
+         (keys, "II: %s", "OPTM_G_KEY_II", ["Z (X in 6-btn)"] + KEYS, "Z (X in 6-btn)", "KEY_II_FOL"),
+         (keys, "III: %s", "OPTM_G_KEY_III", KEYS, "Z", "KEY_III_Z"),
+         (keys, "IV: %s", "OPTM_G_KEY_IV", KEYS, "A", "KEY_IV_Z"),
+         (keys, "V: %s", "OPTM_G_KEY_V", KEYS, "S", "KEY_V_Z"),
+         (keys, "VI: %s", "OPTM_G_KEY_VI", KEYS, "D", "KEY_VI_Z"),
+         (keys, "Select: %s", "OPTM_G_KEY_SELECT", KEYS, "Space", "KEY_SELECT_Z"),
+         (keys, "Run: %s", "OPTM_G_KEY_RUN", KEYS, "Return", "KEY_RUN_Z")]
+holds = {m.group(1): int(m.group(2)) for m in
+         re.finditer(r"radio_hold\(main_osm_control_i,\s*C_MENU_(\w+),\s*(\d+),", top)}
+for parent, op, g, want, dflt, first in LISTS:
+    o = opener(parent, op)
+    sub = lines_of(o + 1) if o is not None else []
+    radio_lines = [x for x in sub if x[2].split("+")[0].strip() == g]
+    labels = [x[1] for x in radio_lines]
+    defaults = [x[1] for x in radio_lines if "OPTM_G_STDSEL" in x[2]]
+    check(labels == want and defaults == [dflt] and radio_lines[0][0] == found.get(first),
+          f"P3B: '{op}': {len(labels)} entries of {g} in order, default '{dflt}', the first at C_MENU_{first}")
+    raw = [items[x[0]] for x in radio_lines]
+    check(all(r.endswith(" ") for r in raw if len(r.strip()) == 1),
+          f"P3B: '{op}': every one-letter label ends with a space")
+    w = len(items[o].replace("%s", max(want, key=len))) if o is not None else 99
+    check(w <= dx, f"P3B: '{op}' with '{max(want, key=len)}': {w} characters, OPTM_DX {dx}")
+    if first != "SIX_OFF":
+        check(holds.get(first) == len(want), f"P3B: mega65.vhd radio_hold of C_MENU_{first}: {holds.get(first)} lines ({len(want)})")
+mainvhd = open(os.path.join(VHDL, "main.vhd")).read()
+ck = re.search(r"constant C_KEYS\s*:\s*t_keys := \((.*?)\);", mainvhd, re.S)
+names = [n.replace("C_KEY_", "") for n in re.findall(r"C_KEY_\w+", ck.group(1))] if ck else []
+check([{"SPACE": "Space", "RETURN": "Return"}.get(n, n) for n in names] == KEYS,
+      f"P3B: main.vhd C_KEYS {names}: the order of the key lists")
+check(ver == "P3B", f"CORE_VERSION '{ver}' (P3B: a new settings file)")
 # the OPTM_ITEMS string is read through a 4K window: below 4096 characters
 olen = sum(len(t) + 2 for t in items)
 check(olen < 4096, f"OPTM_ITEMS: {olen} characters (below 4096)")
-# help pages (P2B: three, CD1: four; the WHS array names all of them)
-ver = re.search(r'constant CORE_VERSION : string := "([^"]*)";', cfg).group(1)
+# help pages (P2B: three, CD1: four, P3B: five, the Controls page second; the WHS array names all of them)
 hnames = re.findall(r"constant (HELP_\d+) : string :=", cfg)
-check(hnames == ["HELP_1", "HELP_2", "HELP_3", "HELP_4"] and const("WHS_MAX_PAGES", cfg) == 4
-      and re.search(r"page_count\s*=> 4,", cfg) is not None
-      and re.search(r"WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4;", cfg) is not None,
-      f"help pages {hnames}, WHS_MAX_PAGES 4, page_count 4, WHS_DATA in this order")
+check(hnames == ["HELP_1", "HELP_2", "HELP_3", "HELP_4", "HELP_5"] and const("WHS_MAX_PAGES", cfg) == 5
+      and re.search(r"page_count\s*=> 5,", cfg) is not None
+      and re.search(r"WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4 & HELP_5;", cfg) is not None
+      and re.search(r"page_start\s*=> \(HELP_1_START,\s*HELP_2_START,\s*HELP_3_START,\s*HELP_4_START,\s*HELP_5_START\)", cfg)
+      and re.search(r"page_length\s*=> \(HELP_1'length, HELP_2'length, HELP_3'length, HELP_4'length, HELP_5'length\)", cfg),
+      f"help pages {hnames}, WHS_MAX_PAGES 5, page_count 5, WHS_DATA and the WHS record in this order")
+h2 = re.search(r"constant HELP_2 : string :=(.*?);\n", cfg, re.S)
+h2 = "".join(re.findall(r'"((?:[^"\\]|\\n)*)"', h2.group(1))).replace("\\n", " ") if h2 else ""
+check(all(w in h2 for w in ("Controls", "Sticks", "Keys", "Test the sticks", "F1", "Default sticks", "Default keys")),
+      "P3B: HELP_2 is the Controls page (Sticks, Keys, Test the sticks, F1, Default sticks, Default keys)")
 for k, name in enumerate(hnames):
     m = re.search(r"constant %s : string :=(.*?);\n" % name, cfg, re.S)
     txt = "".join(re.findall(r'"((?:[^"\\]|\\n)*)"', m.group(1))).replace("\\n", "\n")
