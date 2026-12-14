@@ -3780,7 +3780,7 @@ def config_items(cfg):
 MENU_HEAP_HEADROOM = 180        # words that MENU_HEAP_SIZE keeps free at peak
 # MENU_HEAP_SIZE + HEAP_SIZE in each branch of m2m-rom.asm (see the comments
 # at HEAP_SIZE and at the stack there): firmware in ROM (RELEASE) or in RAM
-HEAP_TOTAL = {"RELEASE": 30208, "not RELEASE": 7168}
+HEAP_TOTAL = {"RELEASE": 29999, "not RELEASE": 7168}    # PCE P3B: 30208 - 209 (the stick test variables, the stack)
 
 
 def heap_branches(asm):

@@ -396,11 +396,17 @@ _PBA_RET        MOVE    R6, R8
 ; HANDLE_CORE_IO callback function:
 ;
 ; Called from HANDLE_IO in every iteration of the main loop and of all
-; blocking wait loops (see shell.asm). The PC Engine has nothing to do there.
+; blocking wait loops (see shell.asm). CD1: the CD-ROM drive (CD_SERVICE of
+; pce_cd.asm), first and as before. P3B: then the CSR to the register of the
+; stick test screen (PT_CORE_IO of the padkit file stick_test.asm, it keeps
+; every register): the core gives the PC Engine the sticks of a port only
+; while the joystick bit of that port is on, as the framework does with the
+; lines (it never gates the paddle pins, where buttons 2 and 3 are).
 ;
 ; Input/Output: none; all registers are preserved
 HANDLE_CORE_IO  SYSCALL(enter, 1)               ; CD1: the CD-ROM drive (pce_cd.asm)
                 RSUB    CD_SERVICE, 1
+                RSUB    PT_CORE_IO, 1           ; P3B: the sticks (pce_controls.asm)
                 SYSCALL(leave, 1)
                 RET
 
@@ -426,9 +432,55 @@ HANDLE_CORE_IO  SYSCALL(enter, 1)               ; CD1: the CD-ROM drive (pce_cd.
 ;   R8: 0=OK, else pointer to string with error message
 ;   R9: 0=OK, else error code
 OSM_SEL_POST    INCRB
+                CMP     PCE_OPTM_G_PAD_TEST, R8         ; P3B: Test the sticks
+                RBRA    _OSM_SEL_PADT, Z
+                CMP     PCE_OPTM_G_DEF_STICKS, R8       ; P3B: Default sticks
+                RBRA    _OSM_SEL_DSTK, Z
+                CMP     PCE_OPTM_G_DEF_KEYS, R8         ; P3B: Default keys
+                RBRA    _OSM_SEL_DKEY, Z
                 CMP     PCE_OPTM_G_HDMI_FILTER, R8      ; HDMI Filter changed:
                 RBRA    _OSM_SEL_PST_R, !Z              ; new coefficients, no
                 RSUB    LOAD_HDMI_FILTER, 1             ; reset
+                RBRA    _OSM_SEL_PST_R, 1
+
+                ; P3B: Test the sticks is an action, not a setting: the line
+                ; is cleared at once (never shown or saved as selected), the
+                ; KEYS block gets the keys of the 6-button protocol of the
+                ; moment (PCE_PT_KEYS), then the stick test screen runs until
+                ; Run/Stop or Help (PT_RUN of the padkit file stick_test.asm),
+                ; which draws the menu again when it ends
+_OSM_SEL_PADT   MOVE    PCE_OSM_PAD_TEST, R8
+                XOR     R9, R9
+                RSUB    M2M$FORCE_MENU, 1
+                RSUB    PCE_PT_KEYS, 1
+                RSUB    PT_RUN, 1
+                RBRA    _OSM_SEL_PST_R, 1
+
+                ; P3B: Default sticks and Default keys are actions too: the
+                ; line is cleared at once, then the lists of the submenu go
+                ; back to their defaults (PCE_DEFAULTS; Default sticks also
+                ; turns Turbo Tap and Flip joystick ports off) and the submenu
+                ; is drawn again, so that each "%s" shows the new selection.
+                ; The menu stays open (OPTM_RUN draws the cursor again); the
+                ; settings file gets the change when the menu closes.
+_OSM_SEL_DSTK   MOVE    PCE_OSM_DEF_STICKS, R8
+                XOR     R9, R9
+                RSUB    M2M$FORCE_MENU, 1
+                MOVE    PCE_OSM_TURBOTAP, R8            ; R9 = 0: off
+                RSUB    M2M$FORCE_MENU, 1
+                MOVE    PCE_OSM_FLIP_JOYS, R8
+                RSUB    M2M$FORCE_MENU, 1
+                MOVE    PCE_DEF_STICKS, R8              ; the stick types, the
+                MOVE    PCE_DEF_STICKS_N, R9            ; button lists and the
+                RBRA    _OSM_SEL_DEF, 1                 ; 6-button pad
+_OSM_SEL_DKEY   MOVE    PCE_OSM_DEF_KEYS, R8
+                XOR     R9, R9
+                RSUB    M2M$FORCE_MENU, 1
+                MOVE    PCE_KEYLISTS, R8                ; the eight Keys lists
+                MOVE    PT_KEYCOUNT, R9
+_OSM_SEL_DEF    RSUB    PCE_DEFAULTS, 1
+                RSUB    OPTM_SHOW, 1
+
 _OSM_SEL_PST_R  XOR     R8, R8
                 XOR     R9, R9
                 DECRB
@@ -705,6 +757,10 @@ PCE_AUTO_TAB    .DW     PCE_BRAM_NAME, PCE_OPTM_G_BRAM
 ; CD1: the CD-ROM drive (MiSTer pcecd on the Shell) and the System Card
 #include "pce_cd.asm"
 
+; P3B: the Controls submenu: the stick test screen of padkit, Default sticks,
+; Default keys
+#include "pce_controls.asm"
+
 ; This needs to be the last thing before the "Variables" sections starts
 END_OF_ROM      .DW 0
 
@@ -724,6 +780,12 @@ END_OF_ROM      .DW 0
 ; window 1 of cd_link, not in QNICE RAM)
 #include "pce_cd_vars.asm"
 
+; P3B: the variables of the stick test screen (padkit, 73 words) and the Keys
+; lists of its KEYS block for the 6-button protocol of the moment
+; (PCE_PT_KEYS in pce_controls.asm: PT_KEYCOUNT pairs)
+#include "stick_test_vars.asm"
+PT_KEYLISTS     .BLOCK  16
+
 ; ----------------------------------------------------------------------------
 ; Heap and Stack: Need to be located in RAM after the variables
 ; ----------------------------------------------------------------------------
@@ -731,24 +793,27 @@ END_OF_ROM      .DW 0
 ; The On-Screen-Menu uses the heap for several data structures. This heap
 ; is located before the main system heap in memory.
 ; You need to deduct MENU_HEAP_SIZE from the actual heap size below.
-; Example: If your HEAP_SIZE would be 30208, then you write 30208-2320=27888
-; instead, but when doing the sanity check calculations, you use 30208
+; Example: If your HEAP_SIZE would be 29999, then you write 29999-5573=24426
+; instead, but when doing the sanity check calculations, you use 29999
 ;
-; 2320 words comfortably fit the current menu: 115 items, 8 submenus and a
-; 1263-character OPTM_ITEMS string give budget 1 = 22 + 1263 + 4 * 115 = 1745
+; 5573 words comfortably fit the current menu: 375 items, 26 submenus and a
+; 3003-character OPTM_ITEMS string give budget 1 = 22 + 3003 + 4 * 375 = 4525
 ; words (record header + item string + the groups/stdsel/lines/dependency
 ; arrays, one word per item each). Budget 2 = (2 * VDRIVES_NUM + submenus +
-; CRTROM_MAN_NUM) x OSM width = 15 x 26 = 390 words for the "%s" replacement
-; strings and the parking slots of the drives. Peak use is 1745 + 390 = 2135,
-; leaving 185 words of headroom (menu_test.py wants 180; S3: 2304 -> 2320
-; for the third CRT/ROM line, the browser keeps 3947 entries instead of
-; 3949; CD1: the lines CD-ROM and CD fast seek, two
-; separators fewer; P3: two drives, nine more lines; P2B had a peak of 1887
-; in 2176 words; see LOG_HEAP1/LOG_HEAP2 on the serial console for the live
-; numbers).
+; CRTROM_MAN_NUM) x OSM width = 33 x 26 = 858 words for the "%s" replacement
+; strings and the parking slots of the drives. Peak use is 4525 + 858 = 5383,
+; leaving 190 words of headroom (menu_test.py wants 180, the Lynx core keeps
+; 190 too; P3B: the Controls submenu with Sticks and Keys, 260 more lines and
+; 18 more submenus, took the menu heap from 2320 to 5573 words; with the 89
+; words of the stick test variables and 120 more words of stack, see there,
+; the file browser heap went from 27888 to 24426 words: (24426 - 259) / 7 =
+; 3452 entries instead of 3947; S3: 2304 -> 2320 for the third CRT/ROM line;
+; CD1: the lines CD-ROM and CD fast seek, two separators fewer; P3: two
+; drives, nine more lines; P2B had a peak of 1887 in 2176 words; see
+; LOG_HEAP1/LOG_HEAP2 on the serial console for the live numbers).
 ; The OPTM_ITEMS string is read through a 4K window of config.vhd, so it must
-; stay below 4096 characters (1263 now); pce_menu_check.py checks it.
-MENU_HEAP_SIZE  .EQU 2320
+; stay below 4096 characters (3003 now); pce_menu_check.py checks it.
+MENU_HEAP_SIZE  .EQU 5573
 
 #ifndef RELEASE
 
@@ -756,21 +821,29 @@ MENU_HEAP_SIZE  .EQU 2320
 ; this needs to be the last variable before the monitor variables as it is
 ; only defined as "BLOCK 1" to avoid a large amount of null-values in
 ; the ROM file
-HEAP_SIZE       .EQU 4848                       ; 7168 - 2320 = 4848
+HEAP_SIZE       .EQU 1595                       ; 7168 - 5573 = 1595
 HEAP            .BLOCK 1
 
 ; in RELEASE mode: 27k of heap which leads to a better user experience when
 ; it comes to folders with a lot of files
 #else
 
-HEAP_SIZE       .EQU 27888                      ; 30208 - 2320 = 27888
+HEAP_SIZE       .EQU 24426                      ; 29999 - 5573 = 24426
 HEAP            .BLOCK 1
 
 ; The monitor variables use 22 words, round to 32 for being safe and subtract
 ; it from FF00 because this is at the moment the highest address that we
 ; can use as RAM: 0xFEE0
 ; Mind the menu: OPTM_RUN and OPTM_SHOW each reserve one stack word per menu
-; line (115 lines today), so a much larger menu needs a larger stack.
+; line (375 lines today), so a much larger menu needs a larger stack.
+; P3B: the stack starts at 0xFEE0 and ends at HEAP + 29999 (HEAP 0x8349 in
+; m2m-rom.lis): 1640 words. The browser keeps B_STACK_SIZE (768) at its top;
+; while a callback of the menu draws the menu again (a help page, the stick
+; test screen, Default sticks, Default keys) OPTM_RUN and OPTM_SHOW hold
+; 2 x 376 + 3 = 755 words of the rest, and 115 stay free (as in the Lynx
+; core; tests/rom_listing_test.py computes it from the listing and wants at
+; least 100). P3 had a total of 30208 and 1520 words of stack, of which the
+; menu of 115 lines held 235.
 
                 .ORG    0xFEE0                  ; @TODO: automate calculation
 #endif

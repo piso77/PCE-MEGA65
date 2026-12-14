@@ -23,6 +23,9 @@ handled, or 1 and its message), an accepted HuCard or SuperGrafx card calls
 CD_OFF, and UNLOAD_CRTROM calls CD_EJECTL for the CD line. CD_MOUNT, CD_OFF
 and CD_EJECTL are log stubs here (the drive has its own tests, pce_cd_test.py).
 
+P3B: the Controls submenu (OSM_SEL_POST: Test the sticks, Default sticks, Default keys;
+HANDLE_CORE_IO: PT_CORE_IO) has its own test, pce_controls_test.py; here stubs.
+
 Usage:  python3 pce_callbacks_test.py     (ends with "RESULT: PASS")
 Needs:  the QNICE assembler, emulator and monitor.out (M2M/rom/tests/README.md)
         and ../osm_const.asm (../make_rom.sh)
@@ -83,11 +86,27 @@ def extract(mutant=None):
     s = s.replace('#include "osm_const.asm"', f'#include "{ROMDIR}/osm_const.asm"')
     # CD1: the CD-ROM drive has its own tests (pce_cd_test.py): its entry points as stubs
     s = s.replace('#include "pce_cd.asm"', 'CD_INIT         RET\nCD_SERVICE      RET\n' + CD_STUBS)
+    # P3B: the Controls submenu has its own test (pce_controls_test.py): its entry points as stubs
+    s = s.replace('#include "pce_controls.asm"', CONTROLS_STUBS)
     if mutant:
         if s.count(mutant[1]) != 1:
             sys.exit(f"mutant {mutant[0]}: pattern found {s.count(mutant[1])} times")
         s = s.replace(mutant[1], mutant[2])
     return s
+
+
+# P3B: what OSM_SEL_POST and HANDLE_CORE_IO call of pce_controls.asm and stick_test.asm (they do
+# not run here: pce_controls_test.py)
+CONTROLS_STUBS = """PT_RUN          HALT
+PT_CORE_IO      RET
+PCE_PT_KEYS     HALT
+PCE_DEFAULTS    HALT
+OPTM_SHOW       HALT
+PCE_DEF_STICKS  .DW     0
+PCE_DEF_STICKS_N .EQU   8
+PCE_KEYLISTS    .DW     0
+PT_KEYCOUNT     .EQU    8
+"""
 
 
 # S3: CD_MOUNT logs M (the file handle) and returns TB_MRES (R8, R9); CD_OFF logs O, CD_EJECTL E

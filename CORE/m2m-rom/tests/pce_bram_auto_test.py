@@ -162,7 +162,9 @@ MUTANTS = [
     ("no_size_check", "                RSUB    PREP_LOAD_IMAGE, 1\n                CMP     0, R8\n", "                XOR     R8, R8\n                CMP     0, R8\n"),
     ("preselect_kept", "                MOVE    0, @R0                  ; the preselection is used up\n", ""),
     ("no_preselect", "                MOVE    @R5, @R0\n", ""),
-    ("no_force_menu", "                RSUB    M2M$FORCE_MENU, 1\n", ""),
+    # (P3B: OSM_SEL_POST calls M2M$FORCE_MENU too, so the pattern names the call of the drive)
+    ("no_force_menu", "                RSUB    M2M$FORCE_MENU, 1\n                XOR     R6, R6",
+     "                XOR     R6, R6"),
     ("force_menu_off", "                MOVE    R9, R8\n                MOVE    1, R9\n                RSUB    M2M$FORCE_MENU, 1\n",
      "                MOVE    R9, R8\n                MOVE    0, R9\n                RSUB    M2M$FORCE_MENU, 1\n"),
     ("no_sdgen", "                MOVE    VD_SDGEN, R0            ; a new mount of the card\n                ADD     1, @R0\n", ""),
