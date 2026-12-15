@@ -1,5 +1,6 @@
 ----------------------------------------------------------------------------------
--- MSX for MEGA65 (MSX-MEGA65), from C16-MEGA65 V2.1
+-- PC Engine for MEGA65 (PCE-MEGA65), from SMS-MEGA65 (which has it from MSX-MEGA65 and
+-- C16-MEGA65 V2.1)
 --
 -- Core-only polyphase filter coefficients as a QNICE-readable block RAM
 --
