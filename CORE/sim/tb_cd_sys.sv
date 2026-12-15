@@ -96,7 +96,7 @@ wire        kb_pressed_n = !(kb_num == K_RETURN && run_key);
 wire signed [15:0] a_left, a_right;
 integer     a_volume = 20;                 // 100% (an integer port: no expression)
 
-main #(.G_BRAM_QUIET_BITS(12)) dut
+main #(.G_BRAM_QUIET_BITS(12), .G_CD(1)) dut      // V1.0: the CD is built only with G_CD
 (
 	.clk_main_i(clk), .rst_main_i(reset),
 	.clk_sdram_i(clk_ram), .clk_sdram_dq_i(clk_ram_dq), .rst_sdram_i(sdram_init),

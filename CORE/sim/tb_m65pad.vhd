@@ -77,6 +77,10 @@ library work;
    use work.tb_m65pad_pkg.all;
 
 entity pce_core is
+   generic (
+      CD             : integer := 0;          -- V1.0: the generics of rtl/pce_core.sv
+      ROM_SDRAM      : integer := 1
+   );
    port (
       clk_sys        : in  std_logic;
       clk_ram        : in  std_logic;
@@ -209,26 +213,27 @@ end entity tb_m65pad;
 
 architecture sim of tb_m65pad is
 
-   -- the menu lines of mega65.vhd (C_MENU_*): the first line of each list (P3B: the menu of
-   -- 375 lines, the submenu Controls with the submenus Sticks and Keys)
-   constant M_PAD1     : natural := 30;    -- 1 button, 2 btn C64, 3 btn C64, 5 btn C64, 2 btn Amiga, 3 btn Amiga
-   constant M_PAD2     : natural := 41;
-   constant M_FIRE     : natural := 53;    -- I, II, III, IV, V, VI, Select, Run, Nothing
-   constant M_B2       : natural := 67;
-   constant M_B3       : natural := 81;
-   constant M_SELECT   : natural := 95;
-   constant M_START    : natural := 109;
-   constant M_SIX      : natural := 124;   -- Off, Auto, On
-   constant M_TURBOTAP : natural := 129;
-   constant M_FLIP     : natural := 130;
-   constant M_KEY_I    : natural := 142;   -- the key of the 6-button protocol, then Z X C V A S D Q W 1 2 Space Return
-   constant M_KEY_II   : natural := 161;
-   constant M_KEY_III  : natural := 180;   -- Z X C V A S D Q W 1 2 Space Return
-   constant M_KEY_IV   : natural := 198;
-   constant M_KEY_V    : natural := 216;
-   constant M_KEY_VI   : natural := 234;
-   constant M_KEY_SEL  : natural := 252;
-   constant M_KEY_RUN  : natural := 270;
+   -- the menu lines of mega65.vhd (C_MENU_*): the first line of each list (V1.0: the menu of
+   -- 373 lines, P3B without the lines CD-ROM and CD fast seek; the submenu Controls with the
+   -- submenus Sticks and Keys)
+   constant M_PAD1     : natural := 29;    -- 1 button, 2 btn C64, 3 btn C64, 5 btn C64, 2 btn Amiga, 3 btn Amiga
+   constant M_PAD2     : natural := 40;
+   constant M_FIRE     : natural := 52;    -- I, II, III, IV, V, VI, Select, Run, Nothing
+   constant M_B2       : natural := 66;
+   constant M_B3       : natural := 80;
+   constant M_SELECT   : natural := 94;
+   constant M_START    : natural := 108;
+   constant M_SIX      : natural := 123;   -- Off, Auto, On
+   constant M_TURBOTAP : natural := 128;
+   constant M_FLIP     : natural := 129;
+   constant M_KEY_I    : natural := 141;   -- the key of the 6-button protocol, then Z X C V A S D Q W 1 2 Space Return
+   constant M_KEY_II   : natural := 160;
+   constant M_KEY_III  : natural := 179;   -- Z X C V A S D Q W 1 2 Space Return
+   constant M_KEY_IV   : natural := 197;
+   constant M_KEY_V    : natural := 215;
+   constant M_KEY_VI   : natural := 233;
+   constant M_KEY_SEL  : natural := 251;
+   constant M_KEY_RUN  : natural := 269;
 
    -- MEGA65 key numbers
    constant K_RETURN : natural := 1;

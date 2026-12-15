@@ -23,7 +23,11 @@ Static checks: PT_DEVICE and PCE_PADMODE_DEV are the ids of ../../vhdl/globals.v
 PCE_DEF_STICKS, PT_LISTS and PCE_KEYLISTS are the first lines and sizes of the lists of
 config.vhd; PT_KEYCOUNT is 8; the names of PT_KEYBTNS.
 
-Usage:  python3 pce_controls_test.py     (ends with "RESULT: PASS")
+V1.0: HuCards only. Without "#define PCE_CD" in m2m-rom.asm (V1.0) HANDLE_CORE_IO has no
+CD_SERVICE: the log is "P" alone, the CD mutants are left out and the counts show V1.0 next to
+P3 and P3B. --cd (or the define) tests the CD build of the Shell as in P3B.
+
+Usage:  python3 pce_controls_test.py [--cd]     (ends with "RESULT: PASS")
 Needs:  the QNICE assembler, emulator and monitor.out (M2M/rom/tests/README.md) and
         ../osm_const.asm (../make_rom.sh)
 
@@ -101,6 +105,11 @@ KEYLISTS = [("PCE_OSM_KEY_I_FOL", 14, "OPTM_G_KEY_I"), ("PCE_OSM_KEY_II_FOL", 14
 KEYBTNS = ["I", "II", "III", "IV", "V", "VI", "Select", "Run"]
 
 
+# V1.0: CD_SERVICE only with PCE_CD (a line "#define PCE_CD" of m2m-rom.asm, or --cd)
+CD = ("--cd" in sys.argv[1:] or
+      any(l.strip() == "#define PCE_CD" for l in open(os.path.join(ROMDIR, "m2m-rom.asm"))))
+
+
 def extract_text(src, start, end):
     a = src.index(start)
     return src[a:src.index(end, a)]
@@ -156,7 +165,7 @@ def code_under_test(mutant=None, real_core_io=False):
         if ctl.count(old) != 1:
             sys.exit(f"pce_controls.asm: '{old}' found {ctl.count(old)} times")
         ctl = ctl.replace(old, new)
-    s = hcio + "\n" + post + "\n" + ctl
+    s = ("#define PCE_CD\n" if CD else "") + hcio + "\n" + post + "\n" + ctl
     if mutant:
         if s.count(mutant[1]) != 1:
             sys.exit(f"mutant {mutant[0]}: pattern found {s.count(mutant[1])} times")
@@ -525,12 +534,15 @@ def run_all(mutant=None):
         r = run_case(sel_post(g), defaults(), 0, mutant)
         check(ok_common(r, "") and r["log"] == [], f"OSM_SEL_POST {g}: nothing, R8 = R9 = 0")
     # HANDLE_CORE_IO: the drive first (as in P3), then the CSR to the register; R8 - R12 kept
+    # (V1.0 without the CD: the sticks alone)
     r = run_case('''                MOVE    0x0808, R8
                 MOVE    0x0909, R9
                 RSUB    HANDLE_CORE_IO, 1''', defaults(), 0, mutant)
-    check(r is not None and r["log"] == [("C", 0), ("P", 0)] and r["r8"] == 0x0808 and r["r9"] == 0x0909
+    exp = [("C", 0), ("P", 0)] if CD else [("P", 0)]
+    check(r is not None and r["log"] == exp and r["r8"] == 0x0808 and r["r9"] == 0x0909
           and r["r10_12"] == [0x1A1A, 0x2B2B, 0x3C3C] and r["dev"] == [DEV0, WIN0],
-          "HANDLE_CORE_IO: CD_SERVICE, then PT_CORE_IO; R8 - R12 kept")
+          ("HANDLE_CORE_IO: CD_SERVICE, then PT_CORE_IO" if CD else "HANDLE_CORE_IO (V1.0, no CD): PT_CORE_IO alone")
+          + "; R8 - R12 kept")
     # PCE_DEFAULTS alone: R8 and R9 kept, the device selection kept
     s = settings_with([("PCE_OSM_MAP_FIRE_I", 9, 3)])
     r = run_case('''                MOVE    PCE_DEF_STICKS, R8
@@ -660,12 +672,19 @@ MUTANTS = [
     ("ppk_devsel_lost", "                RSUB    RESTORE_DEVSEL, 1\n                ADD     2, SP\n\n                MOVE    PCE_OSM_KEY_I_FOL, R8",
      "                ADD     2, SP\n\n                MOVE    PCE_OSM_KEY_I_FOL, R8"),
     ("core_io_no_sticks", "                RSUB    PT_CORE_IO, 1           ; P3B: the sticks (pce_controls.asm)\n", ""),
-    ("core_io_sticks_first", "                RSUB    CD_SERVICE, 1\n                RSUB    PT_CORE_IO, 1           ; P3B: the sticks (pce_controls.asm)",
-     "                RSUB    PT_CORE_IO, 1           ; P3B: the sticks (pce_controls.asm)\n                RSUB    CD_SERVICE, 1"),
-    ("core_io_no_cd", "                RSUB    CD_SERVICE, 1\n                RSUB    PT_CORE_IO", "                RSUB    PT_CORE_IO"),
     ("hdmi_filter_lost", "                RSUB    LOAD_HDMI_FILTER, 1             ; reset\n", ""),
     ("result_not_cleared", "_OSM_SEL_PST_R  XOR     R8, R8\n", "_OSM_SEL_PST_R  NOP\n"),
 ]
+# V1.0: with the CD (PCE_CD) the drive comes first
+CD_MUTANTS = [
+    ("core_io_sticks_first", "                RSUB    CD_SERVICE, 1           ; CD1: the CD-ROM drive (pce_cd.asm)\n#endif\n"
+                             "                RSUB    PT_CORE_IO, 1           ; P3B: the sticks (pce_controls.asm)",
+     "#endif\n                RSUB    PT_CORE_IO, 1           ; P3B: the sticks (pce_controls.asm)\n#ifdef PCE_CD\n"
+     "                RSUB    CD_SERVICE, 1           ; CD1: the CD-ROM drive (pce_cd.asm)\n#endif"),
+    ("core_io_no_cd", "                RSUB    CD_SERVICE, 1           ; CD1: the CD-ROM drive (pce_cd.asm)\n", ""),
+]
+if CD:
+    MUTANTS += CD_MUTANTS
 
 
 def instruction_counts():
@@ -712,8 +731,13 @@ def instruction_counts():
     ok = rp3b is not None and rp3b["csr7"] == 0x00FF and rp3b["dev"] == [DEV0, WIN0]
     check(ok, "HANDLE_CORE_IO with the real PT_CORE_IO: the CSR (0x00FF) in register 7, the device selection kept")
     print(f"  {rp3['ins'] - base - stub_cd:6d}  HANDLE_CORE_IO of P3 without CD_SERVICE (its stub of {stub_cd} removed)")
-    print(f"  {rp3b['ins'] - base - stub_cd:6d}  HANDLE_CORE_IO of P3B without CD_SERVICE: + RSUB PT_CORE_IO and the real "
-          f"PT_CORE_IO ({rp3b['ins'] - rp3['ins']} more per HANDLE_IO)")
+    if CD:
+        print(f"  {rp3b['ins'] - base - stub_cd:6d}  HANDLE_CORE_IO of P3B without CD_SERVICE: + RSUB PT_CORE_IO and the real "
+              f"PT_CORE_IO ({rp3b['ins'] - rp3['ins']} more per HANDLE_IO)")
+    else:
+        # V1.0: no RSUB CD_SERVICE at all (1 instruction less than P3B, and no CD_SERVICE)
+        print(f"  {rp3b['ins'] - base:6d}  HANDLE_CORE_IO of V1.0 (no CD): RSUB PT_CORE_IO and the real PT_CORE_IO, "
+              f"no CD_SERVICE at all (the CD build: run with --cd)")
 
 
 def main():
@@ -729,6 +753,7 @@ def main():
     if ERRORS:
         print(f"RESULT: FAIL ({len(ERRORS)})")
         return 1
+    print("mode: " + ("the CD build of the Shell (PCE_CD)" if CD else "V1.0, HuCards only (no PCE_CD)"))
     QUIET = True
     missed = []
     print(f"mutants ({len(MUTANTS)}; each must make the test fail):")

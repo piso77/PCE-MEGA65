@@ -82,6 +82,17 @@ constant VRAM_ADDR_WIDTH      : natural := f_log2(CHAR_MEM_SIZE);
 -- PC Engine specific constants
 ----------------------------------------------------------------------------------------------------------
 
+-- V1.0: the CD-ROM (CD1: the CD unit of pce_top, cd_link, the System Card device and the CD drive of the
+-- Shell) is left out of the build: V1.0 is for HuCards only, the CD comes back in V1.1 with CD music.
+-- The CD code stays in the repository. With false nothing of it is built: pce_core.sv gets CD 0 (no CD
+-- unit), main.vhd has no cd_link, mega65.vhd decodes neither C_DEV_PCE_CDLINK nor C_DEV_PCE_SYSCARD.
+-- The menu (config.vhd), the file list C_CRTROMS_MAN below and the Shell (m2m-rom.asm: #define PCE_CD,
+-- which must agree; tests/release_test.py checks it) have no CD lines in V1.0: V1.1 puts back the lines
+-- of the P3B menu (the line CD-ROM, CD fast seek, the CD page of the help), the CD-ROM entry of
+-- C_CRTROMS_MAN, C_MENU_CD_FAST in mega65.vhd and CORE/cd.xdc in the projects. The CD also needs the
+-- SDRAM (the CD RAM): on R3 it stays off whatever this says (mega65.vhd).
+constant C_PCE_CD             : boolean := false;
+
 -- The HuCards come from the SD card: the Shell writes the file into one of the loader devices
 -- of pce_load.vhd (CRT/ROM loader protocol: the file in 4K windows from window 0 on, the CSR in
 -- window 0xFFFF), which streams it into the core like the MiSTer framework does (ioctl).
@@ -96,8 +107,10 @@ constant C_DEV_PCE_MOUNT      : std_logic_vector(15 downto 0) := x"0103";     --
 constant C_DEV_PCE_MB128      : std_logic_vector(15 downto 0) := x"0104";     -- mount buffer of the MB128 file (128 KB)
 constant C_DEV_PCE_CDLINK     : std_logic_vector(15 downto 0) := x"0105";     -- CD1: cd_link (pce_cd_link.vhd); its CSR
                                                                                -- (window 0xFFFF) is the one of the line CD-ROM
+                                                                               -- (V1.0: only with C_PCE_CD)
 constant C_DEV_PCE_SYSCARD    : std_logic_vector(15 downto 0) := x"0106";     -- CD1 S3: the System Card (pce_load device 2,
                                                                                -- ioctl index 0 "PCE"); not a menu line
+                                                                               -- (V1.0: only with C_PCE_CD)
 -- P3B: the sticks (padkit, vhdl/padkit; mega65.vhd)
 constant C_DEV_PCE_PAD        : std_logic_vector(15 downto 0) := x"0107";     -- the register of the stick test screen
                                                                                -- (padkit pad_register.vhd, the Shell: stick_test.asm)
@@ -153,12 +166,12 @@ constant C_CRTROMTYPE_OPTIONAL   : std_logic_vector(15 downto 0) := x"0004";
 --       else it is a 4k window in HyperRAM or in SDRAM
 -- In case we are loading to a QNICE device, then the control and status register is located at the 4k window 0xFFFF.
 -- @TODO: See @TODO for more details about the control and status register
-constant C_CRTROMS_MAN_NUM       : natural := 3;                                       -- Amount of manually loadable ROMs and carts, maximum is 16
+-- V1.0: two lines; with the CD (C_PCE_CD, V1.1) a third one, the line CD-ROM:
+--    C_CRTROMTYPE_DEVICE, C_DEV_PCE_CDLINK: CD-ROM (*.cue); the Shell loads it (pce_cd.asm), the menu polls
+--    the CSR STATUS of cd_link (C_CRTROMS_MAN_NUM 3)
+constant C_CRTROMS_MAN_NUM       : natural := 2;                                       -- Amount of manually loadable ROMs and carts, maximum is 16
 constant C_CRTROMS_MAN           : crtrom_buf_array := ( C_CRTROMTYPE_DEVICE, C_DEV_PCE_HUCARD,  -- HuCard:     (*.pce, *.bin)
                                                          C_CRTROMTYPE_DEVICE, C_DEV_PCE_SGX,     -- SuperGrafx: (*.sgx)
-                                                         C_CRTROMTYPE_DEVICE, C_DEV_PCE_CDLINK,  -- CD-ROM:     (*.cue), CD1: the
-                                                                                                 -- Shell loads it (pce_cd.asm),
-                                                                                                 -- the menu polls the CSR STATUS
                                                          x"EEEE");                     -- Always finish the array using x"EEEE"
 
 

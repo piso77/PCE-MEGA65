@@ -12,7 +12,7 @@
 --   * the HuCard download (ioctl) comes from pce_load.vhd (outside: it spans the QNICE and the
 --     core clock domain)
 --   * CD1: cd_link (pce_cd_link.vhd), the device between the CD unit of the core and the CD drive
---     of the Shell (its QNICE side comes in through the qnice_cdl_* ports)
+--     of the Shell (its QNICE side comes in through the qnice_cdl_* ports); V1.0: only with G_CD
 --   * video and audio in the form the M2M framework expects
 --
 -- based on M2M by MJoergen and sy2002
@@ -32,7 +32,11 @@ entity main is
    generic (
       -- P2B: the quiet time of the backup RAM after a write of the CPU before it is saved:
       -- 2^G_BRAM_QUIET_BITS QNICE clocks (pce_bram_sd.vhd; the xsim bench takes less)
-      G_BRAM_QUIET_BITS      : natural := 24
+      G_BRAM_QUIET_BITS      : natural := 24;
+      -- V1.0: 1 = the CD-ROM (CD1: the CD unit of pce_core.sv and cd_link), 0 = HuCards only (V1.0,
+      -- C_PCE_CD of globals.vhd: no CD unit, no cd_link; the qnice_cdl_* ports and cd_fast_seek_i
+      -- are then unused and qnice_cdl_data_o is 0); the CD benches set 1
+      G_CD                   : natural := boolean'pos(C_PCE_CD)
    );
    port (
       clk_main_i             : in    std_logic;    -- 42.954545 MHz
@@ -246,6 +250,9 @@ architecture synthesis of main is
    signal   ovl_hblank_d              : std_logic := '1';
 
    component pce_core is
+      generic (
+         CD             : integer := 0
+      );
       port (
          clk_sys        : in  std_logic;
          clk_ram        : in  std_logic;
@@ -475,6 +482,9 @@ begin
    core_reset <= rst_main_i or reset_soft_i or reset_hard_i or bram_hold;
 
    i_pce_core : pce_core
+      generic map (
+         CD             => G_CD
+      )
       port map (
          clk_sys        => clk_main_i,
          clk_ram        => clk_sdram_i,
@@ -586,6 +596,9 @@ begin
    -- stop while the core is paused (the drive stops with the CD unit)
    --------------------------------------------------------------------------------------------------
 
+   -- V1.0: only with the CD-ROM (G_CD); without it the CD unit sees an idle link (as cd_link before
+   -- the first command: no CD mode, no status, no data) and the Shell reads 0
+   gen_cd : if G_CD /= 0 generate
    i_pce_cd_link : entity work.pce_cd_link
       port map (
          clk_qnice_i    => clk_qnice_i,
@@ -612,6 +625,18 @@ begin
          cd_data_wr_o   => cd_data_wr,
          cd_dm_o        => cd_dm
       ); -- i_pce_cd_link
+   end generate gen_cd;
+
+   gen_nocd : if G_CD = 0 generate
+      cd_mode          <= '0';
+      cd_stat          <= (others => '0');
+      cd_stat_get      <= '0';
+      cd_dout_req      <= '0';
+      cd_data          <= (others => '0');
+      cd_data_wr       <= '0';
+      cd_dm            <= '0';
+      qnice_cdl_data_o <= (others => '0');
+   end generate gen_nocd;
    drive_led_col_o <= x"FFFF00" when bram_led_yellow = '1' else x"00FF00";
 
    --------------------------------------------------------------------------------------------------

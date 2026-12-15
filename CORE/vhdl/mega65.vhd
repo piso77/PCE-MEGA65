@@ -255,6 +255,10 @@ architecture synthesis of mega65_core is
    signal   sdram_chip_clk : std_logic;
    signal   sdram_dq_clk   : std_logic;
 
+   -- V1.0: the CD-ROM (CD1: the CD unit, cd_link, the System Card device) only with C_PCE_CD of
+   -- globals.vhd (V1.0: false, HuCards only)
+   constant C_CD           : boolean := C_PCE_CD;
+
    ---------------------------------------------------------------------------------------------
    -- qnice_clk
    ---------------------------------------------------------------------------------------------
@@ -266,67 +270,66 @@ architecture synthesis of mega65_core is
    -- submenu " Controls" (line 21) in its place, with the submenus " Sticks" (line 24: the stick
    -- types, the lists of the stick buttons, 6-button pad, Turbo Tap, Flip joystick ports) and
    -- " Keys" (line 136: the key of each button of pad 1)
-   constant C_MENU_OVERSCAN                  : natural := 8;
-   constant C_MENU_BORDER_BLACK              : natural := 9;
-   constant C_MENU_SPRITES                   : natural := 10;
-   constant C_MENU_RAW_RGB                   : natural := 11;
-   constant C_MENU_BOOST_NO                  : natural := 15;
-   constant C_MENU_BOOST_2X                  : natural := 16;
-   constant C_MENU_BOOST_4X                  : natural := 17;
-   constant C_MENU_ROM_SWAP                  : natural := 20;
-   constant C_MENU_PAD1_1BTN                 : natural := 30;   -- P3B: 6 stick types of port 1 (STICK_* of pad_pkg.vhd)
-   constant C_MENU_PAD2_1BTN                 : natural := 41;   -- and of port 2
-   constant C_MENU_MAP_FIRE_I                : natural := 53;   -- 9 lines: I, II, III, IV, V, VI, Select, Run, Nothing
-   constant C_MENU_MAP_B2_I                  : natural := 67;
-   constant C_MENU_MAP_B3_I                  : natural := 81;
-   constant C_MENU_MAP_SELECT_I              : natural := 95;
-   constant C_MENU_MAP_START_I               : natural := 109;
-   constant C_MENU_SIX_OFF                   : natural := 124;  -- P3: the submenu "6-button pad" (P3B: in Sticks)
-   constant C_MENU_SIX_AUTO                  : natural := 125;
-   constant C_MENU_SIX_ON                    : natural := 126;
-   constant C_MENU_TURBOTAP                  : natural := 129;
-   constant C_MENU_FLIP_JOYS                 : natural := 130;  -- P3B: flipped here, after the stick decoders
-   constant C_MENU_PAD_TEST                  : natural := 132;  -- P3B: "Test the sticks": the Shell only (m2m-rom.asm)
-   constant C_MENU_DEF_STICKS                : natural := 133;  -- P3B: "Default sticks": the Shell only
-   constant C_MENU_KEY_I_FOL                 : natural := 142;  -- P3B: 14 lines: the key of the 6-button protocol, then
-   constant C_MENU_KEY_II_FOL                : natural := 161;  -- the 13 keys Z X C V A S D Q W 1 2 Space Return
-   constant C_MENU_KEY_III_Z                 : natural := 180;  -- 13 lines: the 13 keys
-   constant C_MENU_KEY_IV_Z                  : natural := 198;
-   constant C_MENU_KEY_V_Z                   : natural := 216;
-   constant C_MENU_KEY_VI_Z                  : natural := 234;
-   constant C_MENU_KEY_SELECT_Z              : natural := 252;
-   constant C_MENU_KEY_RUN_Z                 : natural := 270;
-   constant C_MENU_DEF_KEYS                  : natural := 286;  -- P3B: "Default keys": the Shell only
-   constant C_MENU_MB128                     : natural := 291;  -- P3
-   constant C_MENU_CD_FAST                   : natural := 292;  -- CD1: CD fast seek (byte 13 bit 7 of a command)
-   constant C_MENU_PAUSE                     : natural := 293;
-   constant C_MENU_VOLUME_100                : natural := 297;
-   constant C_MENU_STEREO_MIX_FULL           : natural := 312;
-   constant C_MENU_STEREO_MIX_WIDE           : natural := 313;
-   constant C_MENU_STEREO_MIX_NARROW         : natural := 314;
-   constant C_MENU_STEREO_MIX_MONO           : natural := 315;
-   constant C_MENU_HDMI_16_9_50              : natural := 323;
-   constant C_MENU_HDMI_16_9_60              : natural := 324;
-   constant C_MENU_HDMI_4_3_50               : natural := 325;
-   constant C_MENU_HDMI_5_4_50               : natural := 326;
-   constant C_MENU_HDMI_640_60               : natural := 327;
-   constant C_MENU_HDMI_720_5994             : natural := 328;
-   constant C_MENU_HDMI_800_60               : natural := 329;
-   constant C_MENU_HDMI_FF                   : natural := 331;
-   constant C_MENU_HDMI_DVI                  : natural := 332;
-   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 336;
-   constant C_MENU_HDMI_FLT_SHARP            : natural := 337;
-   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 338;
-   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 339;
-   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 340;
-   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 341;
-   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 342;
-   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 343;
-   constant C_MENU_VGA_STD                   : natural := 351;
-   constant C_MENU_VGA_15KHZHSVS             : natural := 355;
-   constant C_MENU_VGA_15KHZCS               : natural := 356;
-   subtype  C_MENU_VOLUME is natural range 307 downto 297;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
-   subtype  c_menu_osm_scaling is natural range 370 downto 362;  -- menu lines " 50%" downto " 100%"
+   constant C_MENU_OVERSCAN                  : natural := 7;
+   constant C_MENU_BORDER_BLACK              : natural := 8;
+   constant C_MENU_SPRITES                   : natural := 9;
+   constant C_MENU_RAW_RGB                   : natural := 10;
+   constant C_MENU_BOOST_NO                  : natural := 14;
+   constant C_MENU_BOOST_2X                  : natural := 15;
+   constant C_MENU_BOOST_4X                  : natural := 16;
+   constant C_MENU_ROM_SWAP                  : natural := 19;
+   constant C_MENU_PAD1_1BTN                 : natural := 29;   -- P3B: 6 stick types of port 1 (STICK_* of pad_pkg.vhd)
+   constant C_MENU_PAD2_1BTN                 : natural := 40;   -- and of port 2
+   constant C_MENU_MAP_FIRE_I                : natural := 52;   -- 9 lines: I, II, III, IV, V, VI, Select, Run, Nothing
+   constant C_MENU_MAP_B2_I                  : natural := 66;
+   constant C_MENU_MAP_B3_I                  : natural := 80;
+   constant C_MENU_MAP_SELECT_I              : natural := 94;
+   constant C_MENU_MAP_START_I               : natural := 108;
+   constant C_MENU_SIX_OFF                   : natural := 123;  -- P3: the submenu "6-button pad" (P3B: in Sticks)
+   constant C_MENU_SIX_AUTO                  : natural := 124;
+   constant C_MENU_SIX_ON                    : natural := 125;
+   constant C_MENU_TURBOTAP                  : natural := 128;
+   constant C_MENU_FLIP_JOYS                 : natural := 129;  -- P3B: flipped here, after the stick decoders
+   constant C_MENU_PAD_TEST                  : natural := 131;  -- P3B: "Test the sticks": the Shell only (m2m-rom.asm)
+   constant C_MENU_DEF_STICKS                : natural := 132;  -- P3B: "Default sticks": the Shell only
+   constant C_MENU_KEY_I_FOL                 : natural := 141;  -- P3B: 14 lines: the key of the 6-button protocol, then
+   constant C_MENU_KEY_II_FOL                : natural := 160;  -- the 13 keys Z X C V A S D Q W 1 2 Space Return
+   constant C_MENU_KEY_III_Z                 : natural := 179;  -- 13 lines: the 13 keys
+   constant C_MENU_KEY_IV_Z                  : natural := 197;
+   constant C_MENU_KEY_V_Z                   : natural := 215;
+   constant C_MENU_KEY_VI_Z                  : natural := 233;
+   constant C_MENU_KEY_SELECT_Z              : natural := 251;
+   constant C_MENU_KEY_RUN_Z                 : natural := 269;
+   constant C_MENU_DEF_KEYS                  : natural := 285;  -- P3B: "Default keys": the Shell only
+   constant C_MENU_MB128                     : natural := 290;  -- P3
+   constant C_MENU_PAUSE                     : natural := 291;
+   constant C_MENU_VOLUME_100                : natural := 295;
+   constant C_MENU_STEREO_MIX_FULL           : natural := 310;
+   constant C_MENU_STEREO_MIX_WIDE           : natural := 311;
+   constant C_MENU_STEREO_MIX_NARROW         : natural := 312;
+   constant C_MENU_STEREO_MIX_MONO           : natural := 313;
+   constant C_MENU_HDMI_16_9_50              : natural := 321;
+   constant C_MENU_HDMI_16_9_60              : natural := 322;
+   constant C_MENU_HDMI_4_3_50               : natural := 323;
+   constant C_MENU_HDMI_5_4_50               : natural := 324;
+   constant C_MENU_HDMI_640_60               : natural := 325;
+   constant C_MENU_HDMI_720_5994             : natural := 326;
+   constant C_MENU_HDMI_800_60               : natural := 327;
+   constant C_MENU_HDMI_FF                   : natural := 329;
+   constant C_MENU_HDMI_DVI                  : natural := 330;
+   constant C_MENU_HDMI_FLT_NO_FILTER        : natural := 334;
+   constant C_MENU_HDMI_FLT_SHARP            : natural := 335;
+   constant C_MENU_HDMI_FLT_BICUBIC          : natural := 336;
+   constant C_MENU_HDMI_FLT_SMOOTH           : natural := 337;
+   constant C_MENU_HDMI_FLT_LANCZOS          : natural := 338;
+   constant C_MENU_HDMI_FLT_SCANLINES        : natural := 339;
+   constant C_MENU_HDMI_FLT_CRT_SVIDEO       : natural := 340;
+   constant C_MENU_HDMI_FLT_CRT_COMPOSITE    : natural := 341;
+   constant C_MENU_VGA_STD                   : natural := 349;
+   constant C_MENU_VGA_15KHZHSVS             : natural := 353;
+   constant C_MENU_VGA_15KHZCS               : natural := 354;
+   subtype  C_MENU_VOLUME is natural range 305 downto 295;  -- " 100%" (C_MENU_VOLUME_100) downto " 0%", 10% steps
+   subtype  c_menu_osm_scaling is natural range 368 downto 360;  -- menu lines " 50%" downto " 100%"
 
    -- Volume, Stereo Mix (applied in main.vhd), Master Audio Boost: held like the menu
    signal   main_volume      : natural range 0 to 20 := 20;           -- 0 = 0% (mute) .. 20 = 100%, 5% each
@@ -486,6 +489,9 @@ begin
    hr_core_burstcount_o <= (others => '0');
 
    main_inst : entity work.main
+      generic map (
+         G_CD                   => boolean'pos(C_CD)            -- V1.0: 0, no CD-ROM
+      )
       port map (
          clk_main_i             => sys_clk,
          rst_main_i             => sys_rst,
@@ -555,13 +561,14 @@ begin
          qnice_bram_data_o      => qnice_bram_data,
          qnice_bram_ce_i        => qnice_dev_ce_i and qnice_bram_sel,
          qnice_bram_we_i        => qnice_dev_we_i and qnice_bram_sel,
-         -- CD1: cd_link (C_DEV_PCE_CDLINK)
+         -- CD1: cd_link (C_DEV_PCE_CDLINK; V1.0: not built, qnice_cdl_sel stays 0)
          qnice_cdl_addr_i       => qnice_dev_addr_i,
          qnice_cdl_data_i       => qnice_dev_data_i,
          qnice_cdl_data_o       => qnice_cdl_data,
          qnice_cdl_ce_i         => qnice_dev_ce_i and qnice_cdl_sel,
          qnice_cdl_we_i         => qnice_dev_we_i and qnice_cdl_sel,
-         cd_fast_seek_i         => main_osm_control_i(C_MENU_CD_FAST),   -- CD1: the menu line "CD fast seek"
+         cd_fast_seek_i         => '0',                      -- CD1: the menu line "CD fast seek" (V1.1:
+                                                             -- main_osm_control_i(C_MENU_CD_FAST))
          drive_led_o            => main_drive_led_o,
          drive_led_col_o        => main_drive_led_col_o,
          -- P2: the SDRAM pins (the chip clock is i_sdram_clk above)
@@ -817,13 +824,15 @@ begin
    -- Core specific devices (QNICE clock domain)
    ---------------------------------------------------------------------------------------------
 
+   -- V1.0: the System Card device and cd_link only with the CD-ROM (C_CD); without it their ids
+   -- read x"EEEE" like any other unknown device
    qnice_load_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_HUCARD or qnice_dev_id_i = C_DEV_PCE_SGX or
-                              qnice_dev_id_i = C_DEV_PCE_SYSCARD else '0';
+                              (C_CD and qnice_dev_id_i = C_DEV_PCE_SYSCARD) else '0';
    qnice_load_dev <= 1 when qnice_dev_id_i = C_DEV_PCE_SGX     else
-                     2 when qnice_dev_id_i = C_DEV_PCE_SYSCARD else 0;      -- CD1 S3: the System Card
+                     2 when C_CD and qnice_dev_id_i = C_DEV_PCE_SYSCARD else 0;   -- CD1 S3: the System Card
 
    qnice_bram_sel <= '1' when qnice_dev_id_i = C_DEV_PCE_VDRIVES else '0';
-   qnice_cdl_sel  <= '1' when qnice_dev_id_i = C_DEV_PCE_CDLINK else '0';
+   qnice_cdl_sel  <= '1' when C_CD and qnice_dev_id_i = C_DEV_PCE_CDLINK else '0';
    qnice_mount_we <= qnice_dev_we_i when qnice_dev_id_i = C_DEV_PCE_MOUNT else '0';
    qnice_mb_mount_we <= qnice_dev_we_i when qnice_dev_id_i = C_DEV_PCE_MB128 else '0';
    qnice_sel_pad  <= '1' when qnice_dev_id_i = C_DEV_PCE_PAD else '0';        -- P3B (padkit)

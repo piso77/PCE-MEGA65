@@ -46,7 +46,7 @@ constant WHS_RECORDS   : natural := 2;
 
 -- define the maximum amount of pages per WHS array element: between 1 and 256
 -- (this is necessary because Vivado does not support unconstrained arrays in a record)
-constant WHS_MAX_PAGES : natural := 5;
+constant WHS_MAX_PAGES : natural := 4;
 
  -- !!! DO NOT TOUCH !!!
 constant SEL_WHS           : std_logic_vector(15 downto 0) := x"1000";
@@ -77,11 +77,12 @@ type WHS_RECORD_ARRAY_TYPE is array (0 to WHS_RECORDS - 1) of WHS_RECORD_TYPE;
 -- window contains the amount of pages, so each zero-terminated string can be up to 4095 bytes = 4094 characters long.
 
 -- Single source of truth for the core version: used by SCR_WELCOME, HELP_1
--- to HELP_5, CORENAME and CFG_FILE below. Development stages are named P<n>
--- until the first release; the settings file carries the stage, so a new menu
--- layout never meets the file of an older stage. P3B: the Controls submenu (padkit: the
--- sticks and the keys), 375 lines instead of 115: a new file, pcemega65-P3B.cfg.
-constant CORE_VERSION : string := "P3B";
+-- to HELP_4, CORENAME and CFG_FILE below. Development stages were named P<n>
+-- until the first release; the settings file carries the version, so a new menu
+-- layout never meets the file of an older one. V1.0: the first release, HuCards only
+-- (C_PCE_CD in globals.vhd: no CD lines), 373 lines instead of the 375 of P3B: a new
+-- file, pcemega65-V1.0.cfg.
+constant CORE_VERSION : string := "V1.0";
 
 -- The OSM of this core is 32 x 28 characters (VGA_DX x VGA_DY in globals.vhd): a help page has at most
 -- 26 lines of 30 characters inside the frame.
@@ -98,7 +99,7 @@ constant HELP_1 : string :=
 
    " MiSTer TurboGrafx16 core:\n" &
    " PC Engine and SuperGrafx\n" &
-   " HuCards, CD-ROM2 discs\n\n" &
+   " HuCards\n\n" &
 
    " Load a HuCard with the menu:\n" &
    " .pce .bin, SuperGrafx .sgx,\n" &
@@ -116,7 +117,7 @@ constant HELP_1 : string :=
    " Joystick 1: pad 1, 2: pad 2\n" &
    " (Turbo Tap). Fire: I, B2: II.\n\n" &
 
-   " Cursor right: more (1 of 5)\n" &
+   " Cursor right: more (1 of 4)\n" &
    " Space closes the help.";
 
 -- P3B: the Controls submenu (padkit)
@@ -144,7 +145,7 @@ constant HELP_2 : string :=
    " Default sticks, Default keys:\n" &
    " the submenu to its defaults.\n\n" &
 
-   " Cursor left/right (2 of 5)\n" &
+   " Cursor left/right (2 of 4)\n" &
    " Space closes the help.";
 
 constant HELP_3 : string :=
@@ -170,37 +171,10 @@ constant HELP_3 : string :=
    " Space on the menu line\n" &
    " stops the saving.\n\n" &
 
-   " Cursor left/right (3 of 5)\n" &
+   " Cursor left/right (3 of 4)\n" &
    " Space closes the help.";
 
--- CD1: the CD-ROM page
 constant HELP_4 : string :=
-
-   "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
-
-   " CD-ROM2, Super CD-ROM2: on\n" &
-   " the line CD-ROM pick the\n" &
-   " .cue of a disc (a Redump\n" &
-   " BIN/CUE folder as it is).\n" &
-   " The System Card file\n" &
-   " /pce/cd_bios.rom (Super\n" &
-   " CD-ROM2 3.0, Japan, 256 KB)\n" &
-   " loads with it and starts.\n\n" &
-
-   " Data and ADPCM voices play.\n" &
-   " No CD music (CD-DA) yet:\n" &
-   " games run without it. No\n" &
-   " Arcade Card, no US discs.\n\n" &
-
-   " Space on the line ejects\n" &
-   " the disc; a HuCard turns\n" &
-   " the CD-ROM off. CD fast\n" &
-   " seek: shorter seek times.\n\n" &
-
-   " Cursor left/right (4 of 5)\n" &
-   " Space closes the help.";
-
-constant HELP_5 : string :=
 
    "\n PC Engine for MEGA65 " & CORE_VERSION & "\n\n" &
 
@@ -217,11 +191,11 @@ constant HELP_5 : string :=
    " longer than 1.5 s to reset\n" &
    " the MEGA65.\n\n" &
 
-   " Cursor left: back (5 of 5)\n" &
+   " Cursor left: back (4 of 4)\n" &
    " Space closes the help.";
 
 -- Concatenate all your Welcome and Help screens into one large string, so that during synthesis one large string ROM can be build.
-constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4 & HELP_5;
+constant WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4;
 
 -- The WHS array needs the start address of each page. As a best practice: Just define some constants, that you can name for example
 -- just like you named the string constants and then add _START. Use the 'length attribute of VHDL to add up all previous strings
@@ -232,20 +206,19 @@ constant HELP_1_START      : natural := SCR_WELCOME'length;
 constant HELP_2_START      : natural := HELP_1_START + HELP_1'length;
 constant HELP_3_START      : natural := HELP_2_START + HELP_2'length;
 constant HELP_4_START      : natural := HELP_3_START + HELP_3'length;
-constant HELP_5_START      : natural := HELP_4_START + HELP_4'length;
 
 -- Fill the WHS array with page start addresses and the length of each page.
 -- Make sure that array element 0 is always your Welcome page. If you don't use a welcome page, fill everything with zeros.
 constant WHS : WHS_RECORD_ARRAY_TYPE := (
    --- Welcome Screen
    (page_count    => 1,
-    page_start    => (SCR_WELCOME_START,  0, 0, 0, 0),
-    page_length   => (SCR_WELCOME'length, 0, 0, 0, 0)),
+    page_start    => (SCR_WELCOME_START,  0, 0, 0),
+    page_length   => (SCR_WELCOME'length, 0, 0, 0)),
 
    --- Help pages
-   (page_count    => 5,
-    page_start    => (HELP_1_START,  HELP_2_START,  HELP_3_START,  HELP_4_START,  HELP_5_START),
-    page_length   => (HELP_1'length, HELP_2'length, HELP_3'length, HELP_4'length, HELP_5'length))
+   (page_count    => 4,
+    page_start    => (HELP_1_START,  HELP_2_START,  HELP_3_START,  HELP_4_START),
+    page_length   => (HELP_1'length, HELP_2'length, HELP_3'length, HELP_4'length))
 );
 
 --------------------------------------------------------------------------------------------------------------------
@@ -404,7 +377,7 @@ constant OPTM_S_SAVING     : string := "<Saving>";          -- the internal writ
 --             Do use a lower case \n. If you forget one of them or if you use upper case, you will run into undefined behavior.
 --          2. Start each line that contains an actual menu item (multi- or single-select) with a Space character,
 --             otherwise you will experience visual glitches.
-constant OPTM_SIZE         : natural := 375;  -- amount of items including empty lines:
+constant OPTM_SIZE         : natural := 373;  -- amount of items including empty lines:
                                              -- needs to be equal to the number of lines in OPTM_ITEMS and amount of items in OPTM_GROUPS
                                              -- IMPORTANT: If SAVE_SETTINGS is true and OPTM_SIZE changes: Make sure to re-generate and
                                              -- and re-distribute the config file. You can make a new one using M2M/tools/make_config.sh
@@ -412,7 +385,8 @@ constant OPTM_SIZE         : natural := 375;  -- amount of items including empty
 -- Net size of the Options menu on the screen in characters (excluding the frame, which is hardcoded to two characters)
 -- Without submenus: Use OPTM_SIZE as height, otherwise count how large the actually visible main menu is.
 constant OPTM_DX           : natural := 24;
-constant OPTM_DY           : natural := 24;  -- the main menu: 24 lines (P3B; the Sticks submenu has 19, the Key lists 18)
+constant OPTM_DY           : natural := 22;  -- the main menu: 22 lines (V1.0: P3B without the CD lines; the Sticks
+                                             -- submenu has 19, the Key lists 18)
 
 constant OPTM_ITEMS        : string :=
 
@@ -420,7 +394,6 @@ constant OPTM_ITEMS        : string :=
    "\n"                           &
    " HuCard:%s\n"                 &  -- HuCard *.pce *.bin (CRT/ROM 0); Space ejects
    " SuperGrafx:%s\n"             &  -- SuperGrafx HuCard *.sgx (CRT/ROM 1); Space ejects
-   " CD-ROM:%s\n"                 &  -- CD1: a disc *.cue (CRT/ROM 2) and the System Card; Space ejects the disc
    " Backup RAM:%s\n"             &  -- P2B: the backup RAM file *.sav (drive 0); Space stops saving
    " MB128 file:%s\n"             &  -- P3: the MB128 file *.sav (drive 1); Space stops saving
    "\n"                           &
@@ -708,7 +681,6 @@ constant OPTM_ITEMS        : string :=
    "\n"                           &
    " Back to main menu\n"         &
    " MB128\n"                     &  -- P3: the Memory Base 128 on the pad port (upstream "MB128", Disabled)
-   " CD fast seek\n"              &  -- CD1: upstream "CD Seek: Fast" (byte 13 bit 7 of a command to the drive)
    " Pause when menu open\n"      &  -- with OPTM_PAUSE
    " Volume: %s\n"                &  -- Volume submenu
    " Volume Control\n"            &
@@ -807,8 +779,10 @@ constant OPTM_G_SIX_BUTTON  : integer := 12;  -- P2B; P3: Off / Auto / On
 constant OPTM_G_TURBOTAP    : integer := 13;  -- P2B
 constant OPTM_G_MB128_FILE  : integer := 24;  -- P3: the MB128 file (drive 1)
 constant OPTM_G_MB128      : integer := 25;  -- P3: the MB128 on the pad port (off at the start, as upstream)
-constant OPTM_G_CDROM       : integer := 26;  -- CD1: the CD-ROM line (CRT/ROM 2: a .cue and the System Card)
-constant OPTM_G_CD_FAST     : integer := 27;  -- CD1: CD fast seek (off at the start, as upstream: Normal)
+constant OPTM_G_CDROM       : integer := 26;  -- CD1: the CD-ROM line (CRT/ROM 2: a .cue and the System Card);
+                                              -- V1.0: no such line (C_PCE_CD), kept for V1.1
+constant OPTM_G_CD_FAST     : integer := 27;  -- CD1: CD fast seek (off at the start, as upstream: Normal);
+                                              -- V1.0: no such line, kept for V1.1
 constant OPTM_G_HDMI_MODES  : integer := 16;
 constant OPTM_G_HDMI_FF     : integer := 17;
 constant OPTM_G_HDMI_DVI    : integer := 18;
@@ -858,7 +832,6 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_LINE,                                                   -- 
    OPTM_G_HUCARD + OPTM_G_LOAD_ROM + OPTM_G_START,                -- HuCard:%s
    OPTM_G_SGX + OPTM_G_LOAD_ROM,                                  -- SuperGrafx:%s
-   OPTM_G_CDROM + OPTM_G_LOAD_ROM,                                -- CD-ROM:%s
    OPTM_G_BRAM + OPTM_G_MOUNT_DRV,                                -- Backup RAM:%s
    OPTM_G_MB128_FILE + OPTM_G_MOUNT_DRV,                          -- MB128 file:%s
    OPTM_G_LINE,                                                   -- 
@@ -1146,7 +1119,6 @@ constant OPTM_GROUPS : OPTM_GTYPE := (
    OPTM_G_LINE,                                                   -- 
    OPTM_G_CLOSE + OPTM_G_SUBMENU,                                 -- Back to main menu
    OPTM_G_MB128 + OPTM_G_SINGLESEL,                               -- MB128
-   OPTM_G_CD_FAST + OPTM_G_SINGLESEL,                             -- CD fast seek
    OPTM_G_PAUSE + OPTM_G_SINGLESEL + OPTM_G_STDSEL,               -- Pause when menu open
    OPTM_G_SUBMENU,                                                -- Volume: %s
    OPTM_G_HEADLINE,                                               -- Volume Control

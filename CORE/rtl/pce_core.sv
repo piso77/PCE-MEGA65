@@ -28,7 +28,9 @@
 //             of the Shell (vhdl/pce_cd_link.vhd), wired as TurboGrafx16.sv does with hps_ext and
 //             ioctl; the CD unit is on only in CD mode (cd_en: the System Card was loaded with CTRL
 //             bit 0 of cd_link set; upstream: cd_en for a mounted image); the audio mix with CD-DA
-//             and ADPCM as upstream (the boost options off); pause also stops the CD unit
+//             and ADPCM as upstream (the boost options off); pause also stops the CD unit.
+//             V1.0: only with the parameter CD = 1 (main.vhd G_CD, C_PCE_CD of globals.vhd); V1.0
+//             builds CD = 0: pce_top without the CD unit (CD_UNIT 0, as P1 to P3), never CD mode
 //    dropped  Arcade Card (CD3), cheats, turbo buttons, mouse, pachinko, XE-1AP, SNAC, DDR3, OSD
 //             button
 //
@@ -39,6 +41,9 @@
 //============================================================================
 
 module pce_core
+#(
+	parameter CD = 0                // V1.0: 1 = the CD unit (CD1), 0 = HuCards only (V1.0)
+)
 (
 	input         clk_sys,          // 42.954545 MHz
 	input         clk_ram,          // 85.909091 MHz = 2 x clk_sys, rising edges aligned (SDRAM controller)
@@ -227,7 +232,7 @@ assign core_reset = reset | (eject_cnt != 6'd0);
 // with the start of the next download or an eject (upstream: on with a mounted image, off with a
 // cart download; an eject of the disc keeps it, as the drive is then empty)
 always @(posedge clk_sys) begin
-	if (cart_download | eject)
+	if (cart_download | eject | (CD == 0))
 		cd_en_r <= 1'b0;
 	else if (old_download)
 		cd_en_r <= cd_mode;
@@ -239,7 +244,7 @@ assign cd_en = cd_en_r;
 // The machine
 //////////////////////////////////////////////////////////////////////////////
 
-pce_top #(.LITE(0), .CD_UNIT(1), .CHEATS(0)) pce_top
+pce_top #(.LITE(0), .CD_UNIT(CD), .CHEATS(0)) pce_top
 (
 	.RESET(core_reset | cart_download),
 	.COLD_RESET(cart_download),

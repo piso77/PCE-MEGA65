@@ -11,7 +11,9 @@
 ; into the HuCard memory of the core (CRT/ROM loader protocol,
 ; CORE/vhdl/pce_load.vhd); there are no auto-loaded files. P2B: one virtual
 ; drive, the file of the backup RAM (CORE/vhdl/pce_bram_sd.vhd): PREP_START
-; mounts /pce/bram.sav, the menu line Backup RAM picks another file.
+; mounts /pce/bram.sav, the menu line Backup RAM picks another file. P3: a
+; second one, the MB128 file /pce/mb128.sav. V1.0: HuCards only (the CD-ROM
+; drive of CD1 is left out, see PCE_CD below).
 ; ****************************************************************************
 
 ; If the define RELEASE is defined, then the ROM will be a self-contained and
@@ -25,12 +27,18 @@
 
 #define RELEASE
 
-; LOAD_TIMING: after every load of a disk image or a CRT/ROM, the window of
-; the file browser shows how long it took, measured with the cycle counter of
-; QNICE, and waits for Return (M2M/rom/loadtime.asm, from C64MEGA65 a4d9d53c).
-; P3 is a test build: the hardware test list times the HuCard loads and the
-; CD mounts (the .cue and the System Card) with it.
-#define LOAD_TIMING
+; LOAD_TIMING (not defined in a release): after every load of a disk image or
+; a CRT/ROM, the window of the file browser shows how long it took, measured
+; with the cycle counter of QNICE, and waits for Return (M2M/rom/loadtime.asm,
+; from C64MEGA65 a4d9d53c). A test build that times the loads adds the line
+; "#define LOAD_TIMING" here (P3 and P3B had it).
+
+; PCE_CD (not defined in V1.0): the CD-ROM drive of CD1 (pce_cd.asm: the line
+; CD-ROM, the .cue, the System Card, CD_SERVICE). It must agree with C_PCE_CD
+; of CORE/vhdl/globals.vhd, which builds the CD unit and cd_link into the core,
+; and with the menu of config.vhd (the line CD-ROM: PCE_OPTM_G_CDROM, the CRT/ROM
+; id PCE_CR_CD); tests/release_test.py checks it. V1.0 is for HuCards only:
+; without PCE_CD the Shell has no CD code.
 
 ; ----------------------------------------------------------------------------
 ; Firmware: M2M system
@@ -95,7 +103,7 @@ SUBMENU_SUMMARY XOR     R8, R8                  ; R8 = 0 = no custom string
 ; item: *.PCE and *.BIN for a HuCard, *.SGX for a SuperGrafx HuCard (as the
 ; MiSTer core). P2B: in the context of mounting (the only virtual drive is
 ; the file of the backup RAM) only *.SAV files. Folders are always shown.
-; CD1: *.CUE on the line CD-ROM (a disc: Redump BIN/CUE).
+; CD1 (PCE_CD): *.CUE on the line CD-ROM (a disc: Redump BIN/CUE).
 FILTER_FILES    INCRB
                 MOVE    R9, R0                  ; R0: save R9
 
@@ -110,9 +118,11 @@ FILTER_FILES    INCRB
                 MOVE    PCE_EXT_SGX, R9
                 CMP     PCE_OPTM_G_SGX, R11
                 RBRA    _FF_CHECK, Z
+#ifdef PCE_CD
                 MOVE    PCE_EXT_CUE, R9         ; CD1: a disc
                 CMP     PCE_OPTM_G_CDROM, R11
                 RBRA    _FF_CHECK, Z
+#endif
                 CMP     PCE_OPTM_G_HUCARD, R11
                 RBRA    _FF_SHOW, !Z
                 MOVE    PCE_EXT_PCE, R9         ; HuCard: .PCE or .BIN
@@ -157,9 +167,9 @@ _FF_RET         MOVE    R0, R9
 ; RAM: the core copies it from and to the first 2048 bytes of the mount buffer.
 ; P3: on the menu line of the MB128 file (R10) exactly 131072 bytes instead;
 ; any other R10 (also 0: VD_NEXT_DISK) means the backup RAM line.
-; CD1: on the line CD-ROM, CD_MOUNT (pce_cd.asm) parses the .cue and loads
-; the System Card itself: R8 = 0xFFFF tells LOAD_IMAGE that the load is done
-; (shell.asm, M2M-UPSTREAM handled-load), or R8 = 1 and R9 = its message.
+; CD1 (PCE_CD): on the line CD-ROM, CD_MOUNT (pce_cd.asm) parses the .cue and
+; loads the System Card itself: R8 = 0xFFFF tells LOAD_IMAGE that the load is
+; done (shell.asm, M2M-UPSTREAM handled-load), or R8 = 1 and R9 = its message.
 ; An accepted HuCard or SuperGrafx card turns the CD-ROM off (CD_OFF).
 PREP_LOAD_IMAGE INCRB
 
@@ -167,10 +177,12 @@ PREP_LOAD_IMAGE INCRB
                 RBRA    _PLI_BRAM, Z
                 CMP     CTX_LOAD_ROM, R9
                 RBRA    _PLI_OK, !Z
+#ifdef PCE_CD
                 CMP     PCE_OPTM_G_CDROM, R10   ; CD1: a disc?
                 RBRA    _PLI_HUCARD, !Z
                 RSUB    CD_MOUNT, 1             ; R8: 0xFFFF or 1, R9: message
                 RBRA    _PLI_RET, 1
+#endif
 _PLI_HUCARD     MOVE    R8, R0
                 ADD     FAT32$FDH_SIZE_LO, R0
                 MOVE    @R0, R0                 ; R0: size, low word
@@ -222,7 +234,10 @@ _PLI_MSIZE      MOVE    1, R8
                 MOVE    PCE_S_MB128_SIZE, R9
                 RBRA    _PLI_RET, 1
 
-_PLI_HOK        RSUB    CD_OFF, 1               ; CD1: a HuCard, no CD-ROM
+_PLI_HOK
+#ifdef PCE_CD
+                RSUB    CD_OFF, 1               ; CD1: a HuCard, no CD-ROM
+#endif
 _PLI_OK         XOR     R8, R8                  ; OK, image type 0
                 XOR     R9, R9
 _PLI_RET        DECRB
@@ -238,17 +253,22 @@ _PLI_RET        DECRB
 ; status "idle", pce_load.vhd then ejects the HuCard: the core restarts
 ; without one and only the background color is left).
 ;
-; CD1: Space on the line CD-ROM ejects the disc (CD_EJECTL): the System Card
-; keeps running and sees an empty drive, the line shows <Load> again.
+; CD1 (PCE_CD): Space on the line CD-ROM ejects the disc (CD_EJECTL): the
+; System Card keeps running and sees an empty drive, the line shows <Load>.
 ;
 ; Input:  R8: CRT/ROM id (the first OPTM_G_LOAD_ROM line in config.vhd is 0)
 ; Output: Carry=1: Space is handled; Carry=0: Space works like Return
 ;         R8, R9: unchanged
-UNLOAD_CRTROM   CMP     PCE_CR_CD, R8
+UNLOAD_CRTROM
+#ifdef PCE_CD
+                CMP     PCE_CR_CD, R8
                 RBRA    _UC_CD, Z
+#endif
                 RSUB    CRTROM_M_UNLD, 1
+#ifdef PCE_CD
                 RBRA    _UC_RET, 1
 _UC_CD          RSUB    CD_EJECTL, 1
+#endif
 _UC_RET         OR      0x0004, SR              ; Carry = 1
                 RET
 
@@ -276,7 +296,9 @@ _UC_RET         OR      0x0004, SR              ; Carry = 1
 ; the result, the core starts: without the file the backup RAM is not saved.
 ; P3: the same for the MB128 file /pce/mb128.sav (drive 1), in a second session.
 PREP_START      INCRB
+#ifdef PCE_CD
                 RSUB    CD_INIT, 1              ; CD1: no CD mode, no disc
+#endif
                 RSUB    LOAD_HDMI_FILTER, 1
                 MOVE    PCE_BRAM_AUTO, R8       ; R8: routine of the session
                 XOR     R9, R9                  ; R9: its argument: drive 0
@@ -396,16 +418,19 @@ _PBA_RET        MOVE    R6, R8
 ; HANDLE_CORE_IO callback function:
 ;
 ; Called from HANDLE_IO in every iteration of the main loop and of all
-; blocking wait loops (see shell.asm). CD1: the CD-ROM drive (CD_SERVICE of
-; pce_cd.asm), first and as before. P3B: then the CSR to the register of the
+; blocking wait loops (see shell.asm). CD1 (PCE_CD): the CD-ROM drive
+; (CD_SERVICE of pce_cd.asm), first and as before. P3B: then the CSR to the
+; register of the
 ; stick test screen (PT_CORE_IO of the padkit file stick_test.asm, it keeps
 ; every register): the core gives the PC Engine the sticks of a port only
 ; while the joystick bit of that port is on, as the framework does with the
 ; lines (it never gates the paddle pins, where buttons 2 and 3 are).
 ;
 ; Input/Output: none; all registers are preserved
-HANDLE_CORE_IO  SYSCALL(enter, 1)               ; CD1: the CD-ROM drive (pce_cd.asm)
-                RSUB    CD_SERVICE, 1
+HANDLE_CORE_IO  SYSCALL(enter, 1)
+#ifdef PCE_CD
+                RSUB    CD_SERVICE, 1           ; CD1: the CD-ROM drive (pce_cd.asm)
+#endif
                 RSUB    PT_CORE_IO, 1           ; P3B: the sticks (pce_controls.asm)
                 SYSCALL(leave, 1)
                 RET
@@ -725,7 +750,9 @@ VFILTERS_DEV        .EQU 0x010B     ; C_DEV_VFILTERS in ../vhdl/globals.vhd
 ; OPTM_G_LOAD_ROM lines in config.vhd
 PCE_CR_HUCARD   .EQU    0
 PCE_CR_SGX      .EQU    1
+#ifdef PCE_CD
 PCE_CR_CD       .EQU    2                       ; CD1: the line CD-ROM (CD_CRID)
+#endif
 
 ; the largest HuCard file: 2.5 MB (high word 0x28, low word 0), or 2.5 MB +
 ; the 512 byte header of a copier
@@ -736,7 +763,9 @@ PCE_EXT_PCE     .ASCII_W ".PCE"
 PCE_EXT_BIN     .ASCII_W ".BIN"
 PCE_EXT_SGX     .ASCII_W ".SGX"
 PCE_EXT_SAV     .ASCII_W ".SAV"
+#ifdef PCE_CD
 PCE_EXT_CUE     .ASCII_W ".CUE"
+#endif
 
 PCE_S_TOO_BIG   .ASCII_W "\n\nThe file is too big: a\nHuCard has up to 2.5 MB.\n"
 PCE_S_EMPTY     .ASCII_W "\n\nThe file is empty.\n"
@@ -754,8 +783,11 @@ PCE_MB128_NAME  .ASCII_W "mb128.sav"
 PCE_AUTO_TAB    .DW     PCE_BRAM_NAME, PCE_OPTM_G_BRAM
                 .DW     PCE_MB128_NAME, PCE_OPTM_G_MB128_FILE
 
-; CD1: the CD-ROM drive (MiSTer pcecd on the Shell) and the System Card
+; CD1: the CD-ROM drive (MiSTer pcecd on the Shell) and the System Card (V1.0:
+; not built, see PCE_CD)
+#ifdef PCE_CD
 #include "pce_cd.asm"
+#endif
 
 ; P3B: the Controls submenu: the stick test screen of padkit, Default sticks,
 ; Default keys
@@ -777,8 +809,10 @@ END_OF_ROM      .DW 0
 #include "../../M2M/rom/shortcuts_vars.asm"
 
 ; CD1: the variables of the drive (95 words; its TOC and extent maps are in
-; window 1 of cd_link, not in QNICE RAM)
+; window 1 of cd_link, not in QNICE RAM); V1.0: not built, see PCE_CD
+#ifdef PCE_CD
 #include "pce_cd_vars.asm"
+#endif
 
 ; P3B: the variables of the stick test screen (padkit, 73 words) and the Keys
 ; lists of its KEYS block for the 6-button protocol of the moment
@@ -796,14 +830,16 @@ PT_KEYLISTS     .BLOCK  16
 ; Example: If your HEAP_SIZE would be 29999, then you write 29999-5573=24426
 ; instead, but when doing the sanity check calculations, you use 29999
 ;
-; 5573 words comfortably fit the current menu: 375 items, 26 submenus and a
-; 3003-character OPTM_ITEMS string give budget 1 = 22 + 3003 + 4 * 375 = 4525
+; 5573 words comfortably fit the current menu: 373 items, 26 submenus and a
+; 2976-character OPTM_ITEMS string give budget 1 = 22 + 2976 + 4 * 373 = 4490
 ; words (record header + item string + the groups/stdsel/lines/dependency
 ; arrays, one word per item each). Budget 2 = (2 * VDRIVES_NUM + submenus +
-; CRTROM_MAN_NUM) x OSM width = 33 x 26 = 858 words for the "%s" replacement
-; strings and the parking slots of the drives. Peak use is 4525 + 858 = 5383,
-; leaving 190 words of headroom (menu_test.py wants 180, the Lynx core keeps
-; 190 too; P3B: the Controls submenu with Sticks and Keys, 260 more lines and
+; CRTROM_MAN_NUM) x OSM width = 32 x 26 = 832 words for the "%s" replacement
+; strings and the parking slots of the drives. Peak use is 4490 + 832 = 5322,
+; leaving 251 words of headroom (menu_test.py wants 180; V1.0: the lines CD-ROM
+; and CD fast seek and their CRT/ROM slot are gone, the size stays that of P3B,
+; where 190 were left, as in the Lynx core; P3B: the Controls submenu with
+; Sticks and Keys, 260 more lines and
 ; 18 more submenus, took the menu heap from 2320 to 5573 words; with the 89
 ; words of the stick test variables and 120 more words of stack, see there,
 ; the file browser heap went from 27888 to 24426 words: (24426 - 259) / 7 =
@@ -812,7 +848,7 @@ PT_KEYLISTS     .BLOCK  16
 ; drives, nine more lines; P2B had a peak of 1887 in 2176 words; see
 ; LOG_HEAP1/LOG_HEAP2 on the serial console for the live numbers).
 ; The OPTM_ITEMS string is read through a 4K window of config.vhd, so it must
-; stay below 4096 characters (3003 now); pce_menu_check.py checks it.
+; stay below 4096 characters (2976 now); pce_menu_check.py checks it.
 MENU_HEAP_SIZE  .EQU 5573
 
 #ifndef RELEASE
@@ -835,15 +871,17 @@ HEAP            .BLOCK 1
 ; it from FF00 because this is at the moment the highest address that we
 ; can use as RAM: 0xFEE0
 ; Mind the menu: OPTM_RUN and OPTM_SHOW each reserve one stack word per menu
-; line (375 lines today), so a much larger menu needs a larger stack.
-; P3B: the stack starts at 0xFEE0 and ends at HEAP + 29999 (HEAP 0x8349 in
-; m2m-rom.lis): 1640 words. The browser keeps B_STACK_SIZE (768) at its top;
+; line (373 lines today), so a much larger menu needs a larger stack.
+; V1.0: the stack starts at 0xFEE0 and ends at HEAP + 29999 (HEAP 0x82BA in
+; m2m-rom.lis): 1783 words. The browser keeps B_STACK_SIZE (768) at its top;
 ; while a callback of the menu draws the menu again (a help page, the stick
 ; test screen, Default sticks, Default keys) OPTM_RUN and OPTM_SHOW hold
-; 2 x 376 + 3 = 755 words of the rest, and 115 stay free (as in the Lynx
-; core; tests/rom_listing_test.py computes it from the listing and wants at
-; least 100). P3 had a total of 30208 and 1520 words of stack, of which the
-; menu of 115 lines held 235.
+; 2 x 374 + 3 = 751 words of the rest, and 262 stay free
+; (tests/rom_listing_test.py computes it from the listing and wants at least
+; 100). P3B had HEAP 0x8349 (with the variables of the CD drive and of
+; LOAD_TIMING), 1640 words of stack and 115 free, as the Lynx core; P3 had a
+; total of 30208 and 1520 words of stack, of which the menu of 115 lines held
+; 235.
 
                 .ORG    0xFEE0                  ; @TODO: automate calculation
 #endif

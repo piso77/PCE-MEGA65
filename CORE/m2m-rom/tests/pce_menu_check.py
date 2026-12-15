@@ -6,20 +6,22 @@ menu line numbers that ../../vhdl/mega65.vhd uses (C_MENU_* and the subtypes).
   * OPTM_ITEMS and OPTM_GROUPS have OPTM_SIZE entries, one OPTM_G_START
   * every radio group has exactly one OPTM_G_STDSEL; every line fits OPTM_DX
   * the main menu and every submenu fit OPTM_DY (the OSM: 32 x 28 characters)
-  * three OPTM_G_LOAD_ROM lines in the order of C_CRTROMS_MAN (globals.vhd): HuCard, SuperGrafx
-    and (CD1) the CD-ROM line, whose CSR is the one of cd_link (window 0xFFFF of C_DEV_PCE_CDLINK)
+  * two OPTM_G_LOAD_ROM lines in the order of C_CRTROMS_MAN (globals.vhd): HuCard, SuperGrafx
+    (V1.0: no CD-ROM line; CD1 had a third one, whose CSR was the one of cd_link)
   * P2B: one OPTM_G_MOUNT_DRV line (the backup RAM file) for C_VDNUM = 1 (globals.vhd), and
     it fits OPTM_DX with OPTM_S_MOUNT and OPTM_S_SAVING; P3: two lines (also the MB128 file,
     drive 1) for C_VDNUM = 2
   * each C_MENU_* constant points at the line with the expected text and group
   * the help pages fit the OSM: at most 26 lines of 30 characters, no < or >
-    (the font draws them as arrows); CD1: four pages HELP_1 .. HELP_4, the CD-ROM page third
+    (the font draws them as arrows); V1.0: four pages HELP_1 .. HELP_4 (no CD-ROM page)
   * P3B: the Controls submenu (padkit): the main menu at most 24 lines; Controls holds Sticks
     and Keys; the lines of Sticks and Keys in their order; every list (stick types, the buttons
     of Fire, B2, B3, Select and Start, the keys of I .. Run) with its entries in order and its
     default; one-letter labels with a trailing space (else a stray "s" of "%s" shows); every
     opener fits OPTM_DX with its longest label; C_KEYS of main.vhd in the order of the key lists;
-    the counts of radio_hold in mega65.vhd = the sizes of the lists; CORE_VERSION "P3B"
+    the counts of radio_hold in mega65.vhd = the sizes of the lists
+  * V1.0: CORE_VERSION "V1.0"; C_PCE_CD false (globals.vhd); the main menu fills OPTM_DY; no
+    "CD" in any menu line or help page (HuCards only)
 
 Usage: python3 pce_menu_check.py   (ends with "RESULT: PASS")
 done by Paolo Pisati in 2026 and licensed under GPL v3
@@ -84,12 +86,12 @@ for i, g in enumerate(groups):
         n = visible(i + 1)
         check(n <= dy, f"submenu '{items[i].strip()}': {n} lines, OPTM_DY {dy}")
 loads = [items[i].strip() for i, g in enumerate(groups) if "OPTM_G_LOAD_ROM" in g]
-check(loads == ["HuCard:%s", "SuperGrafx:%s", "CD-ROM:%s"], f"CRT/ROM lines in order: {loads}")
+check(loads == ["HuCard:%s", "SuperGrafx:%s"], f"CRT/ROM lines in order: {loads}")
 man = re.search(r"C_CRTROMS_MAN\s*:\s*crtrom_buf_array\s*:=\s*\((.*?)\);", glb, re.S)
-check(man is not None and re.findall(r"C_DEV_PCE_\w+", man.group(1)) == ["C_DEV_PCE_HUCARD", "C_DEV_PCE_SGX",
-                                                                       "C_DEV_PCE_CDLINK"]
-      and const("C_CRTROMS_MAN_NUM", glb) == 3,
-      "C_CRTROMS_MAN: HuCard, SuperGrafx, CD-ROM (cd_link) (the order of the menu lines), C_CRTROMS_MAN_NUM 3")
+check(man is not None and re.findall(r"C_DEV_PCE_\w+", man.group(1)) == ["C_DEV_PCE_HUCARD", "C_DEV_PCE_SGX"]
+      and const("C_CRTROMS_MAN_NUM", glb) == 2,
+      "C_CRTROMS_MAN: HuCard, SuperGrafx (the order of the menu lines), C_CRTROMS_MAN_NUM 2")
+check(re.search(r"constant C_PCE_CD\s*:\s*boolean := false;", glb) is not None, "V1.0: C_PCE_CD false (no CD-ROM)")
 # P2B: the backup RAM file is the only virtual drive
 mounts = [items[i].strip() for i, g in enumerate(groups) if "OPTM_G_MOUNT_DRV" in g]
 check(mounts == ["Backup RAM:%s", "MB128 file:%s"], f"OPTM_G_MOUNT_DRV lines: {mounts} (drive 0, drive 1)")
@@ -101,7 +103,7 @@ for n in ("OPTM_S_MOUNT", "OPTM_S_SAVING"):
 # C_MENU_* -> expected text
 EXP = {"OVERSCAN": "Overscan visible", "BORDER_BLACK": "Border: Black", "SPRITES": "Sprites: No limit",
        "RAW_RGB": "Colors: Raw RGB", "BOOST_NO": "No", "BOOST_2X": "2x", "BOOST_4X": "4x", "ROM_SWAP": "ROM Data Swap",
-       "SIX_OFF": "Off", "SIX_AUTO": "Auto", "SIX_ON": "On", "TURBOTAP": "Turbo Tap", "MB128": "MB128", "CD_FAST": "CD fast seek", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
+       "SIX_OFF": "Off", "SIX_AUTO": "Auto", "SIX_ON": "On", "TURBOTAP": "Turbo Tap", "MB128": "MB128", "FLIP_JOYS": "Flip joystick ports", "PAUSE": "Pause when menu open",
        "VOLUME_100": "100%", "STEREO_MIX_FULL": "Full Stereo", "STEREO_MIX_WIDE": "Wide Stereo",
        "STEREO_MIX_NARROW": "Narrow Stereo", "STEREO_MIX_MONO": "Mono", "HDMI_16_9_50": "16:9 720p 50 Hz",
        "HDMI_16_9_60": "16:9 720p 60 Hz", "HDMI_4_3_50": "4:3  576p 50 Hz", "HDMI_5_4_50": "5:4  576p 50 Hz",
@@ -173,7 +175,7 @@ def opener(parent, text):
             return i
     return None
 main = lines_of(0)
-check(len(main) <= 24 and dy == 24, f"P3B: the main menu: {len(main)} lines (at most 24), OPTM_DY {dy} (24)")
+check(len(main) == dy, f"V1.0: the main menu: {len(main)} lines, OPTM_DY {dy} (the same)")
 for t in ("6-button pad: %s", "Turbo Tap", "Flip joystick ports"):
     check(all(x[1] != t for x in main), f"P3B: '{t}' is no longer in the main menu")
 c = opener(main, "Controls")
@@ -240,18 +242,21 @@ ck = re.search(r"constant C_KEYS\s*:\s*t_keys := \((.*?)\);", mainvhd, re.S)
 names = [n.replace("C_KEY_", "") for n in re.findall(r"C_KEY_\w+", ck.group(1))] if ck else []
 check([{"SPACE": "Space", "RETURN": "Return"}.get(n, n) for n in names] == KEYS,
       f"P3B: main.vhd C_KEYS {names}: the order of the key lists")
-check(ver == "P3B", f"CORE_VERSION '{ver}' (P3B: a new settings file)")
+check(ver == "V1.0", f"CORE_VERSION '{ver}' (V1.0: a new settings file)")
 # the OPTM_ITEMS string is read through a 4K window: below 4096 characters
 olen = sum(len(t) + 2 for t in items)
 check(olen < 4096, f"OPTM_ITEMS: {olen} characters (below 4096)")
-# help pages (P2B: three, CD1: four, P3B: five, the Controls page second; the WHS array names all of them)
+# help pages (P2B: three, CD1: four, P3B: five, the Controls page second; V1.0: four, no CD-ROM page;
+# the WHS array names all of them)
 hnames = re.findall(r"constant (HELP_\d+) : string :=", cfg)
-check(hnames == ["HELP_1", "HELP_2", "HELP_3", "HELP_4", "HELP_5"] and const("WHS_MAX_PAGES", cfg) == 5
-      and re.search(r"page_count\s*=> 5,", cfg) is not None
-      and re.search(r"WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4 & HELP_5;", cfg) is not None
-      and re.search(r"page_start\s*=> \(HELP_1_START,\s*HELP_2_START,\s*HELP_3_START,\s*HELP_4_START,\s*HELP_5_START\)", cfg)
-      and re.search(r"page_length\s*=> \(HELP_1'length, HELP_2'length, HELP_3'length, HELP_4'length, HELP_5'length\)", cfg),
-      f"help pages {hnames}, WHS_MAX_PAGES 5, page_count 5, WHS_DATA and the WHS record in this order")
+check(hnames == ["HELP_1", "HELP_2", "HELP_3", "HELP_4"] and const("WHS_MAX_PAGES", cfg) == 4
+      and re.search(r"page_count\s*=> 4,", cfg) is not None
+      and re.search(r"WHS_DATA : string := SCR_WELCOME & HELP_1 & HELP_2 & HELP_3 & HELP_4;", cfg) is not None
+      and re.search(r"page_start\s*=> \(HELP_1_START,\s*HELP_2_START,\s*HELP_3_START,\s*HELP_4_START\)", cfg)
+      and re.search(r"page_length\s*=> \(HELP_1'length, HELP_2'length, HELP_3'length, HELP_4'length\)", cfg),
+      f"help pages {hnames}, WHS_MAX_PAGES 4, page_count 4, WHS_DATA and the WHS record in this order")
+# V1.0: HuCards only: no "CD" in the menu or on a help page
+check(not any(re.search(r"\bCD", t) for t in items), "V1.0: no 'CD' in a menu line")
 h2 = re.search(r"constant HELP_2 : string :=(.*?);\n", cfg, re.S)
 h2 = "".join(re.findall(r'"((?:[^"\\]|\\n)*)"', h2.group(1))).replace("\\n", " ") if h2 else ""
 check(all(w in h2 for w in ("Controls", "Sticks", "Keys", "Test the sticks", "F1", "Default sticks", "Default keys")),
@@ -261,6 +266,7 @@ for k, name in enumerate(hnames):
     txt = "".join(re.findall(r'"((?:[^"\\]|\\n)*)"', m.group(1))).replace("\\n", "\n")
     txt = txt.replace("PC Engine for MEGA65 ", "PC Engine for MEGA65 " + ver, 1) if "CORE_VERSION" in m.group(1) else txt
     check(f"({k + 1} of {len(hnames)})" in txt, f"{name}: page counter ({k + 1} of {len(hnames)})")
+    check(re.search(r"\bCD", txt) is None, f"{name}: no 'CD' (V1.0: HuCards only)")
     lines = txt.split("\n")
     check(len(lines) <= 26 and max(len(l) for l in lines) <= 30 and "<" not in txt and ">" not in txt,
           f"{name}: {len(lines)} lines (max 26), {max(len(l) for l in lines)} columns (max 30), no < >")

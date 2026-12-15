@@ -38,7 +38,10 @@ endpackage
 
 // ---------------------------------------------------------------- the stub of pce_core
 // The ports of rtl/pce_core.sv; what comes in goes into tb_keys_pkg, every output is quiet.
-module pce_core
+module pce_core #(
+	parameter CD = 0,                    // V1.0: the parameters of rtl/pce_core.sv
+	parameter ROM_SDRAM = 1
+)
 (
 	input         clk_sys,
 	input         clk_ram,
