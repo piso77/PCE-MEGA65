@@ -1,7 +1,7 @@
 # The history rewrite of 2026-12-15
 
-Before its first publication the history of this repository was rewritten once (git
-filter-branch, 2026-12-15): lines that named local folders and sets of the test files now say
+Before its first publication the history of this repository was rewritten (git
+filter-branch, 2026-12-15; a second, smaller rewrite of 2026-12-16 is at the end): lines that named local folders and sets of the test files now say
 "a local collection" (or name the format, BIN/CUE). The files: the development notes
 (`CORE/p2/NOTES.md`, `CORE/p2b/NOTES.md`, `CORE/p3/NOTES.md`), the evidence list
 `CORE/p2b/evidence/sd_folder_md5.txt`, the comments of `CORE/m2m-rom/tests/pce_cd_test.py`
@@ -58,3 +58,19 @@ oldest first:
 | `d818f9bc` | `379bfc89` | PCE P3B M1: the sticks and keys of padkit in the HDL, the Controls menu |
 | `656a4441` | `323b2573` | PCE P3B M2: the Shell of the Controls menu: test screen, Default actions |
 | `7af2d6b1` | `258d20f5` | PCE P3B M4: notes: the build main-656a4441, its SD folder, the test list |
+
+## The second rewrite (2026-12-16)
+
+The release test `CORE/m2m-rom/tests/release_test.py`, added by the packaging commit
+`ff47d90`, had the names of the local ROM collections and folders in its patterns and in three
+mutants. Since this rewrite they come from a private file outside the repository (decision 13
+of `CORE/p4/NOTES.md`). Only the two commits from `ff47d90` on changed, and in each only
+`release_test.py`: the same messages, authors and dates, every other file byte for byte.
+
+| Old | New | Commit |
+|-----|-----|--------|
+| `ff47d907` | `ad7c4d8` | V1.0 packaging: make_release.py, CORE/release.toml, CORE/release_hooks.py, release checks |
+| `c062b2a` | `b79068a` | V1.0 notes: the release candidate main-ff47d907, the ZIP, the RC test list, publish drafts |
+
+The release candidate `main-ff47d907` keeps its name, from the old hash of the packaging
+commit: its bitstreams and its ZIP are those of the new commits too (the test is in neither).

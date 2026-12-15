@@ -264,6 +264,16 @@ README.txt files (the folder, `test/`, `browse/`). No `cd/` and no `cd_bios.rom`
 12. **The SD folder of the RC** (`~/builds/pce/main-ff47d907/sd/pce`, not in git): build.sh's files (the
     settings file, bram.sav, mb128.sav, test/) plus `games/` and `browse/` copied from the P3B
     build folder; no `cd/` and no `cd_bios.rom` (about 30 MB instead of 800 MB).
+13. **The collection names of `release_test.py` are not in the test** (main session,
+    2026-12-16): its check 4 scans the published documents (13 files) for the names of the
+    local ROM collections and folders, and since the second history rewrite (2026-12-16,
+    `doc/history-rewrite.md`) the names come from a private file outside the repository
+    (`~/builds/release-private/collection-names.txt` on nasone, or the file that
+    `$M2M_COLLECTION_NAMES` names; 16 names, those of SMS-MEGA65 and PCE-MEGA65). Without that
+    file the scan looks only for a made-up name (so that its three mutants still work) and the
+    summary line says "NOT LOOKED FOR". Both ways: 77 of 77 mutants with `--release` on the
+    release folder, PASS. `ff47d90` had the names in the test; the rewrite took them out of
+    every commit.
 
 ## Not verified
 
