@@ -1,0 +1,33 @@
+# Release packaging metadata for the generic M2M make_release.py tool (a copy of the one of
+# C64MEGA65, unmodified). Usage: ./make_release.py V1.0 <parent folder>
+# Extras (CORE/release_hooks.py): the standalone README.md for Filehost users (from
+# doc/release-README.md), AUTHORS (the credits and the license facts of the PC Engine core),
+# the empty backup RAM bram.sav and the empty Memory Base 128 mb128.sav, the check of the
+# release folder (no BIOS, no game) and the ZIP next to the release folder.
+
+[core]
+file_base = "PCE-MEGA65"
+# the name of the core in the MEGA65 core menu (the .cor header) and on its own screens (the
+# Help pages): Paolo's name of 2026-12-15
+display_name = "PC Engine for MEGA65"
+boards = ["R3", "R6"]
+
+[version]
+check = "core_version_constant"
+file = "CORE/vhdl/config.vhd"
+constant = "CORE_VERSION"
+
+# No MEGA65 file associations: the core registers no file type.
+[cor]
+
+[shell_config]
+enabled = true
+# the basename of CFG_FILE in CORE/vhdl/config.vhd: "/pce/pcemega65-" & CORE_VERSION & ".cfg"
+filename = "pcemega65-{version}.cfg"
+
+[release_notes]
+versions_md = "required"
+
+# No alpha or beta releases (no doc/inofficial.md).
+[alpha]
+inofficial_md = "skip"
