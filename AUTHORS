@@ -1,0 +1,110 @@
+PC Engine for MEGA65 aka PCE-MEGA65
+===================================
+
+done in 2026 by
+    * Paolo Pisati <p.pisati@gmail.com>   https://github.com/piso77/PCE-MEGA65
+
+PCE-MEGA65 is licensed under the terms of GNU/GPL v3, for more information please read the file LICENSE.
+Parts of PCE-MEGA65 are licensed under other licenses as described in the source code and in "Licenses
+of the PC Engine core" below. Most files of the PC Engine machine itself carry no license statement.
+
+PCE-MEGA65:
+----------
+
+  PCE-MEGA65 is a port of MiSTer's TurboGrafx16_MiSTer, itself a port of Gregory Estrade's FPGAPCE
+      Original GitHub Repository: https://github.com/MiSTer-devel/TurboGrafx16_MiSTer (commit 827d45f)
+      The port uses a fork with nine MEGA65 changes on top: https://github.com/piso77/TurboGrafx16_MiSTer
+      (branch mega65)
+      FPGAPCE: https://github.com/Torlus/FPGAPCE
+      Contributors (the main ones, from the ReadMe and the git log of CORE/TurboGrafx16_MiSTer):
+      * Gregory Estrade (FPGAPCE, 2011-2013: the PC Engine on an FPGA, the VCE and the VDC of the core
+        come from it)
+      * Sorgelig (Alexey Melnikov: the MiSTer port, the Arcade Card, DDR3, the mappers, the SuperGrafx VPC
+        HuC6202, the SDRAM controller, the MiSTer framework, its upkeep)
+      * srg320 (Sergey Dvodnenko: the CPU and the VDC rewritten for cycle accuracy, the CD support)
+      * GreyRogue (bug fixes)
+      * Kitrinx (the palettes, the audio filters)
+      * David Shadoff (refinements and upkeep, the Memory Base 128, the XE-1AP)
+      * and Jamie Dickson, M.Walrus, gyurco, paulb-nl, dentnz, thehughhefner
+
+  Parts of the PC Engine core in the MEGA65 build:
+      * CPU and PSG (HuC6280): CORE/TurboGrafx16_MiSTer/rtl/HUC6280, by srg320 (2020 rewrite)
+      * VDC (HuC6270), VCE (HuC6260), pce_top: from FPGAPCE, reworked in the MiSTer core
+      * VPC (HuC6202, SuperGrafx): huc6202.vhd, done by Sorgelig
+      * Memory Base 128: mb128.sv, done by David Shadoff
+      * SDRAM controller: sdram.v, done by Sorgelig (the MEGA65 version for the R6 SDRAM on the fork)
+      * Audio filter: sys/iir_filter.v, done by Sorgelig
+      * Compiled out in V1.0 (in the source tree, not in the bitstream): the CD unit (rtl/cd, srg320), the
+        Arcade Card, the cheat engine
+
+  The MiSTer framework part of TurboGrafx16.sv (CORE/rtl/pce_core.sv is based on it)
+      done by Sorgelig
+
+  The Shell (on-screen menu, file browser, settings, the backup RAM and MB128 files) is based on the one of
+  C16-MEGA65 V2.1 (through SMS-MEGA65)
+      done by Paolo Pisati, on the Shell of C64MEGA65 by sy2002 and MJoergen
+      https://github.com/piso77/C16-MEGA65
+      https://github.com/MJoergen/C64MEGA65
+
+  padkit: the decoder of the 2, 3 and 5-button joysticks and the stick test screen
+      (CORE/vhdl/padkit/, CORE/m2m-rom/stick_test*.asm, padkit fdd230b)
+      done by Paolo Pisati
+
+Other than that and our own work, PCE-MEGA65 uses:
+-------------------------------------------------
+
+  * MiSTer2MEGA65 by The MiSTer2MEGA65 Development Team (sy2002 and MJoergen)
+    https://github.com/sy2002/MiSTer2MEGA65
+
+  * QNICE Co-Processor and System-on-a-Chip for file operations and on-screen-menu by The QNICE Development Team
+    https://github.com/sy2002/QNICE-FPGA
+
+  * Various MEGA65 drivers taken from the MEGA65 VHDL source by Paul Gardner-Stephen
+    https://github.com/MEGA65/mega65-core
+
+  * HDMI IP core, done by Adam Barnes
+    https://github.com/amb5l/tyto2
+
+  * AVALON SCALER used for scaling on HDMI, done by temlib.org
+    http://temlib.org/site/?page_id=10
+
+  * HyperRAM controller, done by MJoergen
+    https://mjoergen.github.io/HyperRAM/
+
+  * Debouncer: I/O debouncing used for the joysticks, done by Scott Larson
+    https://www.digikey.com/eewiki/pages/viewpage.action?pageId=4980758
+
+  * Optimal choice of MiSTer video post-processing filters, done by KiDra
+    https://github.com/KiDraDragon
+
+  * Anikki-16x16 font, archived and provided by k80w
+    https://github.com/k80w/consolefonts
+
+  * PSF font to text file converter nafe-0.1 by Corvus Corax
+    https://sourceforge.net/projects/nafe/
+
+  * PSF font to C include file converter psftools-1.1.1 by John Elliott
+    https://www.seasip.info/Unix/PSF/
+
+Licenses of the PC Engine core:
+------------------------------
+
+  The submodule CORE/TurboGrafx16_MiSTer has no license file and never had one; each file says its own
+  license, or none:
+
+  * Files of Sorgelig (Alexey Melnikov) with a GPL header: TurboGrafx16.sv (CORE/rtl/pce_core.sv is based
+    on it), huc6202.vhd and sys/iir_filter.v: GNU/GPL v2 or (at your option) any later version; sdram.v:
+    GNU/GPL v3 or (at your option) any later version. (Also ddram.sv, arcade.sv, hps_ext.v and
+    color_mix.sv, which the MEGA65 build does not use.)
+  * mb128.sv and xe1ap.v: only a copyright line, "(c) 2020 by David Shadoff" and "(c) 2022, 2025 by David
+    Shadoff", no license text
+  * No license statement at all: the machine itself, rtl/HUC6280 (the CPU and the PSG), huc6260.vhd (the
+    VCE), huc6270.vhd (the VDC), pce_top.vhd, CEGen.vhd, the CD unit (rtl/cd) and cheatcodes.sv
+  * The origin: the core is a port of FPGAPCE by Gregory Estrade, whose README says "Copyright (c)
+    2011-2013 Gregory Estrade ... All rights reserved" and grants no license. huc6260.vhd, huc6270.vhd,
+    psg.vhd and pce_top.vhd exist since the initial MiSTer port of 2017 (from FPGAPCE); the CPU, the VDC
+    and the CD were rewritten in 2020 (the ReadMe of the MiSTer core)
+
+  Nothing in the core says "non-commercial", and nothing grants a license for most of it either; the
+  MiSTer core itself is distributed openly in the same way. PCE-MEGA65 is distributed like the MiSTer core:
+  with its source, these notices and the license statements of the files as they are.

@@ -3,4 +3,5 @@
 	url = https://github.com/sy2002/QNICE-FPGA
 [submodule "CORE/TurboGrafx16_MiSTer"]
 	path = CORE/TurboGrafx16_MiSTer
-	url = https://github.com/MiSTer-devel/TurboGrafx16_MiSTer
+	url = https://github.com/piso77/TurboGrafx16_MiSTer.git
+	branch = mega65
