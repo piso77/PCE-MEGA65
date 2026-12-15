@@ -31,6 +31,13 @@ an accepted HuCard calls nothing, the group id of the old CD-ROM line (PCE_OPTM_
 an ordinary line (no CD_MOUNT, no *.CUE filter) and UNLOAD_CRTROM ejects every id with
 CRTROM_M_UNLD. --cd tests the CD paths of CD1 as if PCE_CD were defined (V1.1).
 
+V1.0: one Shell for R6 and R3. The core reports its HuCard memory (PCE_HUCARD_MAX: the read-only
+device C_DEV_PCE_HCMAX, a model here: 0x0028 = 2.5 MB on R6, 0x0008 = 512 KB on R3, 0xEEEE for any
+other device, as the device bus of mega65.vhd): the sizes around both limits, the text of each
+board ("up to 2.5 MB", "on a MEGA65 R3 ... up to 512 KB"), and the device selection of the caller
+is kept. The device words are TB_DEV and TB_WIN here, the data window TB_WINDOW (one RSUB for the
+MOVE of the real Shell: its cost is printed with the counts).
+
 Usage:  python3 pce_callbacks_test.py [--cd]     (ends with "RESULT: PASS")
 Needs:  the QNICE assembler, emulator and monitor.out (M2M/rom/tests/README.md)
         and ../osm_const.asm (../make_rom.sh)
@@ -69,6 +76,16 @@ SIZES = [(0x280000, True), (0x280200, True), (0x27FFFF, True), (1, True), (0x100
          (0x288000, False), (0x28FFFF, False), (0x290200, False), (0x300000, False), (0x300200, False),
          (0x400000, False), (0x800000, False),
          (0x80000000, False), (0xFFFFFFFF, False)]   # 2 GB and 4 GB - 1 (FAT32): the high word is unsigned
+# V1.0: R3, 512 KB of BRAM: up to 512 KB, or exactly 512 KB + the header
+SIZES_R3 = [(0x80000, True), (0x80200, True), (0x7FFFF, True), (1, True), (0x10000, True), (0x40200, True),
+            (0x60000, True), (0x7FE00, True), (0x7FFFE, True), (0x20200, True),
+            (0, False), (0x80001, False), (0x80100, False), (0x801FF, False), (0x80201, False),
+            (0x88000, False), (0x8FFFF, False), (0x90200, False), (0x100000, False), (0x100200, False),
+            (0x280000, False), (0x280200, False), (0x80000000, False), (0xFFFFFFFF, False)]
+# V1.0: the HuCard memory that the core reports (C_DEV_PCE_HCMAX), its sizes and the text of "too big"
+BOARDS = {"R6": (0x0028, SIZES, "big"), "R3": (0x0008, SIZES_R3, "big_r3")}
+HCMAX_DEV = 0x0109
+DEV0, WIN0 = 0x1234, 0x0056          # the device selection of the caller (kept by PCE_HUCARD_MAX)
 # P2B: backup RAM files (the context of mounting): exactly 2048 bytes
 BRAM_SIZES = [(0x800, True), (0, False), (1, False), (0x7FF, False), (0x801, False), (0x1000, False),
               (0x400, False), (0x10800, False), (0x8000800, False), (0xFFFF0800, False), (0xFFFFFFFF, False)]
@@ -102,8 +119,22 @@ def extract(mutant=None):
         if s.count(mutant[1]) != 1:
             sys.exit(f"mutant {mutant[0]}: pattern found {s.count(mutant[1])} times")
         s = s.replace(mutant[1], mutant[2])
+    # V1.0: the device registers of PCE_HUCARD_MAX are words of the testbed, its data window
+    # TB_WINDOW (after the mutant: a mutant of these lines sees the text of m2m-rom.asm)
+    a = s.index("\nPCE_HUCARD_MAX  ") + 1
+    b = s.index("                RET\n", a)
+    blk = s[a:b].replace("M2M$RAMROM_DEV", "TB_DEV").replace("M2M$RAMROM_4KWIN", "TB_WIN")
+    blk = blk.replace("MOVE    M2M$RAMROM_DATA, R0", "RSUB    TB_WINDOW, 1   ")
+    s = s[:a] + blk + s[b:]
     # the define is above START_FIRMWARE: with --cd or a defining m2m-rom.asm, the testbed needs it
     return ("#define PCE_CD\n" if CD else "") + s
+
+
+def devsel():
+    """V1.0: SAVE_DEVSEL and RESTORE_DEVSEL of M2M/rom/tools.asm, on TB_DEV and TB_WIN"""
+    t = open(os.path.join(REPO, "M2M", "rom", "tools.asm")).read()
+    a = t.index("SAVE_DEVSEL     INCRB")
+    return t[a:t.index("\n; ---", a)].replace("M2M$RAMROM_DEV", "TB_DEV").replace("M2M$RAMROM_4KWIN", "TB_WIN")
 
 
 # P3B: what OSM_SEL_POST and HANDLE_CORE_IO call of pce_controls.asm and stick_test.asm (they do
@@ -177,7 +208,7 @@ def log_stub2(label, tag, tag2):
                 RET'''
 
 
-def testbed(code, data, mutant=None, mres=(0xFFFF, 0)):
+def testbed(code, data, mutant=None, mres=(0xFFFF, 0), board="R6"):
     return f'''#include "{QNICE}/dist_kit/sysdef.asm"
 #include "{QNICE}/dist_kit/monitor.def"
 #include "{REPO}/M2M/rom/sysdef.asm"
@@ -236,6 +267,21 @@ def testbed(code, data, mutant=None, mres=(0xFFFF, 0)):
                 MOVE    TB_FDHA, R8             ; S3: the file handle of size_case
                 MOVE    @R8, R8
                 SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    PCE_S_TOO_BIG_R3, R8    ; V1.0: the text of R3
+                SYSCALL(puthex, 1)
+                SYSCALL(crlf, 1)
+                MOVE    TB_S_D, R8              ; V1.0: the device selection after the case
+                SYSCALL(puts, 1)
+                MOVE    TB_DEV, R8
+                MOVE    @R8, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    TB_WIN, R8
+                MOVE    @R8, R8
+                SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
                 MOVE    TB_LOGBUF, R0
 _TB_DUMP        CMP     @R0, 0
@@ -264,6 +310,17 @@ TB_LOG          INCRB
                 DECRB
                 RET
 START_SHELL     HALT
+; V1.0: the data window of the HuCard limit: TB_HCMAX for the device 0x{HCMAX_DEV:04X} (any window,
+; as the device bus of mega65.vhd), else a word 0xEEEE (an unknown device)
+TB_WINDOW       MOVE    R1, @--SP
+                MOVE    TB_EEEE, R0
+                MOVE    TB_DEV, R1
+                CMP     0x{HCMAX_DEV:04X}, @R1
+                RBRA    _TB_WIN_R, !Z
+                MOVE    TB_HCMAX, R0
+_TB_WIN_R       MOVE    @SP++, R1
+                RET
+{devsel()}
 {log_stub("LOAD_HDMI_FILTER", "H")}
 {log_stub("CRTROM_M_UNLD  ", "U")}
 {log_stub2("SC$SESSION     ", "S", "a")}
@@ -289,15 +346,20 @@ TB_S_L          .ASCII_W "L "
 TB_S_SP         .ASCII_W " "
 TB_S_END        .ASCII_W "END\\n"
 TB_MRES         .DW     0x{mres[0]:04X}, 0x{mres[1]:04X}
+TB_S_D          .ASCII_W "D "
+TB_DEV          .DW     0x{DEV0:04X}
+TB_WIN          .DW     0x{WIN0:04X}
+TB_HCMAX        .DW     0x{BOARDS[board][0]:04X}
+TB_EEEE         .DW     0xEEEE
 TB_FDHA         .DW     {"TB_FDH" if "TB_FDH " in data else "0"}
 TB_LOGPTR       .DW     TB_LOGBUF
 TB_LOGBUF       .DW     0
 '''
 
 
-def run_case(code, data="", mutant=None, mres=(0xFFFF, 0)):
+def run_case(code, data="", mutant=None, mres=(0xFFFF, 0), board="R6"):
     with tempfile.TemporaryDirectory() as d:
-        open(os.path.join(d, "tb.asm"), "w").write(testbed(code, data, mutant, mres))
+        open(os.path.join(d, "tb.asm"), "w").write(testbed(code, data, mutant, mres, board))
         r = subprocess.run([ASM, "tb.asm"], cwd=d, capture_output=True, text=True)
         out = os.path.join(d, "tb.out")
         if r.returncode or not os.path.exists(out):
@@ -314,11 +376,12 @@ def run_case(code, data="", mutant=None, mres=(0xFFFF, 0)):
         if "END" not in lines:
             return None
         r8, r9, c = (int(x, 16) for x in next(l for l in lines if l.startswith("R ")).split()[1:])
-        big, empty, bram, mb128, auto, fdh = (int(x, 16) for x in next(l for l in lines if l.startswith("A ")).split()[1:])
+        big, empty, bram, mb128, auto, fdh, big_r3 = (int(x, 16) for x in next(l for l in lines if l.startswith("A ")).split()[1:])
+        dev = [int(x, 16) for x in next(l for l in lines if l.startswith("D ")).split()[1:]]
         log = [(chr(int(l.split()[1], 16)), int(l.split()[2], 16)) for l in lines if l.startswith("L ")]
         ins = int(next(l for l in lines if l.startswith("I ")).split()[1], 16)
         return r8, r9, c != 0, log, {"big": big, "empty": empty, "bram": bram, "mb128": mb128, "auto": auto, "fdh": fdh,
-                                     "ins": ins}
+                                     "ins": ins, "big_r3": big_r3, "dev": dev}
 
 
 def size_case(group, size, ctx="CTX_LOAD_ROM"):
@@ -344,13 +407,28 @@ def filter_case(group, name, is_dir=0, ctx="CTX_LOAD_ROM"):
 
 MUTANTS = [
     ("no_hdmi_filter_at_start", "                RSUB    LOAD_HDMI_FILTER, 1\n                MOVE    PCE_BRAM_AUTO, R8", "                MOVE    PCE_BRAM_AUTO, R8"),
+    # V1.0: PCE_MAX_HI only chooses the text (the limit comes from the core)
     ("limit_hi_wrong", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0030"),
     ("limit_hi_p1", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0008"),
     ("limit_hi_one_less", "PCE_MAX_HI      .EQU    0x0028", "PCE_MAX_HI      .EQU    0x0027"),
     ("header_size_wrong", "PCE_HDR_LO      .EQU    0x0200", "PCE_HDR_LO      .EQU    0x0201"),
-    ("no_header_case", "                CMP     PCE_HDR_LO, R0          ; exactly 2.5 MB + header\n                RBRA    _PLI_HOK, Z\n", ""),
-    ("no_exact_limit", "                CMP     0, R0                   ; exactly 2.5 MB\n                RBRA    _PLI_HOK, Z\n", ""),
-    ("any_low_word", "                CMP     0, R0                   ; exactly 2.5 MB\n", "                RBRA    _PLI_HOK, 1\n"),
+    ("no_header_case", "                CMP     PCE_HDR_LO, R0          ; exactly the limit + header\n                RBRA    _PLI_HOK, Z\n", ""),
+    ("no_exact_limit", "                CMP     0, R0                   ; exactly the limit\n                RBRA    _PLI_HOK, Z\n", ""),
+    ("any_low_word", "                CMP     0, R0                   ; exactly the limit\n", "                RBRA    _PLI_HOK, 1\n"),
+    # V1.0: the HuCard memory of the core (PCE_HUCARD_MAX) and the text of R3
+    ("limit_of_core_ignored", "_PLI_LIMIT      RSUB    PCE_HUCARD_MAX, 1       ; R8: the limit (high word)\n",
+     "_PLI_LIMIT      MOVE    PCE_MAX_HI, R8\n"),
+    ("limit_r3_everywhere", "_PLI_LIMIT      RSUB    PCE_HUCARD_MAX, 1       ; R8: the limit (high word)\n",
+     "_PLI_LIMIT      MOVE    0x0008, R8\n"),
+    ("hcmax_wrong_device", "                MOVE    PCE_HCMAX_DEV, @R0\n", "                MOVE    0x0108, @R0\n"),
+    ("hcmax_dev_id", "PCE_HCMAX_DEV   .EQU    0x0109", "PCE_HCMAX_DEV   .EQU    0x010A"),
+    ("hcmax_devsel_lost", "                MOVE    SP, R8\n                RSUB    RESTORE_DEVSEL, 1\n                ADD     2, SP\n                MOVE    R1, R8\n",
+     "                ADD     2, SP\n                MOVE    R1, R8\n"),
+    ("hcmax_result_lost", "                ADD     2, SP\n                MOVE    R1, R8\n", "                ADD     2, SP\n"),
+    ("hcmax_size_clobbered", "PCE_HUCARD_MAX  INCRB\n", "PCE_HUCARD_MAX  XOR     R1, R1\n                INCRB\n"),
+    ("r6_text_on_r3", "                MOVE    PCE_S_TOO_BIG_R3, R9\n", ""),
+    ("text_choice_inverted", "                RBRA    _PLI_BIG1, Z\n", "                RBRA    _PLI_BIG1, !Z\n"),
+    ("r3_text_everywhere", "                CMP     PCE_MAX_HI, R8          ; not the 2.5 MB of R6: R3\n                RBRA    _PLI_BIG1, Z\n", ""),
     ("hi_signed", "                RBRA    _PLI_HOK, N             ; high word below the limit\n",
      "                RBRA    _PLI_HOK, V             ; high word below the limit\n"),
     ("empty_accepted", "                RBRA    _PLI_EMPTY, Z\n", "                NOP\n"),
@@ -414,17 +492,21 @@ def run_all(mutant=None):
     check(r is not None and r[0] == 0 and r[1] == 0 and [t for t, _ in r[3]] == ["H", "S", "a", "S", "a"]
           and r[3][1][1] == r[4]["auto"] and r[3][2][1] == 0 and r[3][3][1] == r[4]["auto"] and r[3][4][1] == 1,
           "PREP_START: LOAD_HDMI_FILTER, then SC$SESSION with PCE_BRAM_AUTO for drive 0 and for drive 1 (P3), R8 = R9 = 0")
-    # PREP_LOAD_IMAGE: sizes around the limits, for both HuCard lines
-    for g in ("HUCARD", "SGX"):
-        for size, ok in SIZES:
-            r = run_case(*size_case(g, size), mutant)
-            if r is None:
-                check(False, f"PREP_LOAD_IMAGE {g} {size:#x}: the testbed did not finish")
-                continue
-            r8, r9, c, log, addr = r
-            good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["empty" if size == 0 else "big"])
-            good = good and [t for t, _ in log] == (["O"] if ok and CD else [])   # S3: CD_OFF for an accepted card
-            check(good, f"PREP_LOAD_IMAGE {g:6s} {size:#8x} bytes: {'accepted' + (', CD_OFF' if CD else '') if ok else 'rejected'} (R8 {r8}, R9 {r9:04X}, log {log})")
+    # PREP_LOAD_IMAGE: sizes around the limits, for both HuCard lines, on both boards (V1.0: the
+    # limit of the core and the text of the board; the device selection of the caller kept)
+    for board, (hcmax, sizes, bigtext) in BOARDS.items():
+        for g in ("HUCARD", "SGX"):
+            for size, ok in sizes:
+                r = run_case(*size_case(g, size), mutant, board=board)
+                if r is None:
+                    check(False, f"PREP_LOAD_IMAGE {board} {g} {size:#x}: the testbed did not finish")
+                    continue
+                r8, r9, c, log, addr = r
+                good = (r8 == 0 and r9 == 0) if ok else (r8 == 1 and r9 == addr["empty" if size == 0 else bigtext])
+                good = good and [t for t, _ in log] == (["O"] if ok and CD else [])   # S3: CD_OFF for an accepted card
+                good = good and addr["dev"] == [DEV0, WIN0]
+                check(good, f"PREP_LOAD_IMAGE {board} {g:6s} {size:#10x} bytes: {'accepted' + (', CD_OFF' if CD else '') if ok else 'rejected'}"
+                            f"{'' if ok or size == 0 else ' (' + bigtext + ')'} (R8 {r8}, R9 {r9:04X}, log {log}, devsel {addr['dev']})")
     r = run_case(*size_case("HUCARD", 0x400000, CTX_OTHER), mutant)   # 4 MB: above the limit
     check(r is not None and r[0] == 0 and not r[3], "PREP_LOAD_IMAGE: other contexts are not checked (no CD_OFF)")
     # V1.0 (no PCE_CD): the group id of the line CD-ROM of CD1 is no special line: a file there
@@ -524,6 +606,11 @@ def instruction_counts():
         ("PREP_LOAD_IMAGE HuCard 2.5 MB + header + 1: too big", size_case("HUCARD", 0x280201)),
         ("PREP_LOAD_IMAGE HuCard 3 MB: too big", size_case("HUCARD", 0x300000)),
         ("PREP_LOAD_IMAGE SGX 0 bytes: empty", size_case("SGX", 0)),
+        ("R3: PREP_LOAD_IMAGE HuCard 256 KB: accepted", size_case("HUCARD", 0x40000) + ("R3",)),
+        ("R3: PREP_LOAD_IMAGE HuCard 512 KB: accepted", size_case("HUCARD", 0x80000) + ("R3",)),
+        ("R3: PREP_LOAD_IMAGE HuCard 512 KB + header: accepted", size_case("HUCARD", 0x80200) + ("R3",)),
+        ("R3: PREP_LOAD_IMAGE HuCard 512 KB + header + 1: too big (R3 text)", size_case("HUCARD", 0x80201) + ("R3",)),
+        ("R3: PREP_LOAD_IMAGE HuCard 2.5 MB: too big (R3 text)", size_case("HUCARD", 0x280000) + ("R3",)),
         ("FILTER_FILES HuCard GAME.PCE: shown", filter_case("HUCARD", "GAME.PCE")),
         ("FILTER_FILES HuCard GAME.BIN: shown", filter_case("HUCARD", "GAME.BIN")),
         ("FILTER_FILES HuCard GAME.TXT: hidden", filter_case("HUCARD", "GAME.TXT")),
@@ -538,9 +625,16 @@ def instruction_counts():
             ("FILTER_FILES CD-ROM GAME.CUE: shown (S3)", filter_case("CDROM", "GAME.CUE")),
             ("FILTER_FILES CD-ROM GAME (TRACK 01).BIN: hidden (S3)", filter_case("CDROM", "GAME (TRACK 01).BIN")),
         ]
-    print(f"QNICE instructions per callback (testbed overhead of {base} removed):")
-    for name, (code, data) in cases:
-        print(f"  {run_case(code, data)[4]['ins'] - base:5d}  {name}")
+    # V1.0: TB_WINDOW (an RSUB in place of the one MOVE of the real Shell), with the device of the
+    # HuCard limit selected: its cost beyond that MOVE
+    win = run_case("                MOVE    TB_DEV, R0\n                MOVE    0x%04X, @R0\n"
+                   "                RSUB    TB_WINDOW, 1" % HCMAX_DEV)[4]["ins"] - base - 2 - 1
+    print(f"QNICE instructions per callback (testbed overhead of {base} removed; a HuCard size check includes "
+          f"TB_WINDOW, {win} instructions more than the MOVE of the real Shell):")
+    for name, c in cases:
+        code, data = c[0], c[1]
+        board = c[2] if len(c) > 2 else "R6"
+        print(f"  {run_case(code, data, board=board)[4]['ins'] - base:5d}  {name}")
 
 
 def main():

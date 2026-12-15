@@ -56,7 +56,13 @@
 --      framework still flips nothing; the keys stay on pad 1; Turbo Tap reaches the core.
 --   I  The QNICE reset clears register 0 and 7: the sticks reach nothing until the Shell
 --      writes register 7 again.
--- Mutants: CORE/sim/run_m65pad.sh mutants (each must end with END FAIL).
+--   V  V1.0, the board (generic G_R3: the bench builds mega65.vhd for MEGA65_R3, else
+--      MEGA65_R6): the HuCard memory that the Shell reads (C_DEV_PCE_HCMAX, read only: 0x0028 =
+--      2.5 MB on R6, 0x0008 = 512 KB on R3, at any address of any window; a write changes
+--      nothing), the generics that reach pce_core (ROM_SDRAM 1 on R6, 0 on R3; CD 0: V1.0 has no
+--      CD-ROM), and an unknown device still reads 0xEEEE.
+-- Mutants: CORE/sim/run_m65pad.sh mutants (each must end with END FAIL; BOARD=R3: the bench
+-- with G_R3).
 --
 -- done by Paolo Pisati <p.pisati@gmail.com> in 2026 and licensed under GPL v3
 ----------------------------------------------------------------------------------
@@ -67,6 +73,8 @@ library ieee;
 package tb_m65pad_pkg is
    signal sf2           : std_logic := '0';   -- the HuCard of the bench has 2.5 MB (Auto: the 6-button protocol)
    signal core_turbotap : std_logic;          -- the Turbo Tap line that the stub gets
+   signal core_cd       : integer := -1;      -- V1.0: the generics that the stub gets
+   signal core_rom_sdram : integer := -1;
 end package tb_m65pad_pkg;
 
 -- ---------------------------------------------------------------- the stub of pce_core
@@ -160,6 +168,8 @@ begin
    -- the rule of pce_core: On, or Auto with a 2.5 MB HuCard
    six_active    <= six_on or (six_auto and sf2);
    core_turbotap <= turbotap;
+   core_cd       <= CD;                       -- V1.0
+   core_rom_sdram <= ROM_SDRAM;
    bram_addr     <= (others => '0');
    bram_data     <= (others => '0');
    bram_wr       <= '0';
@@ -207,7 +217,8 @@ library work;
 
 entity tb_m65pad is
    generic (
-      G_STOP : boolean := false               -- end at the first error (the mutant runs)
+      G_STOP : boolean := false;              -- end at the first error (the mutant runs)
+      G_R3   : boolean := false               -- V1.0: mega65.vhd for MEGA65_R3 (else MEGA65_R6)
    );
 end entity tb_m65pad;
 
@@ -271,6 +282,15 @@ architecture sim of tb_m65pad is
    constant P_V      : t_pad := x"400";
    constant P_VI     : t_pad := x"800";
 
+   -- V1.0: the board of the bench (the strings of the M2M top files)
+   function board_name(r3 : boolean) return string is
+   begin
+      if r3 then
+         return "MEGA65_R3";
+      end if;
+      return "MEGA65_R6";
+   end function board_name;
+
    constant POT_OPEN   : std_logic_vector(7 downto 0) := x"00";     -- the count 255
    constant POT_PULLED : std_logic_vector(7 downto 0) := x"EB";     -- the count 20
 
@@ -327,7 +347,7 @@ begin
 
    dut : entity work.mega65_core
       generic map (
-         G_BOARD => "MEGA65_R6"
+         G_BOARD => board_name(G_R3)                    -- V1.0: R6, or R3 with G_R3
       )
       port map (
          qnice_clk_i             => qnice_clk,
@@ -407,6 +427,7 @@ begin
       constant L_FIRE  : natural := 0;
 
       variable errors  : natural := 0;
+      variable r_v     : std_logic_vector(15 downto 0);    -- V1.0: section V
 
       procedure say(s : string) is
          variable l : line;
@@ -480,6 +501,18 @@ begin
          check(what & ": register " & integer'image(a) & " = " & to_hstring(r) & ", under the mask " &
                to_hstring(mask) & " expected " & to_hstring(want), (r and mask) = want);
       end procedure q_mask;
+
+      -- V1.0: the HuCard memory of the core (C_DEV_PCE_HCMAX) at an address of a window
+      procedure hucard_max(a : natural; win : natural; what : string) is
+         variable r    : std_logic_vector(15 downto 0);
+         variable want : std_logic_vector(15 downto 0);
+      begin
+         want := x"0008" when G_R3 else x"0028";
+         wait for 1 us;
+         q_access(C_DEV_PCE_HCMAX, win * 4096 + a, '0', x"0000", r);
+         check(what & ": the HuCard memory (window " & integer'image(win) & ", address " & integer'image(a) &
+               ") = " & to_hstring(r) & " (expected " & to_hstring(want) & ")", r = want);
+      end procedure hucard_max;
 
       -- the 6-button word of the Shell (C_DEV_PCE_PADMODE)
       procedure six_word(want : std_logic_vector(15 downto 0); what : string) is
@@ -981,6 +1014,22 @@ begin
       key(K_X, P_I, "I: the keys still reach pad 1");
       q_write(7, x"0030");
       line1(L_FIRE, P_I, P_NONE, "I: register 7 written again: Fire = I");
+
+      say("tb_m65pad: V: V1.0, the board " & board_name(G_R3));
+      hucard_max(0, 0, "V");
+      hucard_max(16#7FF#, 0, "V: another address");
+      hucard_max(16#00A#, 3, "V: another window");
+      q_access(C_DEV_PCE_HCMAX, 0, '1', x"1234", r_v);   -- read only: a write changes nothing
+      hucard_max(0, 0, "V: after a write");
+      check("V: pce_core gets ROM_SDRAM " & integer'image(core_rom_sdram) & " (expected " &
+            integer'image(1 - boolean'pos(G_R3)) & ")", core_rom_sdram = 1 - boolean'pos(G_R3));
+      check("V: pce_core gets CD " & integer'image(core_cd) & " (expected 0: V1.0 has no CD-ROM)", core_cd = 0);
+      q_access(C_DEV_PCE_CDLINK, 0, '0', x"0000", r_v);
+      check("V: cd_link (0x0105) without the CD-ROM reads " & to_hstring(r_v) & " (expected EEEE)", r_v = x"EEEE");
+      q_access(C_DEV_PCE_SYSCARD, 0, '0', x"0000", r_v);
+      check("V: the System Card (0x0106) without the CD-ROM reads " & to_hstring(r_v) & " (expected EEEE)", r_v = x"EEEE");
+      q_access(x"010A", 0, '0', x"0000", r_v);
+      check("V: an unknown device (0x010A) reads " & to_hstring(r_v) & " (expected EEEE)", r_v = x"EEEE");
 
       wait for 1 us;
       if errors = 0 then

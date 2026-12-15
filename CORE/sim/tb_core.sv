@@ -52,6 +52,10 @@
 //   debug (core alone): +trace=<n> the first n ROM reads of the CPU after a download;
 //   +trace_from=<ns> +trace_to=<ns> the ROM side of pce_core at every clk_sys edge in the window
 //
+// V1.0: compiled with -d ROM_BRAM (run_core.sh BOARD=R3) the bench runs the R3 path: pce_core
+// ROM_SDRAM 0 (main.vhd G_ROM_SDRAM 0 on the full path), the HuCard in 512 KB of BRAM; the SDRAM
+// pins must stay idle (no command, CKE low, nCS high) and no ROM read may wait.
+//
 // Done by Paolo Pisati <p.pisati@gmail.com> in 2026, GPL v3.
 
 `timescale 1ns/1ps
@@ -105,6 +109,12 @@ wire [15:0] audio_l, audio_r;
 integer     sgx_i = 0, bad_i = 0;
 integer     errors = 0;
 integer     checks = 0;
+
+`ifdef ROM_BRAM
+localparam TB_ROM_SDRAM = 0;               // V1.0: the R3 path (the HuCard in 512 KB of BRAM)
+`else
+localparam TB_ROM_SDRAM = 1;               // the R6 path (the HuCard in the SDRAM)
+`endif
 
 // SDRAM pins of the FPGA
 wire [12:0] sd_a;
@@ -167,7 +177,7 @@ integer     a_volume = 20;                 // 100%
 assign audio_l = a_left;
 assign audio_r = a_right;
 
-main #(.G_BRAM_QUIET_BITS(12)) dut      // quiet time 82 us instead of 0.34 s
+main #(.G_BRAM_QUIET_BITS(12), .G_ROM_SDRAM(TB_ROM_SDRAM)) dut      // quiet time 82 us instead of 0.34 s
 (
 	.clk_main_i(clk), .rst_main_i(reset),
 	.clk_sdram_i(clk_ram), .clk_sdram_dq_i(clk_ram_dq), .rst_sdram_i(sdram_init),
@@ -387,7 +397,7 @@ always @(posedge clk) begin
 end
 assign bram_q = bram_m[bram_a_reg];
 
-pce_core dut
+pce_core #(.ROM_SDRAM(TB_ROM_SDRAM)) dut
 (
 	.clk_sys(clk),
 	.clk_ram(clk_ram),
@@ -531,11 +541,15 @@ end
 // 7.8125 us; the controller makes at most 612 clk = 7.12 us)
 realtime sd_last_ref = -1.0, sd_max_ref_gap = 0.0;
 int      sd_n_ref = 0, sd_n_rd = 0, sd_n_wr = 0;
+int      sd_n_cmd = 0, sd_cke_seen = 0, sd_ncs_seen = 0;   // V1.0, R3 path: must stay 0
 always @(posedge clk_ram) begin
 	#0.1;
 	sd_rd_launch = {sd_rd_launch[2:0], sd_ncs === 1'b0 && {sd_nras, sd_ncas, sd_nwe} === 3'b101};
 	if (sd_ncs === 1'b0 && {sd_nras, sd_ncas, sd_nwe} === 3'b101) sd_n_rd++;
 	if (sd_ncs === 1'b0 && {sd_nras, sd_ncas, sd_nwe} === 3'b100) sd_n_wr++;
+	if (sd_ncs !== 1'b1 && {sd_nras, sd_ncas, sd_nwe} !== 3'b111) sd_n_cmd++;   // any command (or X)
+	if (sd_cke !== 1'b0) sd_cke_seen++;
+	if (sd_ncs !== 1'b1) sd_ncs_seen++;
 	if (sd_ncs === 1'b0 && {sd_nras, sd_ncas, sd_nwe} === 3'b001) begin
 		if (sd_last_ref >= 0.0) begin
 			if ($realtime - sd_last_ref > sd_max_ref_gap) sd_max_ref_gap = $realtime - sd_last_ref;
@@ -1190,11 +1204,13 @@ initial begin
 	v = $value$plusargs("trace_from=%f", trace_from);
 	v = $value$plusargs("trace_to=%f", trace_to);
 end
+`ifndef ROM_BRAM
 always @(posedge clk) if ($realtime >= trace_from && $realtime <= trace_to)
 	$display("%0t: ce_rom %b rd %b a %06x rdy %b dout %02x data %02x slot q %0d hold %0d cpu_slot %b rq %b%b a %06x",
 	         $time, dut.ce_rom, dut.rom_rd, dut.rom_rdaddr, dut.rom_rdy, dut.rom_dout, dut.rom_data,
-	         dut.rom_sdram.q, dut.rom_sdram.hold, dut.rom_sdram.cpu_slot, dut.rom_sdram.rq_req, dut.rom_sdram.rq_wr,
-	         dut.rom_sdram.rq_a);
+	         dut.g_rom_sdram.rom_sdram.q, dut.g_rom_sdram.rom_sdram.hold, dut.g_rom_sdram.rom_sdram.cpu_slot,
+	         dut.g_rom_sdram.rom_sdram.rq_req, dut.g_rom_sdram.rom_sdram.rq_wr, dut.g_rom_sdram.rom_sdram.rq_a);
+`endif
 always @(posedge clk) if (trace_left > 0 && dut.ce_rom) begin
 	if (dut.rom_rd || trace_prev_rd) begin
 		trace_left = trace_left - 1;
@@ -1206,11 +1222,35 @@ end
 `endif
 
 // the SDRAM holds the file after the download (white box: the memory of the chip model; the
-// controller's map: bank a[24:23], row a[21:9], column {0, a[22], a[8:1]}, byte lane a[0])
+// controller's map: bank a[24:23], row a[21:9], column {0, a[22], a[8:1]}, byte lane a[0]).
+// V1.0, R3 path (ROM_BRAM): the BRAM of pce_core holds it instead (core alone: white box; both
+// addresses wrap at 512 KB, so the last 512 bytes of a 512 KB card with a header are on the header)
 task automatic check_sdram_image();
 	int          n_bad, first, w;
 	logic [15:0] d;
 	logic [7:0]  b;
+`ifdef ROM_BRAM
+	logic [7:0]  img [int];
+	n_bad = 0;
+	first = -1;
+`ifndef FULLPATH
+	for (int o = 0; o < cart_size; o++) img[o & 32'h7FFFF] = cart[o];
+	foreach (img[a]) begin
+		b = a[0] ? dut.g_rom_bram.rom_hi[a[18:1]] : dut.g_rom_bram.rom_lo[a[18:1]];
+		if (b !== img[a]) begin
+			if (first < 0) first = a;
+			n_bad++;
+		end
+	end
+	checks = checks + 1;
+	if (n_bad != 0) begin
+		errors = errors + 1;
+		$display("ERROR: BRAM image: %0d of %0d bytes differ from the file, the first at %05x", n_bad, img.num(), first);
+	end else
+		$display("  ok: the BRAM holds the %0d bytes of the file (%0d addresses)", cart_size, img.num());
+`endif
+	return;
+`endif
 	n_bad = 0;
 	first = -1;
 	for (int o = 0; o < cart_size; o++) begin
@@ -1556,14 +1596,34 @@ task automatic finish_run();
 		errors = errors + 1;
 		$display("ERROR: SDRAM protocol, timing or board errors");
 	end
-`ifndef FULLPATH
-	$display("tb_core: controller: %0d clkref edges lost; CPU: %0d ROM read cycles (%0d at 7.16 MHz, %0d at 1.79 MHz), %0d of them waited for the SDRAM (%0d clk_sys in all, longest %0d)",
-	         dut.rom_sdram.ref_lost, rom_cycles, rom_fast, rom_slow, rom_waited, rom_wait_clk, rom_wait_max);
+`ifdef ROM_BRAM
+	// V1.0, R3: the HuCard is in the BRAM, the SDRAM is never touched
+	$display("tb_core: R3 path (ROM_SDRAM 0): SDRAM pins idle: %0s (%0d commands, CKE high %0d, nCS low %0d)",
+	         (sd_n_cmd == 0 && sd_cke_seen == 0 && sd_ncs_seen == 0) ? "yes" : "NO", sd_n_cmd, sd_cke_seen, sd_ncs_seen);
 	checks = checks + 1;
-	if (dut.rom_sdram.ref_lost != 0) begin
+	if (sd_n_cmd != 0 || sd_cke_seen != 0 || sd_ncs_seen != 0) begin
+		errors = errors + 1;
+		$display("ERROR: the R3 path drove the SDRAM pins");
+	end
+`endif
+`ifndef FULLPATH
+`ifdef ROM_BRAM
+	$display("tb_core: BRAM: CPU: %0d ROM read cycles (%0d at 7.16 MHz, %0d at 1.79 MHz), %0d of them waited (%0d clk_sys in all, longest %0d)",
+	         rom_cycles, rom_fast, rom_slow, rom_waited, rom_wait_clk, rom_wait_max);
+	checks = checks + 1;
+	if (rom_fast == 0) begin
+		errors = errors + 1;
+		$display("ERROR: no ROM read at 7.16 MHz: the R3 path was not tested at full speed");
+	end
+`else
+	$display("tb_core: controller: %0d clkref edges lost; CPU: %0d ROM read cycles (%0d at 7.16 MHz, %0d at 1.79 MHz), %0d of them waited for the SDRAM (%0d clk_sys in all, longest %0d)",
+	         dut.g_rom_sdram.rom_sdram.ref_lost, rom_cycles, rom_fast, rom_slow, rom_waited, rom_wait_clk, rom_wait_max);
+	checks = checks + 1;
+	if (dut.g_rom_sdram.rom_sdram.ref_lost != 0) begin
 		errors = errors + 1;
 		$display("ERROR: the controller lost CPU cycles (clkref edges)");
 	end
+`endif
 	// a ROM read never waits: an own slot (download word, overdue refresh) starts only when the
 	// CPU made no cycle for a while, and a clkref in its hold takes the chip as a CPU slot
 	checks = checks + 1;

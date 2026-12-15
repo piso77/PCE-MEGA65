@@ -193,7 +193,7 @@ def mutants(src):
                                      "constant C_PCE_CD             : boolean := true;")),
         ("CD on in the Shell",   sub(shell, "#define RELEASE\n", "#define RELEASE\n#define PCE_CD\n")),
         ("CD line in the menu",  sub(cfg, '   " SuperGrafx:%s\\n"', '   " SuperGrafx:%s\\n" & " CD-ROM:%s\\n"')),
-        ("CD on a help page",    sub(cfg, '" HuCards\\n\\n"', '" HuCards, CD-ROM2 discs\\n\\n"')),
+        ("CD on a help page",    sub(cfg, '" PC Engine, SuperGrafx HuCards\\n\\n"', '" PC Engine, SuperGrafx HuCards\\n" & " CD-ROM2 discs\\n\\n"')),
     ]
 
 

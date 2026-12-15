@@ -255,9 +255,34 @@ architecture synthesis of mega65_core is
    signal   sdram_chip_clk : std_logic;
    signal   sdram_dq_clk   : std_logic;
 
+   -- V1.0: where the HuCard goes. The R3 board (R3 and R3A) has no SDRAM: 512 KB of BRAM
+   -- (ROM_SDRAM 0 of pce_core.sv, the path of P1; its top leaves the sdram_* ports open and
+   -- CORE-R3.xpr has no SDRAM constraints); every other board: the SDRAM, up to 2.5 MB. The Shell
+   -- reads the limit from the core (C_DEV_PCE_HCMAX below).
+   function rom_sdram(board : string) return natural is
+   begin
+      if board = "MEGA65_R3" then
+         return 0;
+      end if;
+      return 1;
+   end function rom_sdram;
+
+   -- the high word of the size of the largest HuCard, without the header of a copier: 2.5 MB
+   -- (Street Fighter II) in the SDRAM, 512 KB in the BRAM; the Shell takes exactly this size, or
+   -- 512 bytes more (the header), or less
+   function hucard_max_hi(sdram : natural) return std_logic_vector is
+   begin
+      if sdram = 0 then
+         return x"0008";
+      end if;
+      return x"0028";
+   end function hucard_max_hi;
+
+   constant C_ROM_SDRAM    : natural := rom_sdram(G_BOARD);
+
    -- V1.0: the CD-ROM (CD1: the CD unit, cd_link, the System Card device) only with C_PCE_CD of
-   -- globals.vhd (V1.0: false, HuCards only)
-   constant C_CD           : boolean := C_PCE_CD;
+   -- globals.vhd (V1.0: false, HuCards only) and the SDRAM (the CD RAM)
+   constant C_CD           : boolean := C_PCE_CD and C_ROM_SDRAM = 1;
 
    ---------------------------------------------------------------------------------------------
    -- qnice_clk
@@ -267,9 +292,11 @@ architecture synthesis of mega65_core is
    -- OPTM_ITEMS in config.vhd (CORE/m2m-rom/tests/pce_menu_check.py checks them against config.vhd).
    -- P2B: line 4 " Backup RAM:%s" (a drive mount line: no bit used here), " 6-button pad" and
    -- " Turbo Tap" are new. P3: " 6-button pad: %s" is a submenu (Off / Auto / On). P3B: the
-   -- submenu " Controls" (line 21) in its place, with the submenus " Sticks" (line 24: the stick
-   -- types, the lists of the stick buttons, 6-button pad, Turbo Tap, Flip joystick ports) and
-   -- " Keys" (line 136: the key of each button of pad 1)
+   -- submenu " Controls" in its place, with the submenus " Sticks" (the stick types, the lists of
+   -- the stick buttons, 6-button pad, Turbo Tap, Flip joystick ports) and " Keys" (the key of
+   -- each button of pad 1). V1.0: without P3's lines " CD-ROM:%s" and " CD fast seek" every line
+   -- after " SuperGrafx:%s" is one lower than in P3B: " Backup RAM:%s" line 4, " Controls" line
+   -- 20, " Sticks" line 23, " Keys" line 135
    constant C_MENU_OVERSCAN                  : natural := 7;
    constant C_MENU_BORDER_BLACK              : natural := 8;
    constant C_MENU_SPRITES                   : natural := 9;
@@ -490,7 +517,8 @@ begin
 
    main_inst : entity work.main
       generic map (
-         G_CD                   => boolean'pos(C_CD)            -- V1.0: 0, no CD-ROM
+         G_CD                   => boolean'pos(C_CD),           -- V1.0: 0, no CD-ROM
+         G_ROM_SDRAM            => C_ROM_SDRAM                  -- V1.0: R3 0 (BRAM), else 1
       )
       port map (
          clk_main_i             => sys_clk,
@@ -845,6 +873,7 @@ begin
                        qnice_vfilters_data        when qnice_dev_id_i = C_DEV_VFILTERS else
                        qnice_pad_data             when qnice_sel_pad = '1' else
                        x"000" & "000" & qnice_six_active when qnice_dev_id_i = C_DEV_PCE_PADMODE else
+                       hucard_max_hi(C_ROM_SDRAM)  when qnice_dev_id_i = C_DEV_PCE_HCMAX else   -- V1.0
                        x"EEEE";
 
    -- P2B: the mount buffer of the backup RAM file (C_VD_BUFFER in globals.vhd): the Shell loads

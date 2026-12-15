@@ -98,13 +98,13 @@ constant HELP_1 : string :=
    " Powered by MiSTer2MEGA65\n\n" &
 
    " MiSTer TurboGrafx16 core:\n" &
-   " PC Engine and SuperGrafx\n" &
-   " HuCards\n\n" &
+   " PC Engine, SuperGrafx HuCards\n\n" &
 
    " Load a HuCard with the menu:\n" &
    " .pce .bin, SuperGrafx .sgx,\n" &
-   " up to 2.5 MB. Space on a\n" &
-   " loaded HuCard ejects it.\n\n" &
+   " up to 2.5 MB (R3: 512 KB).\n" &
+   " Space on a loaded HuCard\n" &
+   " ejects it.\n\n" &
 
    " Keys of pad 1 (defaults):\n" &
    "  Cursor keys: D-pad\n" &

@@ -89,7 +89,7 @@ constant VRAM_ADDR_WIDTH      : natural := f_log2(CHAR_MEM_SIZE);
 -- The menu (config.vhd), the file list C_CRTROMS_MAN below and the Shell (m2m-rom.asm: #define PCE_CD,
 -- which must agree; tests/release_test.py checks it) have no CD lines in V1.0: V1.1 puts back the lines
 -- of the P3B menu (the line CD-ROM, CD fast seek, the CD page of the help), the CD-ROM entry of
--- C_CRTROMS_MAN, C_MENU_CD_FAST in mega65.vhd and CORE/cd.xdc in the projects. The CD also needs the
+-- C_CRTROMS_MAN, C_MENU_CD_FAST in mega65.vhd and CORE/cd.xdc in CORE-R6.xpr. The CD also needs the
 -- SDRAM (the CD RAM): on R3 it stays off whatever this says (mega65.vhd).
 constant C_PCE_CD             : boolean := false;
 
@@ -116,6 +116,11 @@ constant C_DEV_PCE_PAD        : std_logic_vector(15 downto 0) := x"0107";     --
                                                                                -- (padkit pad_register.vhd, the Shell: stick_test.asm)
 constant C_DEV_PCE_PADMODE    : std_logic_vector(15 downto 0) := x"0108";     -- read only, bit 0: the 6-button protocol is on
                                                                                -- (pce_core six_active): the key of a "follow" line
+-- V1.0: the HuCard memory of the core (R6: the SDRAM, R3: block RAM; mega65.vhd)
+constant C_DEV_PCE_HCMAX      : std_logic_vector(15 downto 0) := x"0109";     -- read only: the high word of the largest
+                                                                               -- HuCard without its header: 0x0028 = 2.5 MB
+                                                                               -- (R6), 0x0008 = 512 KB (R3); the Shell
+                                                                               -- limit (PCE_HC_MAX in m2m-rom.asm)
 constant C_DEV_VFILTERS      : std_logic_vector(15 downto 0) := x"010B";     -- HDMI filter coefficients (read-only BRAM, video_filters.vhd)
 
 ----------------------------------------------------------------------------------------------------------

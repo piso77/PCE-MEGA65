@@ -411,6 +411,14 @@ TB_GAMES        .ASCII_W "/games"
 TB_STALE        .ASCII_W "/pce/other.sav"
 {cb.chk_ext()}
 {extract(mutant)}
+; V1.0: what PCE_HUCARD_MAX of the extracted Shell needs (pce_callbacks_test.py maps its device
+; words to TB_DEV / TB_WIN and its data MOVE to TB_WINDOW); PCE_BRAM_AUTO does not call it
+TB_WINDOW       MOVE    TB_HCMAX, R0
+                RET
+{cb.devsel()}
+TB_DEV          .DW     0
+TB_WIN          .DW     0
+TB_HCMAX        .DW     0x0028
 TB_S_R          .ASCII_W "R "
 TB_S_I          .ASCII_W "I "
 TB_S_L          .ASCII_W "L "

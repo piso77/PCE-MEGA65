@@ -1,0 +1,45 @@
+## PC Engine for MEGA65: the R6 SDRAM (only in CORE-R6.xpr: the R3 board has no SDRAM, its
+## HuCard is in 512 KB of BRAM, CORE/vhdl/mega65.vhd rom_sdram). Moved from CORE.xdc in V1.0.
+##
+## port done by Paolo Pisati <p.pisati@gmail.com> in 2026 and licensed under GPL v3
+
+## P2: the R6 SDRAM (IS42S16320F-6, CL2 at 85.909 MHz, rtl/sdram.v of the fork) with the HuCard
+## ROM. The IO structure, the clocks and the pin constraints are those of MSX-MEGA65 P2 (build
+## main-db6e2032), where the SDRAM test of the Help menu measured the window of the board.
+## The chip clock: CLKOUT2 = sdram_clk at 200.455 degrees (6.48 ns later) through the ODDR
+## i_sdram_clk to the pin: the middle of the window that the SDRAM test of MSX-MEGA65 measured
+## on hardware. The fine phase shift stays at 0 (no tester in this core).
+## The read data clock: CLKOUT3 = sdram_clk at 270 degrees, the pad registers of the read data.
+create_generated_clock -name sdram_chip_clk [get_pins CORE/clk_inst/i_clk_main/CLKOUT2]
+create_generated_clock -name sdram_dq_clk   [get_pins CORE/clk_inst/i_clk_main/CLKOUT3]
+create_generated_clock -name sdram_clk_pin -source [get_pins CORE/i_sdram_clk/C] -multiply_by 1 [get_ports sdram_clk_o]
+
+## Command, address, DQM and write data: launched by sdram_clk from the I/O cell registers, taken
+## by the chip at the next chip clock edge (6.48 ns later). tIS 1.5 ns, tIH 0.8 ns, board skew.
+set sdram_out [get_ports {sdram_cke_o sdram_cs_n_o sdram_ras_n_o sdram_cas_n_o sdram_we_n_o sdram_ba_o[*] sdram_a_o[*] sdram_dqml_o sdram_dqmh_o sdram_dq_io[*]}]
+set_output_delay -clock sdram_clk_pin -max [expr 1.5 + 0.5] $sdram_out
+set_output_delay -clock sdram_clk_pin -min [expr -0.8 + 0.1] $sdram_out
+set_property IOB TRUE $sdram_out
+
+## Read data: tAC 6.0 ns, tOH 2.5 ns after a chip clock edge, plus clock and data traces. With CL2
+## the pad register (sdram.v dq_pad, DQ_CLK = 1) takes the data of a chip clock edge at the
+## second sdram_dq_clk edge after it, 2.91 ns before the clk_ram edge 3 clk_ram after the READ,
+## where data_reg takes it from the pad register. With the chip clock at 200 degrees, clk_ram
+## itself would sample 1.5 ns after the end of the data (tOH), so the pads sample on the earlier
+## clock. No -hold: the data does not stay for two cycles, so the hold check stays at the first
+## edge (a "-hold 1" hid a -2.57 ns hold violation in MegaX).
+set_input_delay -clock sdram_clk_pin -max [expr 6.0 + 0.5 + 0.5] [get_ports {sdram_dq_io[*]}]
+set_input_delay -clock sdram_clk_pin -min [expr 2.5 + 0.1 + 0.1] [get_ports {sdram_dq_io[*]}]
+set_property IOB TRUE [get_ports {sdram_dq_io[*]}]
+set_multicycle_path 2 -setup -end -from [get_clocks sdram_clk_pin] -to [get_clocks sdram_dq_clk]
+
+## The CPU request (rd and the ROM address of the mapper, clk_sys logic) is taken by sdram.v into
+## its rq_* registers at q = 0 of a CPU slot: the clk_ram edge 2 clk_ram after the clk_sys edge
+## that launched it (clkref edge seen at the next clk_ram edge, q = 0 at the one after), which is
+## always a clk_sys edge. The download word and address (also clk_sys) are stable for many clocks
+## when an own slot takes them. All other clk_sys <-> clk_ram paths (clkref, we_req, rd_rdy,
+## dout, we_ack) are single cycle of clk_ram and keep the default analysis. V1.0: rom_sdram is in
+## the generate g_rom_sdram of pce_core.sv (the cell name g_rom_sdram.rom_sdram), hence the *.
+set sdram_rq [get_cells -hierarchical -filter {IS_SEQUENTIAL && NAME =~ CORE/main_inst/i_pce_core/*rom_sdram/rq_*}]
+set_multicycle_path -setup -end 2 -from [get_clocks main_clk] -to $sdram_rq
+set_multicycle_path -hold  -end 1 -from [get_clocks main_clk] -to $sdram_rq

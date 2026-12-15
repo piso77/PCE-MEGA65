@@ -9,7 +9,8 @@ never reached the Lynx.
 
 This test runs make_rom.sh (which ends with check_rom.sh) and reads m2m-rom.lis:
   - PT_REGS, PT_VRAM_C and PT_VRAM_A are M2M$RAMROM_DATA (0x7000), PT_DEVICE is C_DEV_PCE_PAD
-    and PCE_PADMODE_DEV is C_DEV_PCE_PADMODE of globals.vhd, PT_KEYCOUNT is 8;
+    and PCE_PADMODE_DEV is C_DEV_PCE_PADMODE of globals.vhd (V1.0: PCE_HCMAX_DEV is
+    C_DEV_PCE_HCMAX), PT_KEYCOUNT is 8;
   - check_rom.sh itself: it fails on an .EQU with a symbol and on an unexpected 0xFFFF in the
     EQU-list, and passes on a comment, a number and the allowed 0xFFFF names (made-up input);
   - the stack while a callback of the menu draws the menu again (the stick test screen,
@@ -91,7 +92,8 @@ def main():
     for n in ("PT_REGS", "PT_VRAM_C", "PT_VRAM_A"):
         check(e.get(n) == window, f"{n} is M2M$RAMROM_DATA in the listing ({e.get(n)})")
     g = open(os.path.join(CORE, "vhdl", "globals.vhd")).read()
-    for asm, vhd in (("PT_DEVICE", "C_DEV_PCE_PAD"), ("PCE_PADMODE_DEV", "C_DEV_PCE_PADMODE")):
+    for asm, vhd in (("PT_DEVICE", "C_DEV_PCE_PAD"), ("PCE_PADMODE_DEV", "C_DEV_PCE_PADMODE"),
+                     ("PCE_HCMAX_DEV", "C_DEV_PCE_HCMAX")):          # V1.0: the HuCard memory
         m = re.search(r'constant %s\s*:\s*std_logic_vector\(15 downto 0\)\s*:=\s*x"([0-9A-Fa-f]{4})"' % vhd, g)
         dev = int(m.group(1), 16) if m else None
         check(dev is not None and e.get(asm) == dev, f"{asm} is {vhd} of globals.vhd ({e.get(asm)}, {dev})")

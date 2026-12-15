@@ -16,6 +16,8 @@
 #                 (BRAM_SD=<file> / MAIN_VHD=<file>: a mutant of them instead)
 #   SUBST="<name>=<file> ..."  compile <file> instead of the source file <name> (mutants, see
 #                 mutate_core.sh)
+#   BOARD=R3      (V1.0) the R3 path: the HuCard in 512 KB of BRAM (pce_core ROM_SDRAM 0, main.vhd
+#                 G_ROM_SDRAM 0; tb_core.sv -d ROM_BRAM); give it its own WORK directory
 set -e
 SIM=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-$SIM/work${FULLPATH:+_full}}
@@ -59,6 +61,7 @@ if [ "$MODE" = compile ] || [ "$MODE" = all ]; then
             > xvhdl_full.log 2>&1 || { grep -E "ERROR" xvhdl_full.log | head -20; exit 1; }
         DEF="-d FULLPATH"
     fi
+    if [ "${BOARD:-R6}" = R3 ]; then DEF="${DEF:-} -d ROM_BRAM"; fi
     nice xvlog -sv --relax ${DEF:-} $(cat sv_files.txt) > xvlog_sv.log 2>&1 || { grep -E "ERROR" xvlog_sv.log | head -20; exit 1; }
     nice xelab --relax -debug ${XELAB_DEBUG:-off} -timescale 1ns/1ps -L unisims_ver -L xpm tb_core glbl -s tb_core \
         > xelab_core.log 2>&1 || { grep -E "ERROR" xelab_core.log | head -20; exit 1; }

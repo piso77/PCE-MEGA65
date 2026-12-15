@@ -13,7 +13,9 @@
 ; drive, the file of the backup RAM (CORE/vhdl/pce_bram_sd.vhd): PREP_START
 ; mounts /pce/bram.sav, the menu line Backup RAM picks another file. P3: a
 ; second one, the MB128 file /pce/mb128.sav. V1.0: HuCards only (the CD-ROM
-; drive of CD1 is left out, see PCE_CD below).
+; drive of CD1 is left out, see PCE_CD below); the core reports the size of
+; its HuCard memory (PCE_HUCARD_MAX: 2.5 MB on R6, 512 KB on R3), so one
+; Shell serves both boards.
 ; ****************************************************************************
 
 ; If the define RELEASE is defined, then the ROM will be a self-contained and
@@ -157,12 +159,13 @@ _FF_RET         MOVE    R0, R9
 ; Output:
 ;   R8: 0=OK, error code otherwise
 ;   R9: image type if R8=0, otherwise 0 or optional ptr to error msg string
-; PCE: a HuCard fits the 2.5 MB of HuCard memory of the core in the SDRAM
-; (P2: Street Fighter II has 2.5 MB, the largest HuCard); a file with the
-; 512 byte header of a copier (that the core skips, as the MiSTer core)
-; may be 512 bytes longer: up to 2.5 MB + 512 bytes exactly, because the
-; core finds the header by the odd 512 bytes of the size and the SF2 mapper
-; by the size of 2.5 MB. Empty files are rejected. P2B: a backup RAM file
+; PCE: a HuCard fits the HuCard memory of the core, which the core reports
+; (PCE_HUCARD_MAX, V1.0: one Shell for both boards): 2.5 MB in the SDRAM of
+; R6 (P2: Street Fighter II has 2.5 MB, the largest HuCard), 512 KB of BRAM
+; on R3; a file with the 512 byte header of a copier (that the core skips,
+; as the MiSTer core) may be 512 bytes longer: up to the limit + 512 bytes
+; exactly, because the core finds the header by the odd 512 bytes of the
+; size and the SF2 mapper by the size of 2.5 MB. Empty files are rejected. P2B: a backup RAM file
 ; (the context of mounting) has exactly 2048 bytes, the size of the backup
 ; RAM: the core copies it from and to the first 2048 bytes of the mount buffer.
 ; P3: on the menu line of the MB128 file (R10) exactly 131072 bytes instead;
@@ -193,16 +196,20 @@ _PLI_HUCARD     MOVE    R8, R0
                 RBRA    _PLI_LIMIT, !Z
                 CMP     0, R0
                 RBRA    _PLI_EMPTY, Z
-_PLI_LIMIT      CMP     PCE_MAX_HI, R1          ; size <= 2.5 MB?
+_PLI_LIMIT      RSUB    PCE_HUCARD_MAX, 1       ; R8: the limit (high word)
+                CMP     R8, R1                  ; size <= the limit?
                 RBRA    _PLI_HOK, N             ; high word below the limit
                 RBRA    _PLI_BIG, !Z            ; high word above the limit
-                CMP     0, R0                   ; exactly 2.5 MB
+                CMP     0, R0                   ; exactly the limit
                 RBRA    _PLI_HOK, Z
-                CMP     PCE_HDR_LO, R0          ; exactly 2.5 MB + header
+                CMP     PCE_HDR_LO, R0          ; exactly the limit + header
                 RBRA    _PLI_HOK, Z
 
-_PLI_BIG        MOVE    1, R8
-                MOVE    PCE_S_TOO_BIG, R9
+_PLI_BIG        MOVE    PCE_S_TOO_BIG, R9       ; the text of the board
+                CMP     PCE_MAX_HI, R8          ; not the 2.5 MB of R6: R3
+                RBRA    _PLI_BIG1, Z
+                MOVE    PCE_S_TOO_BIG_R3, R9
+_PLI_BIG1       MOVE    1, R8
                 RBRA    _PLI_RET, 1
 _PLI_EMPTY      MOVE    1, R8
                 MOVE    PCE_S_EMPTY, R9
@@ -241,6 +248,28 @@ _PLI_HOK
 _PLI_OK         XOR     R8, R8                  ; OK, image type 0
                 XOR     R9, R9
 _PLI_RET        DECRB
+                RET
+
+; PCE_HUCARD_MAX: R8 = the HuCard memory of the core, the high word of the
+; size of the largest HuCard without a header (the read-only device
+; PCE_HCMAX_DEV, C_DEV_PCE_HCMAX of globals.vhd; mega65.vhd: 0x0028 = 2.5 MB
+; in the SDRAM of R6, 0x0008 = 512 KB of BRAM on R3). V1.0. The other
+; registers and the device selection unchanged.
+PCE_HUCARD_MAX  INCRB
+                SUB     2, SP                   ; the device selection of the
+                MOVE    SP, R8                  ; caller
+                RSUB    SAVE_DEVSEL, 1
+                MOVE    M2M$RAMROM_DEV, R0
+                MOVE    PCE_HCMAX_DEV, @R0
+                MOVE    M2M$RAMROM_4KWIN, R0
+                MOVE    0, @R0
+                MOVE    M2M$RAMROM_DATA, R0
+                MOVE    @R0, R1                 ; R1: the high word
+                MOVE    SP, R8
+                RSUB    RESTORE_DEVSEL, 1
+                ADD     2, SP
+                MOVE    R1, R8
+                DECRB
                 RET
 
 ; UNLOAD_CRTROM callback function:
@@ -754,10 +783,13 @@ PCE_CR_SGX      .EQU    1
 PCE_CR_CD       .EQU    2                       ; CD1: the line CD-ROM (CD_CRID)
 #endif
 
-; the largest HuCard file: 2.5 MB (high word 0x28, low word 0), or 2.5 MB +
-; the 512 byte header of a copier
+; the largest HuCard file: the limit of the core (PCE_HUCARD_MAX: 2.5 MB on
+; R6, high word 0x28, low word 0; 512 KB on R3, high word 0x08), or the
+; limit + the 512 byte header of a copier. PCE_MAX_HI: the limit of R6 (the
+; text of PCE_S_TOO_BIG; any other limit gets PCE_S_TOO_BIG_R3)
 PCE_MAX_HI      .EQU    0x0028
 PCE_HDR_LO      .EQU    0x0200
+PCE_HCMAX_DEV   .EQU    0x0109                  ; C_DEV_PCE_HCMAX of globals.vhd
 
 PCE_EXT_PCE     .ASCII_W ".PCE"
 PCE_EXT_BIN     .ASCII_W ".BIN"
@@ -768,6 +800,7 @@ PCE_EXT_CUE     .ASCII_W ".CUE"
 #endif
 
 PCE_S_TOO_BIG   .ASCII_W "\n\nThe file is too big: a\nHuCard has up to 2.5 MB.\n"
+PCE_S_TOO_BIG_R3 .ASCII_W "\n\nThe file is too big: on a\nMEGA65 R3, a HuCard has\nup to 512 KB.\n"
 PCE_S_EMPTY     .ASCII_W "\n\nThe file is empty.\n"
 PCE_S_BRAM_SIZE .ASCII_W "\n\nA backup RAM file has\nexactly 2048 bytes.\n"
 PCE_S_MB128_SIZE .ASCII_W "\n\nAn MB128 file has\nexactly 131072 bytes.\n"

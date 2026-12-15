@@ -36,7 +36,10 @@ entity main is
       -- V1.0: 1 = the CD-ROM (CD1: the CD unit of pce_core.sv and cd_link), 0 = HuCards only (V1.0,
       -- C_PCE_CD of globals.vhd: no CD unit, no cd_link; the qnice_cdl_* ports and cd_fast_seek_i
       -- are then unused and qnice_cdl_data_o is 0); the CD benches set 1
-      G_CD                   : natural := boolean'pos(C_PCE_CD)
+      G_CD                   : natural := boolean'pos(C_PCE_CD);
+      -- V1.0: 1 = the HuCard ROM in the SDRAM (R6, every board with one), 0 = in 512 KB of block RAM
+      -- (R3: no SDRAM; the path of P1, the sdram_* ports idle); mega65.vhd sets it from the board
+      G_ROM_SDRAM            : natural := 1
    );
    port (
       clk_main_i             : in    std_logic;    -- 42.954545 MHz
@@ -251,7 +254,8 @@ architecture synthesis of main is
 
    component pce_core is
       generic (
-         CD             : integer := 0
+         CD             : integer := 0;
+         ROM_SDRAM      : integer := 1
       );
       port (
          clk_sys        : in  std_logic;
@@ -483,7 +487,8 @@ begin
 
    i_pce_core : pce_core
       generic map (
-         CD             => G_CD
+         CD             => G_CD,
+         ROM_SDRAM      => G_ROM_SDRAM
       )
       port map (
          clk_sys        => clk_main_i,

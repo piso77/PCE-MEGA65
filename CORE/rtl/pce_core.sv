@@ -31,6 +31,10 @@
 //             and ADPCM as upstream (the boost options off); pause also stops the CD unit.
 //             V1.0: only with the parameter CD = 1 (main.vhd G_CD, C_PCE_CD of globals.vhd); V1.0
 //             builds CD = 0: pce_top without the CD unit (CD_UNIT 0, as P1 to P3), never CD mode
+//    V1.0     the MEGA65 R3 board has no SDRAM: with the parameter ROM_SDRAM = 0 the HuCard ROM is
+//             512 KB of block RAM, the path of P1 (no wait states, no ioctl_wait; the SDRAM pins
+//             idle); 1 (every other board): the SDRAM of P2. main.vhd G_ROM_SDRAM, from the board
+//             (mega65.vhd). The CD needs the SDRAM (its CD RAM): CD = 1 only with ROM_SDRAM = 1
 //    dropped  Arcade Card (CD3), cheats, turbo buttons, mouse, pachinko, XE-1AP, SNAC, DDR3, OSD
 //             button
 //
@@ -42,7 +46,8 @@
 
 module pce_core
 #(
-	parameter CD = 0                // V1.0: 1 = the CD unit (CD1), 0 = HuCards only (V1.0)
+	parameter CD = 0,               // V1.0: 1 = the CD unit (CD1), 0 = HuCards only (V1.0)
+	parameter ROM_SDRAM = 1         // V1.0: 1 = the HuCard ROM in the SDRAM (R6), 0 = 512 KB of BRAM (R3)
 )
 (
 	input         clk_sys,          // 42.954545 MHz
@@ -125,6 +130,7 @@ module pce_core
 	output reg    card_loaded = 1'b0,
 
 	// SDRAM (R6: IS42S16320F-6) with the HuCard ROM; the chip clock comes from the wrapper
+	// (ROM_SDRAM = 0: unused, the pins idle)
 	output [12:0] SDRAM_A,
 	output  [1:0] SDRAM_BA,
 	inout  [15:0] SDRAM_DQ,
@@ -149,7 +155,7 @@ wire        core_reset;
 // HuCard download and ROM
 reg   [7:0] lo_byte = 8'd0;
 reg  [15:0] word_in = 16'd0;
-reg         rom_wr = 1'b0;          // toggles: a word for the SDRAM (we_req)
+reg         rom_wr = 1'b0;          // toggles: a word for the SDRAM (we_req); BRAM: a write pulse
 // ioctl_wait from a register of its own, not an output reg: xsim gives the VHDL port of main.vhd
 // no value until a Verilog output reg first changes (its initializer makes no event), so
 // pce_load.vhd saw X and waited forever after the first byte; the hardware is the same
@@ -162,8 +168,8 @@ reg         sgx = 1'b0;
 wire [21:0] rom_rdaddr;
 wire        rom_rd;
 wire        ce_rom;
-wire        rom_rdy;                // the SDRAM controller's rd_rdy (clk_ram)
-wire  [7:0] rom_dout;               // the SDRAM controller's dout (clk_ram)
+wire        rom_rdy;                // the SDRAM controller's rd_rdy (clk_ram); BRAM: always 1
+wire  [7:0] rom_dout;               // the SDRAM controller's dout (clk_ram); BRAM: the read byte
 wire  [7:0] rom_data;
 
 // CD1: the CD unit
@@ -362,6 +368,12 @@ assign romwr_d = rom_swap ?
 		  word_in[0], word_in[1], word_in[2],  word_in[3],  word_in[4],  word_in[5],  word_in[6],  word_in[7] }
 		: word_in;
 
+generate if (CD != 0 && ROM_SDRAM == 0) begin : g_cd_needs_sdram
+	$error("pce_core: CD = 1 needs ROM_SDRAM = 1 (the CD RAM is in the SDRAM)");
+end endgenerate
+
+generate if (ROM_SDRAM != 0) begin : g_rom_sdram
+
 always @(posedge clk_sys) begin
 	if (ioctl_wr & cart_download) begin
 		if (~ioctl_addr[0])
@@ -423,9 +435,99 @@ sdram #(.CLK_DDIO(0), .DQ_CLK(1)) rom_sdram
 	.we_ack(rom_wrack)
 );
 
-assign rom_data = ~card_loaded ? 8'hFF : rom_dout;
 assign wr_dl    = cart_download | ioctl_wait_r;
 
+end else begin : g_rom_bram
+
+//////////////////////////////////////////////////////////////////////////////
+// V1.0, R3: the HuCard ROM in 512 KB of BRAM (the path of P1), written as 16-bit words, read as
+// bytes
+//
+// The file goes in as it is, header included, at byte offset romwr_a; reads add 200h when the
+// file has a 512-byte header (romwr_a bit 9), as upstream does. Both addresses wrap at 512 KB,
+// so a 512 KB HuCard with header (524800 bytes) also fits: its last 512 bytes land on the
+// header. The Shell refuses bigger files (the core reports its limit: C_DEV_PCE_HCMAX of
+// mega65.vhd). A read takes one clk_sys (the registered BRAM output), no wait states
+// (ROM_RDY 1), no ioctl_wait: one word per two download bytes, at once. The SDRAM pins idle.
+//////////////////////////////////////////////////////////////////////////////
+
+wire [18:0] rom_ba = rom_rdaddr[18:0] + (romwr_a[9] ? 19'h200 : 19'h0);
+reg   [7:0] rom_q_lo = 8'hFF;
+reg   [7:0] rom_q_hi = 8'hFF;
+reg         rom_q_sel = 1'b0;
+
+always @(posedge clk_sys) begin
+	rom_wr <= 1'b0;
+	if (ioctl_wr & cart_download) begin
+		if (~ioctl_addr[0])
+			lo_byte <= ioctl_dout;
+		else begin
+			word_in <= {ioctl_dout, lo_byte};
+			rom_wr  <= 1'b1;
+		end
+	end
+
+	if (~old_download && cart_download) begin
+		romwr_a  <= 24'd0;
+		populous <= 2'b11;
+		sgx      <= ioctl_index[0];
+	end else if (rom_wr & cart_download) begin
+		if ((romwr_a[23:4] == 'h212) || (romwr_a[23:4] == 'h1f2)) begin
+			case (romwr_a[3:0])
+				 6: if (romwr_d != 'h4F50) populous[romwr_a[13]] <= 1'b0;
+				 8: if (romwr_d != 'h5550) populous[romwr_a[13]] <= 1'b0;
+				10: if (romwr_d != 'h4F4C) populous[romwr_a[13]] <= 1'b0;
+				12: if (romwr_d != 'h5355) populous[romwr_a[13]] <= 1'b0;
+				default: ;
+			endcase
+		end
+		romwr_a <= romwr_a + 24'd2;
+	end
+end
+
+(* ram_style = "block" *) reg [7:0] rom_lo [0:262143];
+(* ram_style = "block" *) reg [7:0] rom_hi [0:262143];
+
+integer i;
+initial begin
+	for (i = 0; i < 262144; i = i + 1) begin
+		rom_lo[i] = 8'hFF;
+		rom_hi[i] = 8'hFF;
+	end
+end
+
+always @(posedge clk_sys) begin
+	if (rom_wr & cart_download) begin
+		rom_lo[romwr_a[18:1]] <= romwr_d[7:0];
+		rom_hi[romwr_a[18:1]] <= romwr_d[15:8];
+	end
+end
+
+always @(posedge clk_sys) begin
+	rom_q_lo  <= rom_lo[rom_ba[18:1]];
+	rom_q_hi  <= rom_hi[rom_ba[18:1]];
+	rom_q_sel <= rom_ba[0];
+end
+
+assign rom_dout   = rom_q_sel ? rom_q_hi : rom_q_lo;
+assign rom_rdy    = 1'b1;
+assign rom_wrack  = 1'b0;
+assign wr_dl      = 1'b0;
+
+assign SDRAM_A    = 13'd0;
+assign SDRAM_BA   = 2'd0;
+assign SDRAM_DQ   = 16'hZZZZ;
+assign SDRAM_DQML = 1'b0;
+assign SDRAM_DQMH = 1'b0;
+assign SDRAM_nCS  = 1'b1;
+assign SDRAM_nWE  = 1'b1;
+assign SDRAM_nRAS = 1'b1;
+assign SDRAM_nCAS = 1'b1;
+assign SDRAM_CKE  = 1'b0;
+
+end endgenerate
+
+assign rom_data   = ~card_loaded ? 8'hFF : rom_dout;
 assign ioctl_wait = ioctl_wait_r;
 
 //////////////////////////////////////////////////////////////////////////////

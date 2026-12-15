@@ -10,6 +10,9 @@
 #   must end with END FAIL. WORK=<dir> (default CORE/sim/work_m65pad), MUTANTS="<names>" (a
 #   subset), PAR=<n> with mutants: n lists of mutants side by side. texts: only check that the
 #   text of each mutant occurs once (after a change of the sources).
+#   V1.0: BOARD=R3 builds the bench with G_R3 (mega65.vhd for MEGA65_R3: the HuCard in BRAM); give
+#   it its own WORK folder (e.g. WORK=CORE/sim/work_m65pad_r3). The V1.0 mutants of the board are
+#   in V1_MUTANTS (MUTANTS="\$V1_MUTANTS" picks them; some are caught only with BOARD=R3).
 # The file list is the one of mega65.vhd and what is below it (as run_keys.sh: explicit); the
 # Vivado project has the same files (CORE-R6.xpr). video_filters.vhd opens its ROM file by a
 # path relative to the folder of the run: the bench compiles a copy with the absolute path.
@@ -23,9 +26,12 @@ CORE=$(dirname "$SIM")
 M2M=$CORE/../M2M
 WORK=${WORK:-$SIM/work_m65pad}
 MODE=${1:-all}
+V1_MUTANTS="r3_on_sdram hcmax_fixed hcmax_not_in_mux rom_sdram_not_passed cd_on hcmax_r3_value"
 MUTANTS=${MUTANTS:-"no_gate no_test_gate pots_swapped port2_pin9_of_port1 lists_swapped key_list_short no_mux type_of_port1 keys_reach_pce keys_word_gated test_on_not_to_main keys_word_shifted flip_ignored flip_in_framework follow_ignores_six follow_ii_wrong fol_code_off_by_one sticks_vi_ungated keys_vi_ungated six_word_stuck keys_on_pad2 turbotap_lost pad2_from_port1 b3_list_short joy_on_swapped"}
 source ${VIVADO_SETTINGS:-/opt/amd/2025.2/Vivado/settings64.sh} > /dev/null
 XE="nice xelab --relax --mt off -debug off -timescale 1ns/1ps -L unisim -L unisims_ver -L xpm"
+XG=""                                               # V1.0: the board of the bench
+if [ "${BOARD:-R6}" = R3 ]; then XG="-generic_top G_R3=true"; fi
 
 # the mutants: the file (vhdl/...), the exact text (it must occur once), its replacement
 mutate() {      # $1: mutant, $2: folder; prints the files to compile again, in order
@@ -124,6 +130,22 @@ M = {
     # E: the joystick bits of the framework swapped (port 1 by bit 5, port 2 by bit 4)
     "joy_on_swapped": ("mega65.vhd", "main_joy1_on_o => main_pad_joy1_on,\n         main_joy2_on_o => main_pad_joy2_on,",
                        "main_joy1_on_o => main_pad_joy2_on,\n         main_joy2_on_o => main_pad_joy1_on,"),
+    # V (V1.0, BOARD=R3): R3 takes the SDRAM path (ROM_SDRAM 1, the limit of 2.5 MB)
+    "r3_on_sdram": ("mega65.vhd", "      if board = \"MEGA65_R3\" then\n         return 0;",
+                    "      if board = \"MEGA65_R3\" then\n         return 1;"),
+    # V (BOARD=R3): the limit of R6 on every board
+    "hcmax_fixed": ("mega65.vhd", "hucard_max_hi(C_ROM_SDRAM)  when qnice_dev_id_i = C_DEV_PCE_HCMAX else",
+                    "x\"0028\"                     when qnice_dev_id_i = C_DEV_PCE_HCMAX else"),
+    # V: the limit missing from the read multiplexer of the devices (0xEEEE)
+    "hcmax_not_in_mux": ("mega65.vhd", "                       hucard_max_hi(C_ROM_SDRAM)  when qnice_dev_id_i = C_DEV_PCE_HCMAX else   -- V1.0\n", ""),
+    # V (BOARD=R3): main.vhd does not pass the board to pce_core (the SDRAM path on R3)
+    "rom_sdram_not_passed": ("main.vhd", "ROM_SDRAM      => G_ROM_SDRAM", "ROM_SDRAM      => 1"),
+    # V: the CD-ROM built in (C_PCE_CD ignored)
+    "cd_on": ("mega65.vhd", "constant C_CD           : boolean := C_PCE_CD and C_ROM_SDRAM = 1;",
+              "constant C_CD           : boolean := C_ROM_SDRAM = 1;"),
+    # V (BOARD=R3): the 512 KB of R3 one word off (1 MB)
+    "hcmax_r3_value": ("mega65.vhd", "      if sdram = 0 then\n         return x\"0008\";",
+                       "      if sdram = 0 then\n         return x\"0010\";"),
 }
 if name not in M:
     sys.exit(f"unknown mutant {name}")
@@ -172,7 +194,7 @@ bench_tb() {    # the bench last: it needs mega65.vhd (its packages and the stub
 
 elab() {         # $1: extra xelab options (the mutants: -generic_top G_STOP=true)
     # shellcheck disable=SC2086
-    $XE tb_m65pad glbl ${1:-} -s tb_m65pad > xelab.log 2>&1 < /dev/null || { grep -E "ERROR" xelab.log | head -20; return 1; }
+    $XE tb_m65pad glbl ${1:-} $XG -s tb_m65pad > xelab.log 2>&1 < /dev/null || { grep -E "ERROR" xelab.log | head -20; return 1; }
     echo "xelab warnings: $(grep -c "^WARNING" xelab.log || true)"
 }
 
