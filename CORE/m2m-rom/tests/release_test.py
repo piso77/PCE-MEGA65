@@ -324,7 +324,8 @@ def check_sources(src):
                       or k.startswith("doc/") or k.startswith("published:")):
         for lineno, line in enumerate(src[doc].splitlines(), 1):
             for c in RE_COLLECTION.finditer(line):
-                fails.append("4: %s:%d names a ROM collection (%r)" % (doc, lineno, c.group(0)))
+                fails.append("4: %s:%d names a ROM collection (the name is not printed)"
+                             % (doc, lineno))
 
     # 5. the packaging
     if hashlib.sha256(src["make_release.py"].encode()).hexdigest() != MAKE_RELEASE_SHA256:
