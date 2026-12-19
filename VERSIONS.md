@@ -1,7 +1,7 @@
 PC Engine for MEGA65
 
-Version 1.0 - TBD
-=================
+Version 1.0 - 19 Dec 2026
+=========================
 
 The first release: the TurboGrafx16 core of the MiSTer project
 (TurboGrafx16_MiSTer by Sorgelig, srg320, GreyRogue, Kitrinx, David Shadoff

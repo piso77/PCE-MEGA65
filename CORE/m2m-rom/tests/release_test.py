@@ -444,7 +444,7 @@ def mutants(src):
         ("CD line in the menu",  sub(cfg, '   " SuperGrafx:%s\\n"', '   " SuperGrafx:%s\\n" & " CD-ROM:%s\\n"')),
         ("CD on a help page",    sub(cfg, '" PC Engine, SuperGrafx HuCards\\n\\n"', '" PC Engine, SuperGrafx HuCards\\n" & " CD-ROM2 discs\\n\\n"')),
         # 4. the documents
-        ("old VERSIONS entry",   sub("VERSIONS.md", "Version 1.0 - TBD", "Version 0.9 - TBD")),
+        ("old VERSIONS entry",   sub("VERSIONS.md", "Version 1.0 - ", "Version 0.9 - ")),
         ("old settings file",    sub("README.md", "pcemega65-V1.0.cfg", "pcemega65-P3B.cfg")),
         ("no bram.sav in README", sub(rel, "bram.sav", "backup.sav", count=-1)),
         ("no mb128.sav in README", sub("README.md", "mb128.sav", "mb.sav", count=-1)),
