@@ -879,12 +879,13 @@ PT_KEYLISTS     .BLOCK  16
 ; instead, but when doing the sanity check calculations, you use 29999
 ;
 ; 5573 words comfortably fit the current menu: 373 items, 26 submenus and a
-; 2976-character OPTM_ITEMS string give budget 1 = 22 + 2976 + 4 * 373 = 4490
+; 3008-character OPTM_ITEMS string give budget 1 = 22 + 3008 + 4 * 373 = 4522
 ; words (record header + item string + the groups/stdsel/lines/dependency
 ; arrays, one word per item each). Budget 2 = (2 * VDRIVES_NUM + submenus +
 ; CRTROM_MAN_NUM) x OSM width = 32 x 26 = 832 words for the "%s" replacement
-; strings and the parking slots of the drives. Peak use is 4490 + 832 = 5322,
-; leaving 251 words of headroom (menu_test.py wants 180; V1.0: the lines CD-ROM
+; strings and the parking slots of the drives. Peak use is 4522 + 832 = 5354,
+; leaving 219 words of headroom (menu_test.py wants 180; V1.0 RC3: "(6-btn)" in
+; the Keys lines III-VI, 32 characters more; V1.0: the lines CD-ROM
 ; and CD fast seek and their CRT/ROM slot are gone, the size stays that of P3B,
 ; where 190 were left, as in the Lynx core; P3B: the Controls submenu with
 ; Sticks and Keys, 260 more lines and
@@ -896,7 +897,7 @@ PT_KEYLISTS     .BLOCK  16
 ; drives, nine more lines; P2B had a peak of 1887 in 2176 words; see
 ; LOG_HEAP1/LOG_HEAP2 on the serial console for the live numbers).
 ; The OPTM_ITEMS string is read through a 4K window of config.vhd, so it must
-; stay below 4096 characters (2976 now); pce_menu_check.py checks it.
+; stay below 4096 characters (3008 now); pce_menu_check.py checks it.
 MENU_HEAP_SIZE  .EQU 5573
 
 #ifndef RELEASE

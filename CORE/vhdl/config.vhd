@@ -566,7 +566,8 @@ constant OPTM_ITEMS        : string :=
    " Return\n"                    &
    "\n"                           &
    " Back\n"                      &
-   " III: %s\n"                   &  -- the key of III
+   " III (6-btn): %s\n"           &  -- the key of III (V1.0: "(6-btn)": III-VI exist only with the 6-button pad on;
+                                     --  without it Z is II, so "III: Z" read like Z twice)
    " Key for III\n"               &
    "\n"                           &
    " Z \n"                        &
@@ -584,7 +585,7 @@ constant OPTM_ITEMS        : string :=
    " Return\n"                    &
    "\n"                           &
    " Back\n"                      &
-   " IV: %s\n"                    &  -- the key of IV
+   " IV (6-btn): %s\n"            &  -- the key of IV
    " Key for IV\n"                &
    "\n"                           &
    " Z \n"                        &
@@ -602,7 +603,7 @@ constant OPTM_ITEMS        : string :=
    " Return\n"                    &
    "\n"                           &
    " Back\n"                      &
-   " V: %s\n"                     &  -- the key of V
+   " V (6-btn): %s\n"             &  -- the key of V
    " Key for V\n"                 &
    "\n"                           &
    " Z \n"                        &
@@ -620,7 +621,7 @@ constant OPTM_ITEMS        : string :=
    " Return\n"                    &
    "\n"                           &
    " Back\n"                      &
-   " VI: %s\n"                    &  -- the key of VI
+   " VI (6-btn): %s\n"            &  -- the key of VI
    " Key for VI\n"                &
    "\n"                           &
    " Z \n"                        &

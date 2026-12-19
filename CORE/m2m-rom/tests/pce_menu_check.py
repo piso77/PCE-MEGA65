@@ -190,7 +190,7 @@ check([x[1] for x in sticks] == ["Sticks", "", "Port 1: %s", "Port 2: %s", "", "
                                  "Select: %s", "Start: %s", "", "6-button pad: %s", "Turbo Tap",
                                  "Flip joystick ports", "", "Test the sticks", "Default sticks", "", "Back"],
       f"P3B: Sticks: {[x[1] for x in sticks]}")
-check([x[1] for x in keys] == ["Keys", "", "I: %s", "II: %s", "III: %s", "IV: %s", "V: %s", "VI: %s",
+check([x[1] for x in keys] == ["Keys", "", "I: %s", "II: %s", "III (6-btn): %s", "IV (6-btn): %s", "V (6-btn): %s", "VI (6-btn): %s",
                                "Select: %s", "Run: %s", "", "Default keys", "", "Back"],
       f"P3B: Keys: {[x[1] for x in keys]}")
 for t, g in (("Turbo Tap", "OPTM_G_TURBOTAP"), ("Flip joystick ports", "OPTM_G_FLIP_JOYS"),
@@ -214,10 +214,10 @@ LISTS = [(sticks, "Port 1: %s", "OPTM_G_PAD_TYPE1", TYPES, "2 btn C64", "PAD1_1B
          (sticks, "6-button pad: %s", "OPTM_G_SIX_BUTTON", ["Off", "Auto", "On"], "Auto", "SIX_OFF"),
          (keys, "I: %s", "OPTM_G_KEY_I", ["X (C in 6-btn)"] + KEYS, "X (C in 6-btn)", "KEY_I_FOL"),
          (keys, "II: %s", "OPTM_G_KEY_II", ["Z (X in 6-btn)"] + KEYS, "Z (X in 6-btn)", "KEY_II_FOL"),
-         (keys, "III: %s", "OPTM_G_KEY_III", KEYS, "Z", "KEY_III_Z"),
-         (keys, "IV: %s", "OPTM_G_KEY_IV", KEYS, "A", "KEY_IV_Z"),
-         (keys, "V: %s", "OPTM_G_KEY_V", KEYS, "S", "KEY_V_Z"),
-         (keys, "VI: %s", "OPTM_G_KEY_VI", KEYS, "D", "KEY_VI_Z"),
+         (keys, "III (6-btn): %s", "OPTM_G_KEY_III", KEYS, "Z", "KEY_III_Z"),
+         (keys, "IV (6-btn): %s", "OPTM_G_KEY_IV", KEYS, "A", "KEY_IV_Z"),
+         (keys, "V (6-btn): %s", "OPTM_G_KEY_V", KEYS, "S", "KEY_V_Z"),
+         (keys, "VI (6-btn): %s", "OPTM_G_KEY_VI", KEYS, "D", "KEY_VI_Z"),
          (keys, "Select: %s", "OPTM_G_KEY_SELECT", KEYS, "Space", "KEY_SELECT_Z"),
          (keys, "Run: %s", "OPTM_G_KEY_RUN", KEYS, "Return", "KEY_RUN_Z")]
 holds = {m.group(1): int(m.group(2)) for m in

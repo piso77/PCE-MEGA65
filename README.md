@@ -239,8 +239,10 @@ III, IV, V, VI, Select and Run gets one of the keys <kbd>Z</kbd> <kbd>X</kbd>
 <kbd>C</kbd> <kbd>V</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>
 <kbd>Q</kbd> <kbd>W</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>Space</kbd>
 <kbd>Return</kbd>; the first entry of I and II, "X (C in 6-btn)" and "Z (X in
-6-btn)", follows the 6-button pad. **Default keys** sets the eight keys back
-to their defaults.
+6-btn)", follows the 6-button pad. The lines of III to VI say "(6-btn)": those
+buttons exist only with the 6-button pad on, so <kbd>Z</kbd> is II on the
+2-button pad and III on the 6-button pad, never both. **Default keys** sets the
+eight keys back to their defaults.
 
 The PC Engine has no reset button: the games restart when you hold
 <kbd>Run</kbd> and press <kbd>Select</kbd> (most games; some need both held
