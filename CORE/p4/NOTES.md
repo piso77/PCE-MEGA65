@@ -15,23 +15,23 @@ Paolo's answers of 2026-12-15 (the release stage, "Now, in background"):
   so this stage went on to the release builds and the ZIP (the coordinator's change of plan);
   nothing was pushed, tagged, uploaded or posted.
 
-## State (2026-12-19)
+## State (2026-12-19, evening)
 
-- **Release candidate `main-ebff6520`** (commit `ebff652`, R6 + R3): the fix of the boot
-  error of the first RC (below, "The boot error of `main-ff47d907`"). Built (timing met on both
-  boards in the first pass, with the numbers of `main-ff47d907`) and packaged:
-  `~/builds/pce/main-ebff6520/release/PCE-MEGA65-V1.0/` and `PCE-MEGA65-V1.0.zip` (5,182,634
-  bytes, SHA-256 `91e2e3c90899801b8a9cb3086ac5278773b7d94604ba8386ff97135e79915afc`), the SD
-  folder of the test `~/builds/pce/main-ebff6520/sd/pce`. **Not on hardware yet.**
-- **The first RC `main-ff47d907` failed on hardware (2026-12-19)** at its first start: the
-  window "A backup RAM file has exactly 2048 bytes." (a key closes it; `mb128.sav` stays
-  unmounted). Paolo's choice, "Fix + rebuild, partial retest": part B and the HuCard steps of
-  part C on `main-ff47d907`, A1-A6 and the save steps (C 1, 6-9, 22, 23) on `main-ebff6520`.
-- **Next (Paolo):** the hardware test list below ("Hardware test list for the release
-  candidate"), split as above. It replaces the lists of P3B (`main-656a4441`) and P3
-  (`main-69155f29`), which never ran: their HuCard and controls steps are in it, adapted to
-  V1.0. Then `publish.md`, after the Lynx and SMS releases (Paolo's order).
-- **R3**: built and timing-checked (BRAM 342 of 365), never on real hardware (no board).
+- **The release-candidate list passed on hardware (2026-12-19):** Paolo, "everything tested,
+  and looks good", split as planned (`main-ff47d907`: part B and C 2-5, 19, 20;
+  `main-ebff6520`: A1-A6 and C 1, 6-9, 22, 23). One finding: the Keys menu shows Z twice
+  ("II: Z (X in 6-btn)", "III: Z"; photo `~/builds/pce/hw-photos/IMG_2521.jpeg`), see "The
+  Keys menu: Z twice" below.
+- **Release candidate `main-88173d20`** (commit `88173d2`: the Keys lines of III-VI say
+  "(6-btn)"; R6 + R3) with the **dated package** (`f9ae16f`, "Version 1.0 - 19 Dec 2026"):
+  `~/builds/pce/main-88173d20/release/PCE-MEGA65-V1.0.zip`, 5,100,739 bytes, MD5
+  `538a53c7fc0f2a04a36dbc558e715af5`. Timing met on both boards in the first pass (a new
+  placement: R6 WNS +0.165 ns, R3 +0.009 ns). **Not on hardware yet**: the short list
+  "Hardware test list for `main-88173d20`" below.
+- **Next (Paolo):** that short list, then `publish.md` (its step 1, the date, is done).
+- The first RC `main-ff47d907` failed at its first start ("The boot error of
+  `main-ff47d907`" below); `main-ebff6520` fixed it and passed.
+- **R3**: built and timing-checked, never on real hardware (no board).
 - Nothing was pushed, tagged, uploaded or posted.
 
 ## The commits
@@ -47,12 +47,19 @@ Paolo's answers of 2026-12-15 (the release stage, "Now, in background"):
 | `b79068a` | the notes of the first RC: `CORE/p4/NOTES.md`, `publish.md`, `github-release.md` |
 | `f407f87`, `af96aae` | the second history rewrite; release_test.py without the collection names |
 | `ebff652` | V1.0 fix: the MB128 file at the start (SF_CONTEXT_DATA for LOAD_IMAGE) (**the release candidate `main-ebff6520`**) |
-| this one | the notes of `main-ebff6520`; a comment of `m2m-rom.asm` |
+| `73ec319` | the notes of `main-ebff6520`; a comment of `m2m-rom.asm` |
+| `88173d2` | V1.0 menu: the Keys lines of III-VI say "(6-btn)" (**the release candidate `main-88173d20`**) |
+| `f9ae16f` | VERSIONS.md: the date of V1.0 ("Version 1.0 - 19 Dec 2026"); release_test.py: the mutant of the old VERSIONS entry |
+| this one | the notes of `main-88173d20`; `publish.md` for it |
 
 From `ad7c4d8` to `ebff652` no commit changes a file of the bitstream; `ebff652` changes the
 Shell ROM (`CORE/m2m-rom/m2m-rom.asm`) and two Shell tests. After `ebff652` no commit changes
 a bit of it: the corrected comment of `m2m-rom.asm` assembles to the same Shell ROM (21,215
-words, `cmp` with the ROM of the build tree).
+words, `cmp` with the ROM of the build tree). `88173d2` changes four strings of `config.vhd`
+(the menu: they are in the bitstream, not in the Shell ROM; the Shell ROM and the string ROM of
+`main-88173d20` are byte for byte those of `main-ebff6520`), a comment of `m2m-rom.asm`, a
+Shell test and `README.md`; after it no commit changes a bit of the bitstreams (`f9ae16f`:
+`VERSIONS.md` and a test; then the notes).
 
 ## The history rewrite (before `0b824ea`)
 
@@ -162,6 +169,15 @@ HEAP_SIZE 24,426: the file browser keeps 3,452 entries, as in P3B), the variable
 | tb_m65pad R6 / R3 (section V new: the limit word, ROM_SDRAM, CD, the CD devices 0xEEEE) | **456 checks PASS** on each board (R6 699 s, R3 693 s of xsim; G_R3 for R3). The first R6 run had 453 checks pass and failed only the last check of V, which read the device 0x0107 as an "unknown" device: 0x0107 is the pad register of P3B, so the bench was wrong; `b522e12` reads cd_link (0x0105), the System Card (0x0106) and 0x010A instead |
 | tb_m65pad mutants | R3 (G_R3): **5 of 5 caught** (hcmax_fixed, r3_on_sdram, hcmax_not_in_mux, hcmax_r3_value, rom_sdram_not_passed); R6: **27 of 27 caught** (the 25 mutants of P3B, hcmax_not_in_mux and cd_on; 6 in parallel, 1,999 s) |
 
+**`88173d2` (2026-12-19):** pce_menu_check.py PASS (the Keys lines it expects are the new
+ones); M2M menu_test.py run: ALL TESTS PASSED, menu heap 4522 + 32 x 26 = **5354 words of
+5573, headroom 219** (`ebff652`: 4490 + 832 = 5322, headroom 251; at least 180); `menu_test.py
+verify` prints the same 51 lines before and after the change (its model is the template menu,
+not this one); pce_callbacks, pce_controls, pce_bram_auto, pce_hucard_load, pce_bram_writeback,
+stick_test, rom_listing and release_test: PASS; release_test.py `--mutants` 62 of 62 (also
+after `f9ae16f`), `--mutants --release` on the dated folder **77 of 77**. The HDL benches did
+not run again: the change is four menu strings, no logic.
+
 A correction: the message of `b522e12` compares its 164 checks of pce_callbacks_test.py with
 "151" of `4a94ce5`; 151 were all the "ok" lines of that run (116 checks + 35 caught
 mutants; run again on `4a94ce5`, 2026-12-15). The checks went 116 -> 164 (+48: the R3 cases
@@ -180,9 +196,18 @@ comparison:
 | `main-b522e123` (trial) | R3 | `b522e12` | +0.163 | +0.046 | 30,856 | 27,079 | **342 of 365** | 75 | 12 min |
 | `main-ff47d907` (first RC) | R6 | `ff47d90` | +0.345 | +0.036 | 30,746 | 26,916 | 214 | 75 | 11 min |
 | `main-ff47d907` (first RC) | R3 | `ff47d90` | +0.163 | +0.046 | 30,856 | 27,079 | 342 of 365 | 75 | 11 min |
-| **`main-ebff6520` (RC)** | **R6** | `ebff652` | **+0.345** | **+0.036** | 30,746 | 26,916 | 214 | 75 | 10 min |
-| **`main-ebff6520` (RC)** | **R3** | `ebff652` | **+0.163** | **+0.046** | 30,856 | 27,079 | **342 of 365** | 75 | 11 min |
+| `main-ebff6520` (RC) | R6 | `ebff652` | +0.345 | +0.036 | 30,746 | 26,916 | 214 | 75 | 10 min |
+| `main-ebff6520` (RC) | R3 | `ebff652` | +0.163 | +0.046 | 30,856 | 27,079 | 342 of 365 | 75 | 11 min |
+| **`main-88173d20` (RC)** | **R6** | `88173d2` | **+0.165** | **+0.013** | 30,732 | 26,916 | 214 | 75 | 10 min |
+| **`main-88173d20` (RC)** | **R3** | `88173d2` | **+0.009** | **+0.010** | 30,851 | 27,079 | **342 of 365** | 75 | 11 min |
 
+- **`main-88173d20`: a new placement on both boards.** Four longer menu strings of
+  `config.vhd` moved every clock (log `~/builds/pce/build-88173d2.log`). Met in the first
+  pass, with thinner margins: R6 WNS +0.165 (hr_rwds -> hr_clk; 0.428 before, the R3 RCs had
+  0.163 on that path), WHS +0.013 (hr_clk); R3 WNS +0.009 (qnice_clk -> clk; 0.528 before),
+  WHS +0.010 (qnice_clk -> sdcard_clk). LUTs 30,746 -> 30,732 (R6) and 30,856 -> 30,851 (R3);
+  FF, BRAM and DSP unchanged; the same critical warnings (7 and 3). The new placement is why
+  the hardware list of `main-88173d20` has a short game and save run besides the menu.
 - **`main-ebff6520` = `main-ff47d907`** on both boards: the WNS and WHS of every clock (9 on
   R6, 8 on R3, the routed timing reports), the resources and the critical warnings are the
   same. The fix changes only the contents of the Shell ROM (block RAM: 21,207 -> 21,215 words
@@ -202,7 +227,40 @@ comparison:
   with a non-zero default. Logs: `~/builds/pce/main-ff47d907/CORE/build.log`, the reports in
   `CORE-R6.runs/impl_1` and `CORE-R3.runs/impl_1` of that tree.
 
-## The release (`main-ebff6520`)
+## The release (`main-88173d20`, dated by `f9ae16f`)
+
+`cp ~/mega65_stuff/PCE-MEGA65/VERSIONS.md ~/builds/pce/main-88173d20/VERSIONS.md` (the dated
+file of `f9ae16f`), then `./make_release.py V1.0 ~/builds/pce/main-88173d20/release
+--verbatim` in the tree of the build (log `~/builds/pce/make_release-88173d2.log`, 48 lines,
+every line of its summary [OK]): `release/PCE-MEGA65-V1.0/` (10 files) and
+**`release/PCE-MEGA65-V1.0.zip`: 5,100,739 bytes, MD5 `538a53c7fc0f2a04a36dbc558e715af5`,
+SHA-256 `4a9c2efa6ed70e6d17748aa13ecc734032a826fcee39a8215367cd07a8896ce0`**.
+
+| File | Bytes | MD5 | SHA-256 |
+|---|---|---|---|
+| `PCE-MEGA65-V1.0-R6.cor` | 4,967,560 | `c24087b0a566363425b234a44f016d09` | `6354a35381c2dc23e65f9cd223ee186d7dfdc89ddb3b1169967bb8e4ae92d336` |
+| `PCE-MEGA65-V1.0-R6.bit` | 4,963,464 | `f226a044b7abc868da62c54c76a434c0` | `173ffa97ad3ce9dcea9bffe03d4a4d52719b6853eb41876c7ce2827e55ea6cb3` |
+| `PCE-MEGA65-V1.0-R3.cor` | 5,490,296 | `55e861db993e7f165e0f0b5e2e61e316` | `ad1044e2b497ba9b839a751ca471eb71d2386c05a7113ac4f0a1622817c74945` |
+| `PCE-MEGA65-V1.0-R3.bit` | 5,486,200 | `b31ae6a9252ffb617bc5ce1ac143bcf5` | `61cadbdfb79c4c5fd787cc073882d86f096c87effc3762ca0402ca40063a1607` |
+| `pcemega65-V1.0.cfg` | 373 | `45689242bd31bc65cce2d17d4114392a` | `ccf32d8b389ad5643a312ae5d1ba5ba0f1d46ccd7803883b9fda81b8d744ac30` |
+| `bram.sav` | 2,048 | `2c063b192787ac9e7528c0e2096fc034` | `7e631b4e463a04481939fde974cd341a1478af8c1f75350fd73c94a3430a0887` |
+| `mb128.sav` | 131,072 | `0dfbe8aa4c20b52e1b8bf3cb6cbdf193` | `fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471` |
+| `VERSIONS.md` | 3,426 | `9f8d4ea16ec4c3add6dd13973abc9570` | `c78645256165c2b3c7002322047246de60dda21138f87aa6d7edf086098c6f24` |
+| `README.md` | 3,294 | `09e5fa68ab29c5bb7e580bda972e0cce` | `dbf872337e0e6f729a042826fba2cd8b6d6804bed9140b87ac6a90d239e3fdad` |
+| `AUTHORS` | 5,786 | `62aff319680d67caead7bfd76ecd5f33` | `50b716448126b243da4a1b7ef9a1fe29c70ac6ff8e2c369c9f156514bf637040` |
+
+The checks: `check_release.sh ~/builds/pce/main-88173d20 ~/mega65_stuff/PCE-MEGA65`: **0 bad**
+(the list of "The release" of `main-ebff6520` below: the .cor headers "MEGA65BITSTREAM0", "PC
+Engine for MEGA65", "V1.0", mega65r6 / 06h and mega65r3 / 03h, each .cor = header + its .bit,
+each .bit = the bitstream of its run and build.sh's copy, the empty files, the ZIP); with
+`~/builds/pce/main-ebff6520` as the older RC: 1 bad, `VERSIONS.md` (the date, the only
+difference; the other five files byte for byte those of `main-ebff6520`); `release_test.py
+--mutants --release`: PASS, **77 of 77 mutants**; the ZIP has the same 10 entries. The Shell
+ROM and the string ROM of the build tree are those of `main-ebff6520` (`cmp`); the SD folder
+`~/builds/pce/main-88173d20/sd/pce` is byte for byte the one of `main-ebff6520` (29 MB, 6,945
+files: build.sh's files plus `games/`, `browse/` and the README.txt files copied from it).
+
+## The previous release candidate (`main-ebff6520`)
 
 `./make_release.py V1.0 ~/builds/pce/main-ebff6520/release --verbatim` in the tree of the
 build (log `~/builds/pce/make_release-ebff652.log`, 48 lines, every line of its summary [OK], no warning):
@@ -263,6 +321,32 @@ files of build.sh: testcard, testcard_hdr, testcard.sgx, sf2card, sf2card_hdr, s
 sf2card_toobig, test.sav, wrong_size.sav, mb128_count5.sav), `games/` and `browse/` (`full`,
 `over`: the browser tests) as in P3B, and the V1.0 README.txt files (the folder, `test/`,
 `browse/`). No `cd/` and no `cd_bios.rom`.
+
+## The Keys menu: Z twice (2026-12-19)
+
+On `main-ebff6520` Paolo saw "II: Z (X in 6-btn)" and "III: Z" in the Keys list (photo
+`~/builds/pce/hw-photos/IMG_2521.jpeg`). Z never presses both: the keys copy the real pad.
+
+```
+real 6-button pad (Avenue Pad 6)   keys (6-button pad on)        keys (2-button pad)
+  IV   V   VI                        A  S  D  = IV  V  VI
+  III  II  I                         Z  X  C  = III II I           Z  X = II  I
+real 2-button pad: II  I            (II follows from Z to X)       (III-VI off)
+```
+
+Paolo's question: why not Z X C = I II III, in the order of A S D? Because the bottom row of
+the pad runs III II I (I and II keep their places of the 2-button pad, III is added on their
+left): the order of the numbers would flip the kick strengths of Street Fighter II' against the
+punches and swap I and II in the 2-button games (MAME's default does that, MAME Testers 08047,
+"Inverted button layout for bottom row of 6-Button pads", closed "no change required").
+**Paolo's choice: the layout of the pad, and the lines say it** (`88173d2`): "III (6-btn): Z",
+"IV (6-btn): A", "V (6-btn): S", "VI (6-btn): D" (the longest, "III (6-btn): Return", has 20 of
+the 24 columns). No item added or removed: OPTM_SIZE 373, the settings file unchanged. The
+OPTM_ITEMS string 2976 -> 3008 characters (of 4096); the menu heap peak 5322 -> 5354 words of
+5573 (headroom 251 -> 219). The Help pages already said it (page 2: "The first entry of I and
+II follows the 6-button pad ... III to VI need it on"), as do README.md and the release
+README; README.md now also names the "(6-btn)" lines. The test screen (F1, the keys) takes its
+names from the Shell (`PT_KB_III` "III"), not from the menu: unchanged.
 
 ## The boot error of `main-ff47d907` (2026-12-19)
 
@@ -384,6 +468,40 @@ the path of a mount that succeeds, which `main-ff47d907` never reached. The Shel
 - V1.1: the CD-ROM with the CD music (CD-DA), on R6.
 - The fork `piso77/TurboGrafx16_MiSTer` and the repository: Paolo pushes them (publish.md).
 - A real R3 or R3A user report after the release.
+
+## Hardware test list for `main-88173d20` (the dated release)
+
+What changed since `main-ebff6520`: the four Keys lines of III-VI, and a new placement of
+both bitstreams (timing met; "Builds" above). The results of the RC list below stay those of
+`main-ebff6520` and `main-ff47d907`; this short list covers the change and a quick run of the
+new placement. It is the package to publish: the ZIP of the test is the ZIP of the release.
+
+**Setup** (keeps the settings file and the saves of the card; the `.cor` has the name of the
+last one and replaces it):
+
+```
+rm -rf /tmp/PCE-MEGA65-V1.0 /tmp/PCE-MEGA65-V1.0.zip && scp 'nasone:builds/pce/main-88173d20/release/PCE-MEGA65-V1.0.zip' /tmp/ && md5sum /tmp/PCE-MEGA65-V1.0.zip && unzip -q -o /tmp/PCE-MEGA65-V1.0.zip -d /tmp && cp /tmp/PCE-MEGA65-V1.0/PCE-MEGA65-V1.0-R6.cor /media/$USER/MEGA65FDISK/ && sync && ls -l /media/$USER/MEGA65FDISK/PCE-MEGA65-V1.0-R6.cor
+```
+
+`md5sum` prints `538a53c7fc0f2a04a36dbc558e715af5`; the `.cor` has 4,967,560 bytes.
+
+N1. **Install** (A1): `PCE-MEGA65-V1.0-R6.cor` into the PCE slot; the slot shows "PC Engine
+    for MEGA65" and "V1.0"; start the core from that slot.
+N2. **Start, Help, menu** (A2-A4): "PC Engine for MEGA65 V1.0"; no error window, the LED green
+    for a moment; Help has 4 pages; the main menu has 22 lines.
+N3. **The Keys list** (Controls -> Keys): "I: X (C in 6-btn)", "II: Z (X in 6-btn)", "III
+    (6-btn): Z", "IV (6-btn): A", "V (6-btn): S", "VI (6-btn): D", "Select: Space", "Run:
+    Return", "Default keys", "Back"; every line fits. Key III to "Return", then "C": "III
+    (6-btn): C" and nothing after it; "Default keys": "III (6-btn): Z" again. (This line proves
+    the new build: `main-ebff6520` says "III: Z".)
+N4. **A game on the new placement**: `games/sf2/SF2 Champion Edition JP.pce` (Auto) loads and
+    plays a round with sound and a steady picture; Z X C = III II I and A S D = IV V VI work;
+    `games/bram/Bomberman 93 US.pce` with the Sega pad in port 1 (B = I, C = II).
+N5. **A save**: a game save in `bram.sav` (as C 23: save, LED off, power cycle, start from the
+    slot, the game finds it), or the test card with `test/test.sav` (BACKUP RAM green, BOOT
+    COUNT counts up; "Backup RAM" -> `bram.sav` at the end).
+
+If all pass: `publish.md` (step 1, the date, is done).
 
 ## Hardware test list for the release candidate (`main-ebff6520`, V1.0)
 
