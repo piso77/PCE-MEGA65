@@ -11,13 +11,20 @@ PREP_LOAD_IMAGE. The Shell routines around it are stubs that log their
 calls: WAIT_FOR_SD, FB_RE_INIT, VD_MOUNTED, VD_MENGRP (menu index 4),
 M2M$FORCE_MENU and HANDLE_MOUNTING, which checks its input (drive 0, no key,
 virtual drive mode), logs the preselected name and opens it in the active
-directory of HANDLE_DEV like LOAD_IMAGE does, then marks the drive as mounted
-(or not, for one case).
+directory of HANDLE_DEV like LOAD_IMAGE does, checks it once more like
+LOAD_IMAGE (the real PREP_LOAD_IMAGE with CTX_MOUNT_DISKIMG and the
+SF_CONTEXT_DATA of that moment; a rejected file is not mounted, as after the
+error window of the real Shell), then marks the drive as mounted (or not, for
+one case). Until V1.0 the stub did not check again, and the RC main-ff47d907
+showed "A backup RAM file has exactly 2048 bytes." at every start on
+hardware: in the session SF_CONTEXT_DATA was 0, so LOAD_IMAGE checked the
+MB128 file against the backup RAM size.
 
 Checked per case: the status in R8 (0 mounted, 1 no SD card, 2 no usable
 file, 3 not mounted), which stubs ran with which values, that the
-preselected file is /pce/bram.sav with 2048 bytes, that HM_PRESELECT is 0
-again, VD_SDGEN, SD_CHANGED and HANDLE_DEV. Then mutants of PCE_BRAM_AUTO
+preselected file is /pce/bram.sav with 2048 bytes, that LOAD_IMAGE's second
+check accepts it, that HM_PRESELECT and SF_CONTEXT_DATA are 0 again,
+VD_SDGEN, SD_CHANGED and HANDLE_DEV. Then mutants of PCE_BRAM_AUTO
 must make the test fail. At the end the QNICE instruction counts of the
 cases (with the FAT32 code of the monitor; the emulator does not wait for
 the SD card; the stub of HANDLE_MOUNTING opens the file once more, its
@@ -183,6 +190,9 @@ MUTANTS = [
      "                MOVE    PCE_OPTM_G_BRAM, R10\n"),
     ("mounted_check_drive0", "                MOVE    R7, R8\n                RSUB    VD_MOUNTED, 1", "                XOR     R8, R8\n                RSUB    VD_MOUNTED, 1"),
     ("wrong_folder", 'PCE_BRAM_DIR    .ASCII_W "/pce"', 'PCE_BRAM_DIR    .ASCII_W "/games"'),
+    # V1.0: the menu group for LOAD_IMAGE's second check (the boot error of the RC main-ff47d907)
+    ("context_data_not_set", "                MOVE    @R3, @R1\n", ""),
+    ("context_data_not_restored", "                MOVE    R2, @R1                 ; SF_CONTEXT_DATA as before\n", ""),
 ]
 
 
@@ -264,6 +274,11 @@ _TB_CYC         MOVE    IO$CYC_MID, R5          ; bits 31..16 and 15..0 of the c
                 MOVE    TB_S_SP, R8
                 SYSCALL(puts, 1)
                 MOVE    {"PCE_BRAM_NAME" if drive == 0 else "PCE_MB128_NAME"}, R8
+                SYSCALL(puthex, 1)
+                MOVE    TB_S_SP, R8
+                SYSCALL(puts, 1)
+                MOVE    SF_CONTEXT_DATA, R8
+                MOVE    @R8, R8
                 SYSCALL(puthex, 1)
                 SYSCALL(crlf, 1)
                 MOVE    TB_S_I, R8
@@ -353,6 +368,16 @@ HANDLE_MOUNTING INCRB
                 MOVE    @R9, R9
                 MOVE    0x005A, R8              ; Z
                 RSUB    TB_LOG, 1
+                MOVE    TB_FH, R8               ; as LOAD_IMAGE: PREP_LOAD_IMAGE(handle,
+                MOVE    CTX_MOUNT_DISKIMG, R9   ; SF_CONTEXT, SF_CONTEXT_DATA)
+                MOVE    SF_CONTEXT_DATA, R10
+                MOVE    @R10, R10
+                RSUB    PREP_LOAD_IMAGE, 1
+                MOVE    R8, R9
+                MOVE    0x0045, R8              ; E: 0 = accepted, else the error window
+                RSUB    TB_LOG, 1
+                CMP     0, R9
+                RBRA    _TB_HM_RET, !Z          ; rejected: not mounted
                 MOVE    TB_MOUNTED, R0
                 MOVE    {mount_ok}, @R0
 _TB_HM_RET      DECRB
@@ -403,6 +428,7 @@ M2M$FORCE_MENU  MOVE    R8, @--SP
 SD_CHANGED      .DW     0
 VD_SDGEN        .DW     0
 HM_PRESELECT    .DW     0
+SF_CONTEXT_DATA .DW     0
 TB_MOUNTED      .DW     0
 HANDLE_DEV      .BLOCK  FAT32$DEV_STRUCT_SIZE
 _DIRBR_FH       .BLOCK  FAT32$FDH_STRUCT_SIZE
@@ -462,11 +488,11 @@ def run(tree, setup, mutant=None, drive=0):
         lines = [l.strip().upper() for l in r.stdout.replace("\r", "").splitlines() if l.strip()]
         if "END" not in lines:
             return None
-        st, sdgen, changed, presel, dev, name = (int(x, 16) for x in next(l for l in lines if l.startswith("R ")).split()[1:])
+        st, sdgen, changed, presel, dev, name, ctxd = (int(x, 16) for x in next(l for l in lines if l.startswith("R ")).split()[1:])
         ins = int(next(l for l in lines if l.startswith("I ")).split()[1], 16)
         log = [(chr(int(l.split()[1], 16)), int(l.split()[2], 16)) for l in lines if l.startswith("L ")]
         return {"st": st, "sdgen": sdgen, "changed": changed, "presel": presel, "dev": dev, "name": name,
-                "ins": ins, "log": log}
+                "ctxd": ctxd, "ins": ins, "log": log}
 
 
 def run_all(mutant=None):
@@ -479,7 +505,7 @@ def run_all(mutant=None):
         counts[name] = r["ins"]
         tags = [t for t, _ in r["log"]]
         val = {t: v for t, v in r["log"]}
-        ok = r["st"] == want and r["presel"] == 0
+        ok = r["st"] == want and r["presel"] == 0 and r["ctxd"] == 0
         why = [f"status {r['st']} (expected {want})"]
         # the SD card: mounted by PCE_BRAM_AUTO unless it was mounted already (and not changed)
         fresh = setup not in ("mounted", "stale")
@@ -493,7 +519,9 @@ def run_all(mutant=None):
             ok &= val.get("M") == r["name"] and val.get("A") == drive and val.get("O") == 0
             ok &= val.get("Z") == (2048 if drive == 0 else MB & 0xFFFF)
             ok &= val.get("V") == drive
-            why.append(f"HANDLE_MOUNTING {val.get('M', 'not called')!s}, A {val.get('A')}, opened {val.get('O')}, size {val.get('Z')}")
+            ok &= val.get("E") == 0             # LOAD_IMAGE's second check accepts the file
+            why.append(f"HANDLE_MOUNTING {val.get('M', 'not called')!s}, A {val.get('A')}, opened {val.get('O')}, size {val.get('Z')}, "
+                       f"second check {val.get('E')}")
         else:
             ok &= "M" not in tags
             why.append("HANDLE_MOUNTING " + ("called" if "M" in tags else "not called"))
@@ -502,7 +530,8 @@ def run_all(mutant=None):
             why.append(f"menu line {val.get('Q')} set to {val.get('P')}")
         else:
             ok &= "Q" not in tags
-        why.append(f"VD_SDGEN {r['sdgen']}, SD_CHANGED {r['changed']}, HM_PRESELECT {r['presel']:04X}, log {''.join(tags)}")
+        why.append(f"VD_SDGEN {r['sdgen']}, SD_CHANGED {r['changed']}, HM_PRESELECT {r['presel']:04X}, "
+                   f"SF_CONTEXT_DATA {r['ctxd']:04X}, log {''.join(tags)}")
         check(ok, f"{name}: " + "; ".join(why))
     return counts
 

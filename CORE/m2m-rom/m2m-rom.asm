@@ -359,6 +359,14 @@ PREP_START      INCRB
 ; /pce becomes the active directory of HANDLE_DEV first (FAT32 FILE_OPEN
 ; keeps the active directory, also for a path).
 ;
+; HANDLE_MOUNTING checks the file once more: LOAD_IMAGE calls PREP_LOAD_IMAGE
+; with SF_CONTEXT_DATA as R10, the menu group that only the menu sets (for a
+; pick, OPTM_CB_SEL). In this session it would be 0, the Backup RAM line, and
+; the MB128 file failed that 2048-byte check (V1.0 RC main-ff47d907 on
+; hardware: "A backup RAM file has exactly 2048 bytes." at every start). So
+; the menu group of the drive is set around the call, as the menu does, and
+; the old value restored.
+;
 ; Input:  R8: the drive (the argument of SC$SESSION): 0 bram.sav, 1 mb128.sav
 ; Output: R8: 0 = mounted, 1 = no SD card, 2 = no usable file /pce/bram.sav,
 ;             3 = HANDLE_MOUNTING did not mount it
@@ -421,10 +429,16 @@ _PBA_CD         MOVE    2, R6                   ; R6: status: no usable file
                 MOVE    3, R6                   ; R6: status: not mounted
                 MOVE    HM_PRESELECT, R0
                 MOVE    @R5, @R0
+                MOVE    SF_CONTEXT_DATA, R1     ; the menu group of the line, as the
+                MOVE    @R1, R2                 ; menu sets it (OPTM_CB_SEL): LOAD_IMAGE
+                MOVE    R5, R3                  ; checks the file again with it
+                ADD     1, R3                   ; (R10 of PREP_LOAD_IMAGE)
+                MOVE    @R3, @R1
                 MOVE    R7, R8                  ; R8: the drive
                 XOR     R9, R9                  ; R9: no Space
                 XOR     R10, R10                ; R10: virtual drive mode
                 RSUB    HANDLE_MOUNTING, 1
+                MOVE    R2, @R1                 ; SF_CONTEXT_DATA as before
                 MOVE    0, @R0                  ; the preselection is used up
                 MOVE    R7, R8
                 RSUB    VD_MOUNTED, 1           ; Carry = 1: the drive is mounted
