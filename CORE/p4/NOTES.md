@@ -15,16 +15,22 @@ Paolo's answers of 2026-12-15 (the release stage, "Now, in background"):
   so this stage went on to the release builds and the ZIP (the coordinator's change of plan);
   nothing was pushed, tagged, uploaded or posted.
 
-## State (2026-12-16)
+## State (2026-12-19)
 
-- **Release candidate `main-ff47d907`** (commit `ff47d90`, R6 + R3): built (timing met on
-  both boards in the first pass) and packaged: `~/builds/pce/main-ff47d907/release/
-  PCE-MEGA65-V1.0/` and `PCE-MEGA65-V1.0.zip` (5,182,478 bytes, SHA-256 `6e5f07935769f5490d55ffdf2be3694429e22684292d8f88c1de34a564b3ce16`), the
-  SD folder of the test `~/builds/pce/main-ff47d907/sd/pce`. **Not on hardware yet.**
+- **Release candidate `main-ebff6520`** (commit `ebff652`, R6 + R3): the fix of the boot
+  error of the first RC (below, "The boot error of `main-ff47d907`"). Built (timing met on both
+  boards in the first pass, with the numbers of `main-ff47d907`) and packaged:
+  `~/builds/pce/main-ebff6520/release/PCE-MEGA65-V1.0/` and `PCE-MEGA65-V1.0.zip` (5,182,634
+  bytes, SHA-256 `91e2e3c90899801b8a9cb3086ac5278773b7d94604ba8386ff97135e79915afc`), the SD
+  folder of the test `~/builds/pce/main-ebff6520/sd/pce`. **Not on hardware yet.**
+- **The first RC `main-ff47d907` failed on hardware (2026-12-19)** at its first start: the
+  window "A backup RAM file has exactly 2048 bytes." (a key closes it; `mb128.sav` stays
+  unmounted). Paolo's choice, "Fix + rebuild, partial retest": part B and the HuCard steps of
+  part C on `main-ff47d907`, A1-A6 and the save steps (C 1, 6-9, 22, 23) on `main-ebff6520`.
 - **Next (Paolo):** the hardware test list below ("Hardware test list for the release
-  candidate"). It replaces the lists of P3B (`main-656a4441`) and P3 (`main-69155f29`), which
-  never ran: their HuCard and controls steps are in it, adapted to V1.0. Then `publish.md`,
-  after the Lynx and SMS releases (Paolo's order).
+  candidate"), split as above. It replaces the lists of P3B (`main-656a4441`) and P3
+  (`main-69155f29`), which never ran: their HuCard and controls steps are in it, adapted to
+  V1.0. Then `publish.md`, after the Lynx and SMS releases (Paolo's order).
 - **R3**: built and timing-checked (BRAM 342 of 365), never on real hardware (no board).
 - Nothing was pushed, tagged, uploaded or posted.
 
@@ -37,10 +43,16 @@ Paolo's answers of 2026-12-15 (the release stage, "Now, in background"):
 | `b522e12` | V1.0: the MEGA65 R3 board (HuCards in 512 KB of BRAM) |
 | `39d1b73` | V1.0 hygiene: the video_filters.vhd header, .gitignore for *.gen |
 | `4c2861b` | V1.0 docs: README.md (the manual), AUTHORS, LICENSE, VERSIONS.md, release README |
-| `ff47d90` | V1.0 packaging: make_release.py, CORE/release.toml, CORE/release_hooks.py, release checks (**the release candidate**) |
-| this one | the notes: `CORE/p4/NOTES.md`, `publish.md`, `github-release.md` |
+| `ad7c4d8` | V1.0 packaging: make_release.py, CORE/release.toml, CORE/release_hooks.py, release checks (`ff47d90` before the second rewrite, `doc/history-rewrite.md`: the tree of the first RC `main-ff47d907`) |
+| `b79068a` | the notes of the first RC: `CORE/p4/NOTES.md`, `publish.md`, `github-release.md` |
+| `f407f87`, `af96aae` | the second history rewrite; release_test.py without the collection names |
+| `ebff652` | V1.0 fix: the MB128 file at the start (SF_CONTEXT_DATA for LOAD_IMAGE) (**the release candidate `main-ebff6520`**) |
+| this one | the notes of `main-ebff6520`; a comment of `m2m-rom.asm` |
 
-The commits after `ff47d90` change no file of the bitstream.
+From `ad7c4d8` to `ebff652` no commit changes a file of the bitstream; `ebff652` changes the
+Shell ROM (`CORE/m2m-rom/m2m-rom.asm`) and two Shell tests. After `ebff652` no commit changes
+a bit of it: the corrected comment of `m2m-rom.asm` assembles to the same Shell ROM (21,215
+words, `cmp` with the ROM of the build tree).
 
 ## The history rewrite (before `0b824ea`)
 
@@ -137,7 +149,7 @@ HEAP_SIZE 24,426: the file browser keeps 3,452 entries, as in P3B), the variable
 |---|---|
 | pce_callbacks_test.py | V1.0: **164 checks, 45 of 45 mutants** (`4a94ce5`: 116 checks, 35 mutants); `--cd`: 175 checks, 58 of 58 mutants (`4a94ce5`: 127, 48) |
 | pce_controls_test.py | V1.0: 68 checks, 41 of 41 mutants; `--cd`: 68 checks, 43 of 43 mutants (unchanged since `4a94ce5`) |
-| pce_bram_auto_test.py | PASS, 19 of 19 mutants (its testbed has the helpers of PCE_HUCARD_MAX since `b522e12`) |
+| pce_bram_auto_test.py | PASS, **21 of 21 mutants** since `ebff652` (its stub of HANDLE_MOUNTING runs LOAD_IMAGE's second check; `main-ff47d907`: 19 of 19); its testbed has the helpers of PCE_HUCARD_MAX since `b522e12` |
 | pce_hucard_load_test.py, pce_bram_writeback_test.py (8 of 8), stick_test_test.py, M2M menu_test.py | PASS |
 | pce_menu_check.py | PASS (218 checks: the menu, the C_MENU_* numbers, the help pages) |
 | rom_listing_test.py | PASS (PCE_HCMAX_DEV = C_DEV_PCE_HCMAX) |
@@ -166,8 +178,15 @@ comparison:
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
 | `main-656a4441` (P3B) | R6 | `323b257` | +0.342 | +0.029 | 32,079 | 27,926 | 236 | 78 | |
 | `main-b522e123` (trial) | R3 | `b522e12` | +0.163 | +0.046 | 30,856 | 27,079 | **342 of 365** | 75 | 12 min |
-| **`main-ff47d907` (RC)** | **R6** | `ff47d90` | **+0.345** | **+0.036** | 30,746 | 26,916 | 214 | 75 | 11 min |
-| **`main-ff47d907` (RC)** | **R3** | `ff47d90` | **+0.163** | **+0.046** | 30,856 | 27,079 | **342 of 365** | 75 | 11 min | |
+| `main-ff47d907` (first RC) | R6 | `ff47d90` | +0.345 | +0.036 | 30,746 | 26,916 | 214 | 75 | 11 min |
+| `main-ff47d907` (first RC) | R3 | `ff47d90` | +0.163 | +0.046 | 30,856 | 27,079 | 342 of 365 | 75 | 11 min |
+| **`main-ebff6520` (RC)** | **R6** | `ebff652` | **+0.345** | **+0.036** | 30,746 | 26,916 | 214 | 75 | 10 min |
+| **`main-ebff6520` (RC)** | **R3** | `ebff652` | **+0.163** | **+0.046** | 30,856 | 27,079 | **342 of 365** | 75 | 11 min |
+
+- **`main-ebff6520` = `main-ff47d907`** on both boards: the WNS and WHS of every clock (9 on
+  R6, 8 on R3, the routed timing reports), the resources and the critical warnings are the
+  same. The fix changes only the contents of the Shell ROM (block RAM: 21,207 -> 21,215 words
+  of 28,672), not the logic. Log: `~/builds/pce/build-ebff652.log`.
 
 - **R3 BRAM: 342 of 365 tiles (93.7 %), exactly the estimate of the plan** (342 of 365: the
   214 tiles of R6 plus the 128 RAMB36 of the 512 KB HuCard, as in P1). 23 tiles stay free.
@@ -183,20 +202,20 @@ comparison:
   with a non-zero default. Logs: `~/builds/pce/main-ff47d907/CORE/build.log`, the reports in
   `CORE-R6.runs/impl_1` and `CORE-R3.runs/impl_1` of that tree.
 
-## The release (`main-ff47d907`)
+## The release (`main-ebff6520`)
 
-`./make_release.py V1.0 ~/builds/pce/main-ff47d907/release --verbatim` in the tree of the
-build (log `~/builds/pce/make_release-ff47d90.log`, 48 lines, every line of its summary [OK], no warning):
-`release/PCE-MEGA65-V1.0/` (10 files) and **`release/PCE-MEGA65-V1.0.zip`: 5,182,478 bytes,
-MD5 `a96a527bf6e0bf94a583d298ef6eeb05`, SHA-256
-`6e5f07935769f5490d55ffdf2be3694429e22684292d8f88c1de34a564b3ce16`**.
+`./make_release.py V1.0 ~/builds/pce/main-ebff6520/release --verbatim` in the tree of the
+build (log `~/builds/pce/make_release-ebff652.log`, 48 lines, every line of its summary [OK], no warning):
+`release/PCE-MEGA65-V1.0/` (10 files) and **`release/PCE-MEGA65-V1.0.zip`: 5,182,634 bytes,
+MD5 `bdf5652d06cba1265750dabb78378954`, SHA-256
+`91e2e3c90899801b8a9cb3086ac5278773b7d94604ba8386ff97135e79915afc`**.
 
 | File | Bytes | MD5 | SHA-256 |
 |---|---|---|---|
-| `PCE-MEGA65-V1.0-R6.cor` | 5,010,276 | `cbdb95771cc240d2fad91e99bccbe9c4` | `01c1206c71f0d445878269cd64ecbde5a9f8518544e1b21eee18f196dc230e81` |
-| `PCE-MEGA65-V1.0-R6.bit` | 5,006,180 | `6363a13b28964dd4c9d3756e333b4dc0` | `5344d547e95bf680112e10c46610898e3172491d14033d6898258547d62b827a` |
-| `PCE-MEGA65-V1.0-R3.cor` | 5,955,524 | `12bb4a9357e224e412d60c1595a9b503` | `efd2fefe5d56f55c34d7989455fca03cd13fa91a1b2a54b9fdc4b8c7ddc1a0ff` |
-| `PCE-MEGA65-V1.0-R3.bit` | 5,951,428 | `f8602190514ece838fab81ad62f10730` | `61a0b4f20a93ebc517f1bf20e97cc7971c1ad870df04e85169f24bb31de5f750` |
+| `PCE-MEGA65-V1.0-R6.cor` | 5,010,276 | `1ee98200ac718c14f8b02f9d47f5e6e8` | `9e8b42d2c1ba30ec1dccdcb43d718469d86d682de6f6c1330f9e2ddd11cf30ca` |
+| `PCE-MEGA65-V1.0-R6.bit` | 5,006,180 | `6396559ee6f4c3ce1727153dd66fc93c` | `4f1a1d97118ac53f3b601dbef0ad3841d740a986de5ad75662cb40af1b740258` |
+| `PCE-MEGA65-V1.0-R3.cor` | 5,955,524 | `a630bd6dd0f0a4e98dbd377abfa9bd3e` | `3ac829b538ec26548e9858b80c0d3a2c3174f068ebf0742298a3800049e7ee27` |
+| `PCE-MEGA65-V1.0-R3.bit` | 5,951,428 | `ea2c31a27882b8da1a84e4283901f060` | `b377d9d6d0f3ac18995b5d2ee40b52d881a2a7d5599737b3ff1087ac4af2eff5` |
 | `pcemega65-V1.0.cfg` | 373 | `45689242bd31bc65cce2d17d4114392a` | `ccf32d8b389ad5643a312ae5d1ba5ba0f1d46ccd7803883b9fda81b8d744ac30` |
 | `bram.sav` | 2,048 | `2c063b192787ac9e7528c0e2096fc034` | `7e631b4e463a04481939fde974cd341a1478af8c1f75350fd73c94a3430a0887` |
 | `mb128.sav` | 131,072 | `0dfbe8aa4c20b52e1b8bf3cb6cbdf193` | `fa43239bcee7b97ca62f007cc68487560a39e19f74f3dde7486db3f98df8e471` |
@@ -204,12 +223,19 @@ MD5 `a96a527bf6e0bf94a583d298ef6eeb05`, SHA-256
 | `README.md` | 3,294 | `09e5fa68ab29c5bb7e580bda972e0cce` | `dbf872337e0e6f729a042826fba2cd8b6d6804bed9140b87ac6a90d239e3fdad` |
 | `AUTHORS` | 5,786 | `62aff319680d67caead7bfd76ecd5f33` | `50b716448126b243da4a1b7ef9a1fe29c70ac6ff8e2c369c9f156514bf637040` |
 
-The checks (`check_release.sh`, a script of the scratchpad: 0 bad; `release_test.py --mutants
---release ~/builds/pce/main-ff47d907/release/PCE-MEGA65-V1.0`: PASS, **77 of 77 mutants**):
+The last six files are byte for byte those of the first RC `main-ff47d907`; the four bitstream
+files differ (the Shell ROM). The first RC stays in `~/builds/pce/main-ff47d907/release/` (for
+the steps that run on it): ZIP 5,182,478 bytes, MD5 `a96a527bf6e0bf94a583d298ef6eeb05`, SHA-256
+`6e5f07935769f5490d55ffdf2be3694429e22684292d8f88c1de34a564b3ce16`; R6 `.cor` MD5
+`cbdb95771cc240d2fad91e99bccbe9c4`, R3 `.cor` MD5 `12bb4a9357e224e412d60c1595a9b503`.
+
+The checks (`~/builds/pce/tools/check_release.sh ~/builds/pce/main-ebff6520
+~/mega65_stuff/PCE-MEGA65 ~/builds/pce/main-ff47d907`: 0 bad; `release_test.py --mutants
+--release ~/builds/pce/main-ebff6520/release/PCE-MEGA65-V1.0`: PASS, **77 of 77 mutants**):
 
 - each .bit is the bitstream of its run (`CORE-R6.runs/impl_1/mega65_r6.bit`,
-  `CORE-R3.runs/impl_1/mega65_r3.bit`) and build.sh's copy (`pce-main-ff47d907-r6.bit`,
-  `pce-main-ff47d907-r3.bit`), byte for byte;
+  `CORE-R3.runs/impl_1/mega65_r3.bit`) and build.sh's copy (`pce-main-ebff6520-r6.bit`,
+  `pce-main-ebff6520-r3.bit`), byte for byte;
 - each .cor is a 4,096-byte header and the .bit of its board; the header says
   "MEGA65BITSTREAM0", "PC Engine for MEGA65", "V1.0" and mega65r6 / model 06h (R6),
   mega65r3 / 03h (R3);
@@ -219,17 +245,84 @@ The checks (`check_release.sh`, a script of the scratchpad: 0 bad; `release_test
   2,040 zeros; `mb128.sav`: 131,072 bytes of 00h;
 - the ZIP: `unzip -t` without errors, 10 entries, all in `PCE-MEGA65-V1.0/`, no ROM-like name
   (.pce .sgx .bin .cue .iso .chd .rom .img .mif .zip .7z .gz .hex .png .jpg), each entry equal to
-  the file of the folder.
-- The R3 bitstream equals the one of the trial build `main-b522e123` except 4 bytes of the
-  header (the date and the time): from `b522e12` to `ff47d90` no logic changed (a comment of
-  video_filters.vhd, documents, packaging).
+  the file of the folder;
+- the Shell ROM of the build tree is the one of `ebff652` (21,215 words, `cmp` with the ROM
+  that make_rom.sh builds in the repository; `main-ff47d907`: 21,207 words); the string ROM
+  is the one of `main-ff47d907`.
 
-The SD folder of the test: `~/builds/pce/main-ff47d907/sd/pce` (29 MB, 6,945 files): the
-settings file, `bram.sav` and `mb128.sav` (equal to those of the release), `test/` (the test
-HuCards and save files of build.sh: testcard, testcard_hdr, testcard.sgx, sf2card,
-sf2card_hdr, sf2card_bad, sf2card_toobig, test.sav, wrong_size.sav, mb128_count5.sav),
-`games/` and `browse/` (`full`, `over`: the browser tests) as in P3B, and the V1.0
-README.txt files (the folder, `test/`, `browse/`). No `cd/` and no `cd_bios.rom`.
+`check_release.sh` (in `~/builds/pce/tools`, not in git) does the checks of this list. On
+`main-ff47d907` it gives every number of the first RC's table (`b79068a`), 0 bad, and it
+catches 3 of 3 planted faults (a byte of bram.sav, a line of README.md, an extra entry
+`extra/game.pce` in the ZIP).
+
+The SD folder of the test: `~/builds/pce/main-ebff6520/sd/pce` (29 MB, 6,945 files), byte for
+byte the one of `main-ff47d907` (`diff -r`; build.sh's files of this build, plus `games/`,
+`browse/` and the README.txt files copied from the first RC's folder): the settings file,
+`bram.sav` and `mb128.sav` (equal to those of the release), `test/` (the test HuCards and save
+files of build.sh: testcard, testcard_hdr, testcard.sgx, sf2card, sf2card_hdr, sf2card_bad,
+sf2card_toobig, test.sav, wrong_size.sav, mb128_count5.sav), `games/` and `browse/` (`full`,
+`over`: the browser tests) as in P3B, and the V1.0 README.txt files (the folder, `test/`,
+`browse/`). No `cd/` and no `cd_bios.rom`.
+
+## The boot error of `main-ff47d907` (2026-12-19)
+
+At the first start of the first RC (part A): the window "A backup RAM file has exactly 2048
+bytes."; a key closed it; `bram.sav` was mounted, `mb128.sav` was not.
+
+The start mounts both files in invisible sessions (`PREP_START`: `SC$SESSION` of
+`PCE_BRAM_AUTO`, drive 0, then drive 1), and each file is checked twice: by `PCE_BRAM_AUTO`
+itself, then by the framework's `LOAD_IMAGE`. Drive 1 on `main-ff47d907`:
+
+```
+PCE_BRAM_AUTO, drive 1 (m2m-rom.asm)         the Shell of M2M (shell.asm, unchanged)
+-------------------------------------        -----------------------------------------------
+PCE_AUTO_TAB[1]: mb128.sav, group 24
+check 1: PREP_LOAD_IMAGE(R10 = 24)
+         131,072 bytes: accepted
+HANDLE_MOUNTING(drive 1) ------------------> LOAD_IMAGE
+                                             check 2: PREP_LOAD_IMAGE(R10 = @SF_CONTEXT_DATA)
+                                                      SF_CONTEXT_DATA = 0: only the menu
+                                                      sets it (OPTM_CB_SEL, for a pick)
+                                                      0 is not 24 -> the 2048-byte rule
+                                                      131,072 bytes: REJECTED -> the error
+                                                      window, waits for a key; drive 1
+                                                      stays unmounted
+```
+
+Drive 0 (`bram.sav`, group 9) passes check 2 only because every group but 24 gets the
+2048-byte rule.
+
+**The fix (`ebff652`):** `PCE_BRAM_AUTO` sets `SF_CONTEXT_DATA` to the group of the drive (the
+second word of its `PCE_AUTO_TAB` entry) around `HANDLE_MOUNTING`, as the menu does for a pick,
+and restores the old value after it: check 2 of drive 1 runs with group 24, the 131,072-byte
+rule. The message of `ebff652` (and its first comment, corrected in the next commit) calls the
+0 "the Backup RAM line": wrong, that line is group 9; 0 is no group. The message also says 3
+cases fail on the old code: that was the first stub; the final one (with the "second check
+accepts" condition) gives 4.
+
+**Why no test saw it:** the `HANDLE_MOUNTING` stub of `pce_bram_auto_test.py` logged its input
+and mounted, without check 2; P3 and P3B, which brought the MB128 file into the start, never
+ran on hardware. The stub now runs the real `PREP_LOAD_IMAGE` with `CTX_MOUNT_DISKIMG` and
+`SF_CONTEXT_DATA` as `LOAD_IMAGE` does, does not mount a rejected file, and `SF_CONTEXT_DATA`
+must be 0 again at the end. On the code of `main-ff47d907` 4 cases fail (the three MB128
+mounts, and "HANDLE_MOUNTING does not mount" of the MB128, where check 2 rejects); with the
+fix: PASS, 21 of 21 mutants (19 and 2 new: the group not set, not restored).
+`pce_callbacks_test.py` got the variable for its testbed (V1.0: 164 checks and 45 mutants,
+`--cd`: 175 and 58, as for `main-ff47d907`); every other Shell test of the table above: PASS.
+
+**The cost** (QNICE instructions of `PCE_BRAM_AUTO`; the test bed of `ebff652` on the code of
+`main-ff47d907` and of `ebff652`):
+
+| Case | `main-ff47d907` | `ebff652` | |
+|---|---:|---:|---:|
+| `/pce/bram.sav`, 2048 bytes | 14,101 | 14,107 | +6 |
+| `/pce/bram.sav` after 40 other files | 365,752 | 365,758 | +6 |
+| a file that check 1 rejects (`bram.sav` of 2047 bytes) | 7,876 | 7,876 | 0 |
+| MB128: `/pce/mb128.sav`, 131,072 bytes | 17,008 (not mounted) | 17,071 (mounted) | +63 |
+
++6 per mounted file (5 instructions before `HANDLE_MOUNTING`, 1 after it); the MB128 line adds
+the path of a mount that succeeds, which `main-ff47d907` never reached. The Shell ROM: 21,207
+-> 21,215 words of 28,672.
 
 ## Decisions to review
 
@@ -261,7 +354,7 @@ README.txt files (the folder, `test/`, `browse/`). No `cd/` and no `cd_bios.rom`
     coretool), the same as on the Help pages.
 11. **`.gitmodules`** points at the fork `piso77/TurboGrafx16_MiSTer` (branch `mega65`), which
     must be pushed before the repository (publish.md step 2).
-12. **The SD folder of the RC** (`~/builds/pce/main-ff47d907/sd/pce`, not in git): build.sh's files (the
+12. **The SD folder of the RC** (`~/builds/pce/main-ebff6520/sd/pce`, not in git; the same as the first RC's): build.sh's files (the
     settings file, bram.sav, mb128.sav, test/) plus `games/` and `browse/` copied from the P3B
     build folder; no `cd/` and no `cd_bios.rom` (about 30 MB instead of 800 MB).
 13. **The collection names of `release_test.py` are not in the test** (main session,
@@ -279,7 +372,8 @@ README.txt files (the folder, `test/`, `browse/`). No `cd/` and no `cd_bios.rom`
 
 - **R3 on real hardware** (no board): the BRAM path, the R3 text, the R3 timing margins on a
   real board. The R3 bitstream is checked by xsim (core alone and FULLPATH) and timing only.
-- **The RC on hardware**: the list below.
+- **The RC on hardware**: the list below; the fix of `ebff652` (the start mounts `mb128.sav`)
+  only in the emulator.
 - **The CD build** (C_PCE_CD true) was not built in Vivado since `4a94ce5`; its Shell paths
   pass the `--cd` tests, its HDL is the one of P3B.
 - The load times of P3 on hardware (decision 7); the retro 15 kHz VGA modes with this core.
@@ -291,7 +385,15 @@ README.txt files (the folder, `test/`, `browse/`). No `cd/` and no `cd_bios.rom`
 - The fork `piso77/TurboGrafx16_MiSTer` and the repository: Paolo pushes them (publish.md).
 - A real R3 or R3A user report after the release.
 
-## Hardware test list for the release candidate (`main-ff47d907`, V1.0)
+## Hardware test list for the release candidate (`main-ebff6520`, V1.0)
+
+**2026-12-19, the split (Paolo: "Fix + rebuild, partial retest"):** the first RC
+`main-ff47d907` stopped at its first start ("The boot error of `main-ff47d907`" above). Part B
+and the HuCard steps of part C (2-5, 19, 20) run on `main-ff47d907`: a key closes its error
+window, and only `mb128.sav` stays unmounted, which those steps do not use. **A1-A6 and the
+save steps (C 1, 6-9, 22, 23) run on `main-ebff6520`**, after the setup below, which also
+resets the settings file, `bram.sav` and `mb128.sav` to the empty files of the release. The
+setup for `main-ff47d907` is the same command with `main-ff47d907` in its two `scp` paths.
 
 This list replaces the never-run lists of P3B (`main-656a4441`, `../p3b/NOTES.md`) and of P3
 (`main-69155f29`): it holds their HuCard and controls steps (the gate), adapted to V1.0, on the
@@ -314,7 +416,7 @@ the P2B tests). If the card has a `/pce/pcemega65-P3B.cfg` or `pcemega65-P3.cfg`
 reads them any more (C10 below no longer compares them).
 
 ```
-rm -rf /tmp/PCE-MEGA65-V1.0 /tmp/pce && scp 'nasone:builds/pce/main-ff47d907/release/PCE-MEGA65-V1.0.zip' /tmp/ && unzip -q -o /tmp/PCE-MEGA65-V1.0.zip -d /tmp && scp -r 'nasone:builds/pce/main-ff47d907/sd/pce' /tmp/ && mkdir -p /media/$USER/MEGA65FDISK/pce && rm -rf /media/$USER/MEGA65FDISK/pce/browse && cp -r /tmp/pce/* /media/$USER/MEGA65FDISK/pce/ && cp /tmp/PCE-MEGA65-V1.0/PCE-MEGA65-V1.0-R6.cor /media/$USER/MEGA65FDISK/ && cp /tmp/PCE-MEGA65-V1.0/pcemega65-V1.0.cfg /tmp/PCE-MEGA65-V1.0/bram.sav /tmp/PCE-MEGA65-V1.0/mb128.sav /media/$USER/MEGA65FDISK/pce/ && sync && ls -l /media/$USER/MEGA65FDISK/PCE-MEGA65-V1.0-R6.cor /media/$USER/MEGA65FDISK/pce/pcemega65-V1.0.cfg /media/$USER/MEGA65FDISK/pce/bram.sav /media/$USER/MEGA65FDISK/pce/mb128.sav
+rm -rf /tmp/PCE-MEGA65-V1.0 /tmp/pce && scp 'nasone:builds/pce/main-ebff6520/release/PCE-MEGA65-V1.0.zip' /tmp/ && unzip -q -o /tmp/PCE-MEGA65-V1.0.zip -d /tmp && scp -r 'nasone:builds/pce/main-ebff6520/sd/pce' /tmp/ && mkdir -p /media/$USER/MEGA65FDISK/pce && rm -rf /media/$USER/MEGA65FDISK/pce/browse && cp -r /tmp/pce/* /media/$USER/MEGA65FDISK/pce/ && cp /tmp/PCE-MEGA65-V1.0/PCE-MEGA65-V1.0-R6.cor /media/$USER/MEGA65FDISK/ && cp /tmp/PCE-MEGA65-V1.0/pcemega65-V1.0.cfg /tmp/PCE-MEGA65-V1.0/bram.sav /tmp/PCE-MEGA65-V1.0/mb128.sav /media/$USER/MEGA65FDISK/pce/ && sync && ls -l /media/$USER/MEGA65FDISK/PCE-MEGA65-V1.0-R6.cor /media/$USER/MEGA65FDISK/pce/pcemega65-V1.0.cfg /media/$USER/MEGA65FDISK/pce/bram.sav /media/$USER/MEGA65FDISK/pce/mb128.sav
 ```
 
 The folder `sd/pce` of the build (about 30 MB, no discs) holds `test/` (the test HuCards and
@@ -350,8 +452,10 @@ A1. **Install from the `.cor`.** Hold No Scroll while switching on: the core men
     core **from that slot**. From here on the core is started from its slot after every power
     cycle (or make it the default core).
 A2. **The version and the start.** The welcome screen says "PC Engine for MEGA65 V1.0" (Space
-    closes it). The drive LED is green for a moment (bram.sav and mb128.sav mounted). Nothing
-    in the menu, on the Help pages or in a message says "P3B", "P3" or "CD".
+    closes it). The drive LED is green for a moment (bram.sav and mb128.sav mounted), and **no
+    error window** comes at the start (`main-ff47d907` showed "A backup RAM file has exactly
+    2048 bytes." here). Nothing in the menu, on the Help pages or in a message says "P3B", "P3"
+    or "CD".
 A3. **Help** ("About & Help"): **4 pages** ("(n of 4)"): 1 begins "PC Engine for MEGA65 V1.0",
     "MiSTer TurboGrafx16 core: PC Engine, SuperGrafx HuCards", "Load a HuCard with the menu:
     .pce .bin, SuperGrafx .sgx, up to 2.5 MB (R3: 512 KB). Space on a loaded HuCard ejects

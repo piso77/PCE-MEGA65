@@ -5,8 +5,8 @@ test of `NOTES.md` ("Hardware test list for the release candidate") passed. Noth
 tagged, uploaded or posted. Paolo's order of the releases (2026-12-15): Lynx, then SMS, then
 PCE, each as it passes.
 
-The release: `~/builds/pce/main-ff47d907/release/PCE-MEGA65-V1.0/` and
-`~/builds/pce/main-ff47d907/release/PCE-MEGA65-V1.0.zip` on nasone (`~/builds` is not in the
+The release: `~/builds/pce/main-ebff6520/release/PCE-MEGA65-V1.0/` and
+`~/builds/pce/main-ebff6520/release/PCE-MEGA65-V1.0.zip` on nasone (`~/builds` is not in the
 mirror: copy the ZIP to the desktop with `scp` when needed).
 
 **The order matters:** the submodule `CORE/TurboGrafx16_MiSTer` points at the fork
@@ -20,8 +20,8 @@ repository: otherwise `git clone --recursive` of PCE-MEGA65 fails for everyone.
 
 ```
 cd ~/mega65_stuff/PCE-MEGA65 && sed -i 's/^Version 1.0 - TBD$/Version 1.0 - December 2026/' VERSIONS.md && git commit -s -m "VERSIONS.md: the date of V1.0" VERSIONS.md
-cp ~/mega65_stuff/PCE-MEGA65/VERSIONS.md ~/builds/pce/main-ff47d907/VERSIONS.md && cd ~/builds/pce/main-ff47d907 && ./make_release.py V1.0 release --force
-cd ~/mega65_stuff/PCE-MEGA65 && python3 -I CORE/m2m-rom/tests/release_test.py --release ~/builds/pce/main-ff47d907/release/PCE-MEGA65-V1.0
+cp ~/mega65_stuff/PCE-MEGA65/VERSIONS.md ~/builds/pce/main-ebff6520/VERSIONS.md && cd ~/builds/pce/main-ebff6520 && ./make_release.py V1.0 release --force
+cd ~/mega65_stuff/PCE-MEGA65 && python3 -I CORE/m2m-rom/tests/release_test.py --release ~/builds/pce/main-ebff6520/release/PCE-MEGA65-V1.0
 ```
 
 The second line packages the same bitstreams again with the dated `VERSIONS.md` (the `.cor`
@@ -68,12 +68,13 @@ cd ~/mega65_stuff/PCE-MEGA65 && git status --short && git log --oneline -3
 gh repo create piso77/PCE-MEGA65 --public --description "PC Engine, TurboGrafx-16 and SuperGrafx for MEGA65: a port of the MiSTer TurboGrafx16 core (TurboGrafx16_MiSTer) on MiSTer2MEGA65"
 git remote add origin git@github.com:piso77/PCE-MEGA65.git && git push -u origin main
 git tag v1.0 && git push origin v1.0
-scp 'nasone:builds/pce/main-ff47d907/release/PCE-MEGA65-V1.0.zip' /tmp/ && gh release create v1.0 /tmp/PCE-MEGA65-V1.0.zip --repo piso77/PCE-MEGA65 --title "PC Engine for MEGA65 V1.0" --notes-file CORE/p4/github-release.md
+scp 'nasone:builds/pce/main-ebff6520/release/PCE-MEGA65-V1.0.zip' /tmp/ && gh release create v1.0 /tmp/PCE-MEGA65-V1.0.zip --repo piso77/PCE-MEGA65 --title "PC Engine for MEGA65 V1.0" --notes-file CORE/p4/github-release.md
 ```
 
 (`v1.0` is a lightweight tag, as `v1.0` and `v2.0` of C16-MEGA65. `git tag` without a commit
-tags `HEAD`: the commit with the dated `VERSIONS.md`; the bitstreams are from `ff47d90`, and the
-commits after it change no file of the bitstream, only `CORE/p4` and `VERSIONS.md`. On nasone
+tags `HEAD`: the commit with the dated `VERSIONS.md`; the bitstreams are from `ebff652`, and the
+commits after it change no bit of them: `CORE/p4`, `VERSIONS.md` and a comment of
+`m2m-rom.asm` (the same Shell ROM). On nasone
 the `scp` is not needed: use the path in `~/builds`.) A check after the push, from any machine:
 `git clone --recursive https://github.com/piso77/PCE-MEGA65.git /tmp/pce-check && git -C
 /tmp/pce-check submodule status` shows `9e8404e` and `5ccb507` without a `-`.

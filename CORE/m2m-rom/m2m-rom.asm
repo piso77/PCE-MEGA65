@@ -361,11 +361,12 @@ PREP_START      INCRB
 ;
 ; HANDLE_MOUNTING checks the file once more: LOAD_IMAGE calls PREP_LOAD_IMAGE
 ; with SF_CONTEXT_DATA as R10, the menu group that only the menu sets (for a
-; pick, OPTM_CB_SEL). In this session it would be 0, the Backup RAM line, and
-; the MB128 file failed that 2048-byte check (V1.0 RC main-ff47d907 on
-; hardware: "A backup RAM file has exactly 2048 bytes." at every start). So
-; the menu group of the drive is set around the call, as the menu does, and
-; the old value restored.
+; pick, OPTM_CB_SEL). In this session it would be 0, no group, and
+; PREP_LOAD_IMAGE applies the 2048-byte rule of the backup RAM to every group
+; but the MB128 file's (24), so the MB128 file failed (V1.0 RC main-ff47d907
+; on hardware: "A backup RAM file has exactly 2048 bytes." at every start).
+; So the menu group of the drive is set around the call, as the menu does,
+; and the old value restored.
 ;
 ; Input:  R8: the drive (the argument of SC$SESSION): 0 bram.sav, 1 mb128.sav
 ; Output: R8: 0 = mounted, 1 = no SD card, 2 = no usable file /pce/bram.sav,
